@@ -1,0 +1,49 @@
+# etc_Plug-in — official plugins for MusashiGB
+
+Official plugins for [MusashiGB](https://github.com/se1naxx/MusashiGB) (MusashiGBProject), and a guide to writing your own.
+
+日本語：[README.md](README.md)
+
+## Plugins
+
+| DLL | Name | What it does | Version |
+|---|---|---|---|
+| `cart_mbc7.dll` | Tilt control | Runs Kirby Tilt 'n' Tumble (MBC7, cartridge type `$22`) with its tilt sensor. Tilt a DualShock 4 to play | 1.0 |
+| `dumper_cheapdumperjp.dll` | Dumper (CheapDumperJP) | Uses the CheapDumperJP dumper to read Game Boy / Color ROMs, saves and clocks, and to restore saves | 1.1 |
+
+Both work with MusashiGB 0.8.3 or later.
+
+## Installing
+
+The release zip (`etc_Plug-in-v*.zip`) is under [Releases](../../releases).
+
+1. Before extracting, right-click the zip → Properties → tick "Unblock" → OK.
+2. Extract the zip.
+3. Copy the `plugins` folder over your MusashiGB folder. Only DLLs with the same names are replaced; other files (`gb.dll`, your saves) stay.
+4. Start MusashiGB. If Plugins → Plugin info lists `cart_mbc7.dll` and `dumper_cheapdumperjp.dll`, you are done.
+
+See `README_etc_Plug-in_EN.txt` in the zip for details.
+
+## Writing your own plugin
+
+Start with [docs/PLUGIN_GUIDE_EN.md](docs/PLUGIN_GUIDE_EN.md). It covers cartridge (`cart_*.dll`) and dumper (`dumper_*.dll`) plugins, with templates and samples.
+
+## Building from source
+
+With clang, lld and llvm-dlltool you can build without the Windows SDK (on Linux, macOS or Windows).
+
+```
+sh cart_mbc7/build.sh              # builds cart_mbc7.dll and runs its test (61 checks)
+sh dumper_cheapdumperjp/build.sh   # builds dumper_cheapdumperjp.dll and runs its test (82 checks)
+sh tools/make_release.sh 1.0       # makes dist/etc_Plug-in-v1.0.zip
+```
+
+The same source always produces byte-identical DLLs (`/Brepro`).
+
+## License and requests
+
+- **License:** MIT ([LICENSE](LICENSE)). Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
+- **Request:** please do not use this software for harmful purposes. If you create a plugin, please include the MusashiGBProject credit.
+- **ROMs:** no ROMs are included. Use ROMs dumped from cartridges you own.
+- **The CheapDumperJP firmware** (the program inside the dumper) is not in this repository; it is licensed under GPL-3.0. This plugin only talks to the firmware over USB and contains none of its code.
+- **Safety:** a plugin runs inside MusashiGB with the same rights as MusashiGB. Only install DLLs from sources you trust.

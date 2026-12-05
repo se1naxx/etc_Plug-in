@@ -1,0 +1,49 @@
+# etc_Plug-in — MusashiGB の公式プラグイン集
+
+[MusashiGB](https://github.com/se1naxx/MusashiGB)（MusashiGBProject）の公式プラグインと、プラグインの作り方です。
+
+English: [README_EN.md](README_EN.md)
+
+## 入っているプラグイン
+
+| DLL | 名前 | すること | 版 |
+|---|---|---|---|
+| `cart_mbc7.dll` | ジャイロ操作 | コロコロカービィ（MBC7、カートの種類 `$22`）を、傾きセンサーつきで遊べるようにする。DualShock 4 の傾きで操作できる | 1.0 |
+| `dumper_cheapdumperjp.dll` | ダンパー（CheapDumperJP） | 吸い出し機 CheapDumperJP で、ゲームボーイ / カラーの ROM・セーブ・時計を吸い出し、セーブを書き戻す | 1.1 |
+
+どちらも MusashiGB 0.8.3 以降で使えます。
+
+## 使い方
+
+配る zip（`etc_Plug-in-v*.zip`）は [Releases](../../releases) にあります。
+
+1. 展開する前に、zip を右クリック →「プロパティ」→「許可する」にチェック →「OK」。
+2. zip を展開します。
+3. 出てきた `plugins` フォルダを、MusashiGB のフォルダに上書きします。同じ名前の DLL だけが新しくなり、ほかのファイル（`gb.dll` やセーブ）は消えません。
+4. MusashiGB を起動して、「プラグイン」→「プラグイン情報」に `cart_mbc7.dll` と `dumper_cheapdumperjp.dll` が出ていれば完了です。
+
+くわしくは、zip の中の `README_etc_Plug-in.txt` を読んでください。
+
+## プラグインを作りたい人へ
+
+[docs/PLUGIN_GUIDE.md](docs/PLUGIN_GUIDE.md) から読んでください。カート（`cart_*.dll`）と吸い出し機（`dumper_*.dll`）の作り方、雛形、見本があります。
+
+## ソースからビルドする
+
+clang・lld・llvm-dlltool があれば、Windows SDK なしで作れます（Linux / macOS / Windows）。
+
+```
+sh cart_mbc7/build.sh              # cart_mbc7.dll を作り、テスト（61 項目）を動かす
+sh dumper_cheapdumperjp/build.sh   # dumper_cheapdumperjp.dll を作り、テスト（82 項目）を動かす
+sh tools/make_release.sh 1.0       # dist/etc_Plug-in-v1.0.zip を作る
+```
+
+同じソースからは、毎回まったく同じ DLL ができます（`/Brepro`）。
+
+## ライセンスとお願い
+
+- **ライセンス：** MIT（[LICENSE](LICENSE)）。Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
+- **お願い：** このソフトを悪いことに使わないでください。プラグインを作る場合は、MusashiGBProject の表記を入れてください。
+- **ROM について：** ROM は入っていません。自分で持っているカートリッジから吸い出したものを使ってください。
+- **CheapDumperJP のファームウェア**（吸い出し機の中のプログラム）は、このリポジトリには入っていません。ファームウェアのライセンスは GPL-3.0 です。このプラグインは、ファームウェアと USB の通信で話すだけで、ファームウェアのコードは含んでいません。
+- **安全について：** プラグインは MusashiGB の中で、本体と同じ権限で動くプログラムです。信頼できる配布元の DLL だけを入れてください。

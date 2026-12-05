@@ -1,0 +1,17 @@
+# ビルドの出力 / build outputs
+dist/
+*.dll
+*.lib
+*.obj
+*.o
+*.so
+*.exe
+# ROM・セーブ・ログは載せない / never commit ROMs, saves or logs
+*.gb
+*.gbc
+*.sgb
+*.dmg
+*.sav
+*.sav.bak
+*.state
+*.log
