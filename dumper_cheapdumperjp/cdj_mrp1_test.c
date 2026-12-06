@@ -1,0 +1,229 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
+ * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
+/* cdj_mrp1_test.c — プラグインと MusashiRipper のファームウェアを、偽のカートでつないで試す（Linux / macOS）
+ *
+ * 別のスレッドで MusashiRipper のファームウェア（通信層＋カート層）を本当に動かし、socketpair で話させる。
+ * ファームウェアと偽のカートは、MusashiRipper リポジトリ（MR=…）のものをそのまま使う。
+ *   cc -std=c11 -pthread -I../include -I. -I$MR/firmware/src -o /tmp/cdj_mrp1_test cdj_mrp1_test.c \
+ *      cdj_plugin.c cdj_proto.c cdj_mrp1.c mrp1_client.c cdj_port_test.c \
+ *      $MR/firmware/src/mrp1.c $MR/firmware/src/gb.c $MR/test/fake_cart.c
+ */
+#define _POSIX_C_SOURCE 200809L
+#include "cdj_proto.h"
+#include "cdj_port.h"
+#include "mrp1_client.h"
+#include "mrp1.h"
+#include "fake_cart.h"
+#include <poll.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
+
+DUMPER_EXPORT const DumperApi *dumper_api(void);
+DUMPER_EXPORT const DumperInfo *dumper_info(void);
+extern int cdj_test_port_opens, cdj_test_port_resets;
+extern uint32_t cdj_test_baud, cdj_test_dev_baud;
+
+static int npass, nfail;
+#define CHECK(c, ...) do { if (c) npass++; else { nfail++; printf("  NG %s:%d: ", __func__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static uint32_t real_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint32_t)(t.tv_sec * 1000 + t.tv_nsec / 1000000); }
+
+/* ---- 吸い出し機（別スレッド）：MusashiRipper のファームウェア ---- */
+typedef struct { int fd; volatile int stop; uint32_t bootMs; pthread_t th; } Dev;
+
+static void *dev_main(void *arg) {
+    Dev *d = arg;
+    uint32_t t0 = real_ms();
+    mrp1_init();
+    for (;;) {
+        struct pollfd pf = { d->fd, POLLIN, 0 };
+        int r = poll(&pf, 1, 10);
+        fk_now_ms = real_ms() - t0;
+        if (r > 0) {
+            uint8_t b[4096];
+            ssize_t n = read(d->fd, b, sizeof b);
+            if (n <= 0) break;                         /* プラグインがポートを閉じた */
+            if (fk_now_ms < d->bootMs) continue;        /* 起動中：聞いていない */
+            for (ssize_t i = 0; i < n; i++) mrp1_feed(b[i], fk_now_ms);
+        }
+        mrp1_tick(fk_now_ms);
+        if (fk_uart_len) {
+            uint32_t off = 0;
+            while (off < fk_uart_len) { ssize_t w = write(d->fd, fk_uart + off, fk_uart_len - off); if (w <= 0) break; off += (uint32_t)w; }
+            fk_uart_len = 0;
+        }
+    }
+    close(d->fd);
+    return 0;
+}
+
+/* ---- 本体の代わり ---- */
+typedef struct { char logs[64][512]; int nlogs; uint32_t lastDone, lastTotal; uint32_t cancelAfter; int nprog; } Rec;
+static void h_progress(void *u, uint32_t d, uint32_t t) { Rec *r = u; r->lastDone = d; r->lastTotal = t; r->nprog++; }
+static void h_log(void *u, const char *m) { Rec *r = u; if (r->nlogs < 64) snprintf(r->logs[r->nlogs++], 512, "%s", m); }
+static int h_cancelled(void *u) { Rec *r = u; return r->cancelAfter && (uint32_t)r->nprog >= r->cancelAfter; }
+static int any_log(Rec *r, const char *s) { for (int i = 0; i < r->nlogs; i++) if (strstr(r->logs[i], s)) return 1; return 0; }
+static const char *last_log(Rec *r) { return r->nlogs ? r->logs[r->nlogs - 1] : ""; }
+
+typedef struct { Dev d; Rec r; DumperHost h; DumperSession *s; const DumperApi *api; int openRc; } Ctx;
+
+static void start(Ctx *c, uint32_t bootMs) {
+    memset(c, 0, sizeof *c);
+    c->api = dumper_api();
+    c->h = (DumperHost){ &c->r, h_progress, h_log, h_cancelled };
+    int sv[2]; socketpair(AF_UNIX, SOCK_STREAM, 0, sv);
+    c->d.fd = sv[1]; c->d.bootMs = bootMs;
+    fk_uart_len = 0; fk_drop_replies = 0;
+    pthread_create(&c->d.th, NULL, dev_main, &c->d);
+    char port[32]; snprintf(port, sizeof port, "fd:%d", sv[0]);
+    cdj_test_dev_baud = 1000000;   /* MusashiRipper は 1,000,000 baud */
+    c->openRc = c->api->open(&c->h, port, &c->s);
+}
+static void end(Ctx *c) { c->api->close(c->s); pthread_join(c->d.th, NULL); }
+
+static uint8_t buf[8u << 20];
+
+static DumperCart cart(const char *sys, uint32_t saveSize) {
+    DumperCart k = { sizeof(DumperCart), sys, fk.rom, 0x150, saveSize }; return k;
+}
+
+/* ---------------------------------------------------------------- テスト */
+
+static void t_open(void) {
+    fk_make_rom(FK_MBC5, 0x1B, 0x05, 0x02, "POKEMON");
+    int resets = cdj_test_port_resets;
+    Ctx c; start(&c, 300);   /* 起動に 0.3 秒 */
+    CHECK(c.openRc == 0, "開ける（%d）%s", c.openRc, last_log(&c.r));
+    CHECK(any_log(&c.r, "MusashiRipper 0.1.0（MRP1）"), "認識のログ：%s", last_log(&c.r));
+    CHECK(cdj_test_baud == 1000000 && cdj_test_port_resets == resets, "1,000,000 baud のまま、リセットし直さない");
+    CHECK(strcmp(dumper_info()->version, "1.3") == 0, "プラグインは 1.3");
+    end(&c);
+}
+
+static void t_rom_save_clock(void) {
+    fk_make_rom(FK_MBC30, 0x10, 0x06, 0x05, "CRYSTAL");
+    uint8_t live[5] = { 9, 29, 1, 0x01, 0x01 };
+    memcpy(fk.rtcLive, live, 5);
+    Ctx c; start(&c, 0);
+    DumperCart k = cart("gbc", 32768);   /* 本体はヘッダーから 32 KB と思っている（MBC30 は 64 KB） */
+    uint32_t n = 0;
+    int rc = c.api->dumpRom(c.s, &c.h, &k, buf, sizeof buf, &n);
+    CHECK(rc == 0 && n == fk.romSize && memcmp(buf, fk.rom, n) == 0, "ROM 2 MB（%d、%u）%s", rc, n, last_log(&c.r));
+    CHECK(c.r.lastDone == fk.romSize && c.r.lastTotal == fk.romSize, "進み具合が 100%% に届く");
+    rc = c.api->dumpSave(c.s, &c.h, &k, buf, sizeof buf, &n);
+    CHECK(rc == 0 && n == 65536 && memcmp(buf, fk.ram, 65536) == 0, "セーブ 64 KB（本当の大きさで返す）（%d、%u）", rc, n);
+    uint8_t clk[8];
+    rc = c.api->dumpClock(c.s, &c.h, &k, clk, sizeof clk, &n);
+    CHECK(rc == 0 && n == 5 && memcmp(clk, live, 5) == 0, "時計 5 バイト（%d）", rc);
+    rc = c.api->dumpRom(c.s, &c.h, &k, buf, 1000, &n);
+    CHECK(rc == DUMPER_E_TOO_SMALL && n == fk.romSize, "場所が足りない（%d、%u）", rc, n);
+    end(&c);
+}
+
+static void t_restore(void) {
+    static uint8_t data[65536 + 48];
+    fk_make_rom(FK_MBC30, 0x10, 0x06, 0x05, "CRYSTAL");
+    Ctx c; start(&c, 0);
+    DumperCart k = cart("gbc", 65536);
+    for (int i = 0; i < 65536 + 48; i++) data[i] = (uint8_t)(i * 13 + 1);
+    uint32_t w = 0;
+    int rc = c.api->restoreSave(c.s, &c.h, &k, data, 65536, &w);
+    CHECK(rc == 0 && w == 65536 && memcmp(fk.ram, data, 65536) == 0, "書き戻し 64 KB（%d）%s", rc, last_log(&c.r));
+    data[0] ^= 0xFF;
+    rc = c.api->restoreSave(c.s, &c.h, &k, data, 65536 + 48, &w);
+    CHECK(rc == 0 && w == 65536 && fk.ram[0] == data[0], "時計つき .sav は先頭 64 KB を書く（%d、%u）", rc, w);
+    CHECK(any_log(&c.r, "先頭 65536 バイト"), "そのことをログで伝える");
+    rc = c.api->restoreSave(c.s, &c.h, &k, data, 1000, &w);
+    CHECK(rc == DUMPER_E_DEVICE && w == 0 && any_log(&c.r, "大きさが合いません"), "大きさ違いは書かない（%d）", rc);
+    fk.stuckBit = 0;
+    rc = c.api->restoreSave(c.s, &c.h, &k, data, 65536, &w);
+    CHECK(rc == DUMPER_E_DEVICE && any_log(&c.r, "照合"), "照合の違いは失敗にする（%d）%s", rc, last_log(&c.r));
+    fk.stuckBit = -1;
+    end(&c);
+
+    /* MBC7：512 バイトの .sav でも、カートの 256 バイトを書く */
+    fk_make_rom(FK_MBC7, 0x22, 0x05, 0x00, "KIRBY");
+    start(&c, 0);
+    k = cart("gbc", 256);
+    for (int i = 0; i < 512; i++) data[i] = (uint8_t)(255 - i);
+    rc = c.api->restoreSave(c.s, &c.h, &k, data, 512, &w);
+    CHECK(rc == 0 && w == 256, "MBC7：先頭 256 バイト（%d、%u）", rc, w);
+    uint32_t n = 0;
+    rc = c.api->dumpSave(c.s, &c.h, &k, buf, sizeof buf, &n);
+    CHECK(rc == 0 && n == 256 && memcmp(buf, data, 256) == 0, "MBC7：書いたものが読める");
+    end(&c);
+}
+
+static void t_errors(void) {
+    fk_make_rom(FK_NONE, 0x00, 0x00, 0x00, "TETRIS");
+    Ctx c; start(&c, 0);
+    DumperCart k = cart("gb", 0);
+    uint32_t n = 0; uint8_t b[16];
+    CHECK(c.api->dumpSave(c.s, &c.h, &k, buf, sizeof buf, &n) == DUMPER_E_NO_SAVE, "セーブなし");
+    CHECK(c.api->dumpClock(c.s, &c.h, &k, b, sizeof b, &n) == DUMPER_E_UNSUPPORTED, "時計なし");
+    fk.present = 0;
+    int rc = c.api->dumpRom(c.s, &c.h, &k, buf, sizeof buf, &n);
+    CHECK(rc == DUMPER_E_NO_CART && any_log(&c.r, "カートが読めません"), "カートがない（%d）%s", rc, last_log(&c.r));
+    fk.present = 1;
+    DumperCart md = cart("md", 0);
+    CHECK(c.api->dumpRom(c.s, &c.h, &md, buf, sizeof buf, &n) == DUMPER_E_UNSUPPORTED, "メガドライブはまだ");
+    end(&c);
+
+    fk_make_rom(FK_NONE, 0xFF, 0x05, 0x02, "CARDGB");   /* HuC1：第 2 段 */
+    start(&c, 0);
+    rc = c.api->dumpRom(c.s, &c.h, &k, buf, sizeof buf, &n);
+    CHECK(rc == DUMPER_E_UNSUPPORTED && any_log(&c.r, "0xFF"), "HuC1 はまだ（%d）%s", rc, last_log(&c.r));
+    end(&c);
+}
+
+static void t_cancel(void) {
+    fk_make_rom(FK_MBC5, 0x1B, 0x06, 0x02, "BIG");
+    Ctx c; start(&c, 0);
+    DumperCart k = cart("gb", 8192);
+    uint32_t n = 0;
+    c.r.cancelAfter = 5;
+    int rc = c.api->dumpRom(c.s, &c.h, &k, buf, sizeof buf, &n);
+    CHECK(rc == DUMPER_E_CANCELLED && n == 0, "途中で中止（%d）", rc);
+    c.r.cancelAfter = 0;
+    rc = c.api->dumpSave(c.s, &c.h, &k, buf, sizeof buf, &n);
+    CHECK(rc == 0 && n == 8192 && memcmp(buf, fk.ram, 8192) == 0, "中止のあとも続けて使える（%d）", rc);
+    end(&c);
+}
+
+static void t_legacy_fallback(void) {
+    /* MusashiRipper でない（何も答えない）相手：500,000 baud にしてリセットし直す */
+    mrp1c_timeouts.hello = 200;
+    cdj_timeouts.openDelay = 50;
+    int sv[2]; socketpair(AF_UNIX, SOCK_STREAM, 0, sv);
+    char port[32]; snprintf(port, sizeof port, "fd:%d", sv[0]);
+    cdj_test_dev_baud = 500000;
+    Rec r; memset(&r, 0, sizeof r);
+    DumperHost h = { &r, h_progress, h_log, h_cancelled };
+    DumperSession *s = 0;
+    int resets = cdj_test_port_resets;
+    int rc = dumper_api()->open(&h, port, &s);
+    CHECK(rc == 0 && cdj_test_baud == 500000 && cdj_test_port_resets == resets + 1, "古いファームウェアとして開く（%d）", rc);
+    dumper_api()->close(s);
+    close(sv[1]);
+    mrp1c_timeouts.hello = 3000;
+}
+
+int main(void) {
+    signal(SIGPIPE, SIG_IGN);
+    printf("プラグイン × MusashiRipper のテスト\n");
+    t_open();
+    t_rom_save_clock();
+    t_restore();
+    t_errors();
+    t_cancel();
+    t_legacy_fallback();
+    printf("cdj_mrp1_test: %d OK, %d NG\n", npass, nfail);
+    return nfail ? 1 : 0;
+}

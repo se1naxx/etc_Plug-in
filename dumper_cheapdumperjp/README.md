@@ -1,7 +1,7 @@
 # dumper_cheapdumperjp — ダンパー（CheapDumperJP）/ dumper plugin for CheapDumperJP
 
 ```
-dumper_cheapdumperjp v1.2 — 吸い出し機 CheapDumperJP のプラグイン
+dumper_cheapdumperjp v1.3 — 吸い出し機 CheapDumperJP のプラグイン
 MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 
 ■ これは何
@@ -17,6 +17,14 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
         カートには何も書かれません（実機で確認済み）。
   ROM は入っていません。ご自分で持っているカートリッジに使ってください。
 
+■ 1.3 の新しいところ：MusashiRipper にも対応
+  吸い出し機に入っているファームウェアを、開くときに自動で見分けます。
+    ・MusashiRipper（MusashiGB の新しいファームウェア、MIT、1,000,000 baud、MRP1）
+    ・これまでのファームウェア（500,000 baud）
+  まず MusashiRipper として最長 3 秒呼びかけ、答えがなければ、速さを変えて吸い出し機をもう一度リセットし、
+  これまでのやり取りで続けます（これまでのファームウェアでは、開くのが約 3 秒遅くなります）。
+  MusashiRipper の v0.1 は、PC 上の偽のカートでのテストだけを通しています。実機での確認はこれからです。
+
 ■ 必要なもの
   ・CheapDumperJP と、セーブの吸い出し・書き戻しに対応したファームウェア
     （ファームウェアは GPL-3.0 で、このリポジトリには入っていません）
@@ -25,7 +33,7 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 ■ 入れ方と確かめ方
   1. dumper_cheapdumperjp.dll を、MusashiGB の plugins フォルダにコピーします。
   2. MusashiGB を起動すると、logs\musashigb.log に次の行が出ます。
-       dumper plugin: CheapDumperJP 1.2 (API v1)
+       dumper plugin: CheapDumperJP 1.3 (API v1)
      「プラグイン」→「プラグイン情報」の「吸い出し機」の欄にも出ます。
   3. 「ROM吸い出し」メニューの「CheapDumperJP（プラグイン）...」から使います。
 
@@ -39,12 +47,16 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
   cdj_proto.c / .h    CheapDumperJP との通信（包み・流れ・時間切れ・MBC6/MBC7・書き戻しのやり直し）
                       MusashiGB 0.8.2 の組み込みの処理（dumpproto.go）を C に移したもの
   cdj_port.h          COM ポートの層の約束
-  cdj_port_win32.c    Windows の COM ポート（500000 baud、8N1、DTR/RTS オン）
-  cdj_port_test.c     テスト用のポート（Linux / macOS）
-  cdj_test.c          テスト（偽の CheapDumperJP と話す、82 項目。実機も ROM も要らない）
-  kernel32_min.def    使う Windows の関数（10 個）。import ライブラリを作るため
+  cdj_mrp1.c / .h     MusashiRipper（MRP1）との通信を、口の関数につなぐ部分
+  mrp1_client.c / .h  MRP1 の PC 側（MusashiRipper リポジトリの host/ と同じもの）
+  mrp1_defs.h         MRP1 の決まり（MusashiRipper リポジトリの firmware/src と同じもの）
+  cdj_port_win32.c    Windows の COM ポート（8N1、DTR/RTS オン。速さと、DTR によるリセットし直し）
+  cdj_port_test.c     テスト用のポート（Linux / macOS。速さが違うと届かないことにする）
+  cdj_test.c          テスト（偽の CheapDumperJP と話す。実機も ROM も要らない）
+  cdj_mrp1_test.c     テスト（MusashiRipper のファームウェアを偽のカートで動かして話す。
+                      MUSASHIRIPPER にリポジトリの場所を入れると build.sh が走らせる）
+  kernel32_min.def    使う Windows の関数（11 個）。import ライブラリを作るため
   build.sh            ビルド（clang + lld + llvm-dlltool）とテスト。DLL は ../dist/plugins にできます
-  同じソースからは、毎回同じ DLL（md5 2ab485d8…）ができます。
 
 ■ 吸い出し機のプラグインの作り方
   ../docs/dumper_plugin_guide.md を読んでください。このプラグインが見本です。
@@ -53,7 +65,7 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 ---
 
 ```
-dumper_cheapdumperjp v1.2 — plugin for the CheapDumperJP dumper
+dumper_cheapdumperjp v1.3 — plugin for the CheapDumperJP dumper
 For MusashiGB 0.8.3 or later (dumper plugin API v1)
 
 What it is
@@ -69,6 +81,14 @@ What it is
       the firmware may not support restore, and nothing is written to the cartridge (confirmed on hardware).
   No ROMs are included. Use it with cartridges you own.
 
+New in 1.3: MusashiRipper support
+  When opening, the plugin tells the firmware apart by itself:
+    - MusashiRipper (MusashiGB's new firmware, MIT, 1,000,000 baud, MRP1)
+    - the earlier firmware (500,000 baud)
+  It first calls out as MusashiRipper for up to 3 seconds. With no answer, it changes the speed,
+  resets the dumper again, and continues with the earlier protocol (opening takes about 3 seconds longer).
+  MusashiRipper v0.1 has only passed tests against a fake cartridge on a PC. Hardware checks come next.
+
 Requirements
   - CheapDumperJP with firmware that supports save dump and restore
     (the firmware is GPL-3.0 and is not in this repository)
@@ -77,7 +97,7 @@ Requirements
 Install and check
   1. Copy dumper_cheapdumperjp.dll into MusashiGB's plugins folder.
   2. Start MusashiGB. logs\musashigb.log shows:
-       dumper plugin: CheapDumperJP 1.2 (API v1)
+       dumper plugin: CheapDumperJP 1.3 (API v1)
      It is also listed under "Dumper" in Plugins > Plugin info.
   3. Use it from "CheapDumperJP (plugin)..." in the Dump ROM menu.
 
@@ -91,12 +111,16 @@ Files in this folder
   cdj_proto.c / .h    the CheapDumperJP protocol (packets, flow, timeouts, MBC6/MBC7, restore retries),
                       ported to C from MusashiGB 0.8.2's built-in code (dumpproto.go)
   cdj_port.h          the COM port layer contract
-  cdj_port_win32.c    the Windows COM port (500000 baud, 8N1, DTR/RTS on)
-  cdj_port_test.c     the test port (Linux / macOS)
-  cdj_test.c          test against a fake CheapDumperJP (82 checks, no hardware or ROM needed)
-  kernel32_min.def    the 10 Windows functions used, for building the import library
+  cdj_mrp1.c / .h     connects MusashiRipper (MRP1) to the dumper API functions
+  mrp1_client.c / .h  the PC side of MRP1 (same as host/ in the MusashiRipper repository)
+  mrp1_defs.h         the MRP1 rules (same as firmware/src in the MusashiRipper repository)
+  cdj_port_win32.c    the Windows COM port (8N1, DTR/RTS on; speed, and reset again through DTR)
+  cdj_port_test.c     the test port (Linux / macOS; a wrong speed means nothing arrives)
+  cdj_test.c          test against a fake CheapDumperJP (no hardware or ROM needed)
+  cdj_mrp1_test.c     test against the MusashiRipper firmware running on a fake cartridge
+                      (build.sh runs it when MUSASHIRIPPER points at the repository)
+  kernel32_min.def    the 11 Windows functions used, for building the import library
   build.sh            build (clang + lld + llvm-dlltool) and test; the DLL goes to ../dist/plugins
-  The same source always gives the same DLL (md5 2ab485d8...).
 
 Writing a dumper plugin
   See ../docs/dumper_plugin_guide_EN.md. This plugin is the sample.

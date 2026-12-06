@@ -5,7 +5,8 @@
  *
  * windows.h を使わず、必要な宣言だけを書く（libc なしでビルドするため）。
  * 設定は 0.8.2 の組み込み（go.bug.st/serial の既定）に合わせる：
- *   500000 baud、8N1、フロー制御なし、DTR と RTS を ON（Arduino はこれでリセットする）。
+ *   8N1、フロー制御なし、DTR と RTS を ON（Arduino はこれでリセットする）。
+ *   速さは呼ぶ側が決める（MusashiRipper は 1,000,000、古いファームウェアは 500,000）。
  */
 #include "cdj_port.h"
 #include "cdj_proto.h"
@@ -45,6 +46,9 @@ __declspec(dllimport) BOOL WINAPI SetCommTimeouts(HANDLE, COMMTIMEOUTS *);
 __declspec(dllimport) DWORD WINAPI GetLastError(void);
 __declspec(dllimport) uint64_t WINAPI GetTickCount64(void);
 __declspec(dllimport) void WINAPI Sleep(DWORD);
+__declspec(dllimport) BOOL WINAPI EscapeCommFunction(HANDLE, DWORD);
+#define SETDTR 5u
+#define CLRDTR 6u
 
 #define INVALID_HANDLE ((HANDLE)(intptr_t)-1)
 #define GENERIC_READ_WRITE 0xC0000000u
@@ -75,7 +79,7 @@ static int set_timeouts(DWORD waitMs) {
     return 1;
 }
 
-CdjPort *cdj_port_open(const char *name, char *err, uint32_t errCap) {
+CdjPort *cdj_port_open(const char *name, uint32_t baud, char *err, uint32_t errCap) {
     CdjStr b;
     if (P.h) { cdj_str_init(&b, err, errCap); cdj_str_s(&b, "すでに開いています"); return 0; }
     /* "\\.\COM12" の形にする（COM10 以上はこの形でないと開けない） */
@@ -97,7 +101,7 @@ CdjPort *cdj_port_open(const char *name, char *err, uint32_t errCap) {
     for (uint32_t i = 0; i < sizeof d; i++) ((uint8_t *)&d)[i] = 0;
     d.DCBlength = sizeof d;
     if (!GetCommState(h, &d)) { err_code(err, errCap, "設定を読めません", GetLastError()); CloseHandle(h); return 0; }
-    d.BaudRate = 500000;
+    d.BaudRate = baud;
     d.ByteSize = 8; d.Parity = 0; d.StopBits = 0;          /* 8N1 */
     d.fBinary = 1; d.fParity = 0;
     d.fOutxCtsFlow = 0; d.fOutxDsrFlow = 0; d.fDsrSensitivity = 0;
@@ -106,11 +110,26 @@ CdjPort *cdj_port_open(const char *name, char *err, uint32_t errCap) {
     d.fRtsControl = 1;   /* RTS_CONTROL_ENABLE */
     d.fTXContinueOnXoff = 1;
     d.XonLim = 2048; d.XoffLim = 512; d.XonChar = 17; d.XoffChar = 19;
-    if (!SetCommState(h, &d)) { err_code(err, errCap, "500000 baud に設定できません", GetLastError()); CloseHandle(h); return 0; }
+    if (!SetCommState(h, &d)) { err_code(err, errCap, "速さ（baud）を設定できません", GetLastError()); CloseHandle(h); return 0; }
 
     P.h = h; P.curWait = 0;
     if (!set_timeouts(50)) { err_code(err, errCap, "時間切れを設定できません", GetLastError()); CloseHandle(h); P.h = 0; return 0; }
     return &P;
+}
+
+int cdj_port_reset(CdjPort *p, uint32_t baud) {
+    if (p != &P || !P.h) return -1;
+    DCB d;
+    for (uint32_t i = 0; i < sizeof d; i++) ((uint8_t *)&d)[i] = 0;
+    d.DCBlength = sizeof d;
+    if (!GetCommState(P.h, &d)) return -1;
+    d.BaudRate = baud;
+    if (!SetCommState(P.h, &d)) return -1;
+    /* DTR を落として上げ直すと、Arduino はリセットする */
+    if (!EscapeCommFunction(P.h, CLRDTR)) return -1;
+    Sleep(100);
+    if (!EscapeCommFunction(P.h, SETDTR)) return -1;
+    return 0;
 }
 
 void cdj_port_close(CdjPort *p) {

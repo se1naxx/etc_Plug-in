@@ -3,22 +3,35 @@
  * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
 /* cdj_plugin.c — dumper_cheapdumperjp：吸い出し機プラグインの口 v1 の実装
  *
- * 口（dumper_plugin.h）と、通信（cdj_proto.c）と、COM ポート（cdj_port_*.c）をつなぐ。
+ * 口（dumper_plugin.h）と、通信（cdj_proto.c：古いファームウェア、cdj_mrp1.c：MusashiRipper）と、
+ * COM ポート（cdj_port_*.c）をつなぐ。
  * セッションは同時に1つだけ（口の約束）なので、静的に1つ持つ。メモリの確保はしない。
+ *
+ * 相手の見分け方（MusashiRipper 仕様書 v0.1「古いファームウェアとの見分け方」）：
+ *   1. 1,000,000 baud で開き、MRP1 の HELLO を 250 ms ごとに最長 3 秒送る。
+ *   2. 答えがあれば MusashiRipper。
+ *   3. なければ 500,000 baud にして Arduino をもう一度リセットし（届いたゴミで古いファームウェアの
+ *      受け取りが途中のままにならないように）、起動を待ってから古いやり取りで続ける。
  */
 #include "cdj_proto.h"
 #include "cdj_port.h"
+#include "cdj_mrp1.h"
 
-#define CDJ_PLUGIN_VERSION "1.2"
+#define CDJ_PLUGIN_VERSION "1.3"
+#define BAUD_MRP1   1000000u
+#define BAUD_LEGACY 500000u
 
 struct DumperSession {
-    CdjSess  cs;
-    CdjPort *port;
-    int      inUse;
+    CdjSess    cs;
+    Mrp1Client mc;
+    CdjPort   *port;
+    int        inUse;
+    int        mrp1;     /* 1 = MusashiRipper、0 = 古いファームウェア */
 };
 static struct DumperSession g;
 
 static void hlog(const DumperHost *h, const char *m) { if (h && h->log) h->log(h->user, m); }
+static int open_cancelled(void *u) { const DumperHost *h = u; return h && h->cancelled && h->cancelled(h->user); }
 
 static int sess_ok(DumperSession *s, const DumperHost *h) {
     if (s != &g || !g.inUse) { hlog(h, "吸い出し機が開かれていません"); return 0; }
@@ -33,7 +46,7 @@ static int api_open(const DumperHost *h, const char *port, DumperSession **out) 
     if (g.inUse) { hlog(h, "吸い出し機はすでに開かれています（同時に開けるのは1つだけです）"); return DUMPER_E_DEVICE; }
     if (!port || !port[0]) { hlog(h, "COM ポートが指定されていません"); return DUMPER_E_NO_DEVICE; }
     char why[256];
-    CdjPort *p = cdj_port_open(port, why, sizeof why);
+    CdjPort *p = cdj_port_open(port, BAUD_MRP1, why, sizeof why);
     if (!p) {
         cdj_str_init(&b, m, sizeof m);
         cdj_str_s(&b, "COM ポート "); cdj_str_s(&b, port); cdj_str_s(&b, " を開けませんでした: "); cdj_str_s(&b, why);
@@ -44,7 +57,40 @@ static int api_open(const DumperHost *h, const char *port, DumperSession **out) 
     cdj_sess_init(&g.cs, &io);
     g.cs.h = h;
     g.port = p;
-    /* Arduino はポートを開くとリセットする。待つ（中止できる）。 */
+    /* 1. MusashiRipper か（起動中は聞いていないので、HELLO を送り直しながら待つ） */
+    Mrp1Io mio = { p, cdj_port_write, cdj_port_read, cdj_port_now_ms };
+    mrp1c_init(&g.mc, &mio);
+    Mrp1Hooks k = { (void *)h, 0, open_cancelled };
+    int hr = mrp1c_hello(&g.mc, &k);
+    if (hr == MRP1C_E_CANCELLED) {
+        cdj_port_close(p); g.port = 0;
+        hlog(h, "吸い出しを中止しました");
+        return DUMPER_E_CANCELLED;
+    }
+    if (hr == 0) {
+        cdj_str_init(&b, m, sizeof m);
+        cdj_str_s(&b, "機器を認識しました: "); cdj_str_s(&b, g.mc.info.name); cdj_str_s(&b, " ");
+        cdj_str_u(&b, g.mc.info.fwMajor); cdj_str_s(&b, "."); cdj_str_u(&b, g.mc.info.fwMinor); cdj_str_s(&b, ".");
+        cdj_str_u(&b, g.mc.info.fwPatch); cdj_str_s(&b, "（MRP1）");
+        hlog(h, m);
+        if (!(g.mc.info.systems & (1u << MRP1_SYS_GB))) {
+            hlog(h, "この吸い出し機のファームウェアは、ゲームボーイに対応していません");
+            cdj_port_close(p); g.port = 0;
+            return DUMPER_E_UNSUPPORTED;
+        }
+        g.mrp1 = 1;
+        g.inUse = 1;
+        *out = &g;
+        return DUMPER_OK;
+    }
+    /* 2. 古いファームウェア：速さを変えてリセットし直し、起動を待つ */
+    g.mrp1 = 0;
+    if (cdj_port_reset(p, BAUD_LEGACY) != 0) {
+        cdj_port_close(p); g.port = 0;
+        hlog(h, "COM ポートの速さを変えられませんでした（500000 baud）");
+        return DUMPER_E_NO_DEVICE;
+    }
+    /* Arduino はリセットする。待つ（中止できる）。 */
     uint64_t until = cdj_port_now_ms(p) + cdj_timeouts.openDelay;
     while (cdj_port_now_ms(p) < until) {
         if (h && h->cancelled && h->cancelled(h->user)) {
@@ -77,7 +123,7 @@ static int cart_check(const DumperCart *c, const DumperHost *h, int needSave, co
     int gb = (sys[0] == 'g' && sys[1] == 'b' && sys[2] == 0) || (sys[0] == 'g' && sys[1] == 'b' && sys[2] == 'c' && sys[3] == 0);
     if (!gb) {
         char m[160]; CdjStr b; cdj_str_init(&b, m, sizeof m);
-        cdj_str_s(&b, "CheapDumperJP プラグインは、この機種（"); cdj_str_n(&b, sys, 32); cdj_str_s(&b, "）に対応していません");
+        cdj_str_s(&b, "CheapDumperJP プラグインは、この機種（"); cdj_str_n(&b, sys, 32); cdj_str_s(&b, "）にまだ対応していません");
         hlog(h, m); return DUMPER_E_UNSUPPORTED;
     }
     if (needSave) {
@@ -95,6 +141,7 @@ static int api_dump_rom(DumperSession *s, const DumperHost *h, const DumperCart 
     *size = 0;
     if (!sess_ok(s, h)) return DUMPER_E_NO_DEVICE;
     int rc = cart_check(cart, h, 0, 0, 0); if (rc) return rc;
+    if (g.mrp1) return mr_dump_rom(&g.mc, h, buf, cap, size);
     return cdj_dump_rom(&g.cs, buf, cap, size);
 }
 
@@ -105,6 +152,7 @@ static int api_dump_save(DumperSession *s, const DumperHost *h, const DumperCart
     if (!sess_ok(s, h)) return DUMPER_E_NO_DEVICE;
     const uint8_t *hdr; uint32_t expected;
     int rc = cart_check(cart, h, 1, &hdr, &expected); if (rc) return rc;
+    if (g.mrp1) return mr_dump_save(&g.mc, h, buf, cap, size);
     return cdj_dump_save(&g.cs, hdr, expected, buf, cap, size);
 }
 
@@ -116,6 +164,7 @@ static int api_dump_clock(DumperSession *s, const DumperHost *h, const DumperCar
     if (!sess_ok(s, h)) return DUMPER_E_NO_DEVICE;
     int rc = cart_check(cart, h, 0, 0, 0); if (rc) return rc;
     if (cap < 5) { *size = 5; hlog(h, "時計を受け取る場所が足りません（5 バイト必要）"); return DUMPER_E_TOO_SMALL; }
+    if (g.mrp1) return mr_dump_clock(&g.mc, h, buf, cap, size);
     uint8_t rtc[5];
     rc = cdj_dump_rtc(&g.cs, rtc);
     if (rc) return rc;
@@ -131,6 +180,7 @@ static int api_restore(DumperSession *s, const DumperHost *h, const DumperCart *
     if (!sess_ok(s, h)) return DUMPER_E_NO_DEVICE;
     const uint8_t *hdr;
     int rc = cart_check(cart, h, 1, &hdr, 0); if (rc) return rc;
+    if (g.mrp1) return mr_restore(&g.mc, h, data, size, written);
     return cdj_restore(&g.cs, hdr, data, size, written);
 }
 
