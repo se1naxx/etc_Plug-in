@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT
  * Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
  * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
-/* cdj_plugin.c — dumper_cheapdumperjp：吸い出し機プラグインの口 v1 の実装
+/* cdj_plugin.c — dumper_musashi（ムサシダンパー）：吸い出し機プラグインの口 v1 の実装
  *
  * 口（dumper_plugin.h）と、通信（cdj_proto.c：古いファームウェア、cdj_mrp1.c：MusashiRipper）と、
  * COM ポート（cdj_port_*.c）をつなぐ。
@@ -203,7 +203,7 @@ static int api_restore(DumperSession *s, const DumperHost *h, const DumperCart *
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "CheapDumperJP", CDJ_PLUGIN_VERSION,
+    "ムサシダンパー", CDJ_PLUGIN_VERSION,
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_CLOCK | DUMPER_CAP_RESTORE | DUMPER_CAP_PORT,
     "gb,gbc"
 };

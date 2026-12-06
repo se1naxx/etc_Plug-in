@@ -9,7 +9,7 @@
  *
  * 本体の役（progress・log・cancelled の3つの道具と、カートの情報）をまねて、口の関数を呼びます。
  * 自分の吸い出し機では、機械の代わりに「決まった答えを返す偽の機械」を用意して、
- * 成功・失敗・時間切れ・中止を確かめてください（見本：dumper_cheapdumperjp/cdj_test.c）。
+ * 成功・失敗・時間切れ・中止を確かめてください（見本：dumper_musashi/cdj_test.c）。
  */
 #include <stdio.h>
 #include <string.h>

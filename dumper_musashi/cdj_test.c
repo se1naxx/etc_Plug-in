@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT
  * Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
  * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
-/* cdj_test.c — dumper_cheapdumperjp のテスト（Linux / macOS）
+/* cdj_test.c — dumper_musashi のテスト（Linux / macOS）
  *
  * 偽の CheapDumperJP（別スレッド）と socketpair で話させ、口（dumper_api() の表）を
  * 通して全部の動きを確かめる。場面と期待値は MusashiGB 0.8.2 の dumpproto_test.go と同じ。
@@ -263,7 +263,7 @@ static void test_exports(void) {
     const DumperInfo *i = dumper_info(); const DumperApi *a = dumper_api();
     CHECK(dumper_api_version() == 1, "api version");
     CHECK(i->apiVersion == 1 && i->structSize == sizeof(DumperInfo), "info header");
-    CHECK(strcmp(i->name, "CheapDumperJP") == 0, "name %s", i->name);
+    CHECK(strcmp(i->name, "ムサシダンパー") == 0, "name %s", i->name);
     CHECK(i->caps == (DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_CLOCK | DUMPER_CAP_RESTORE | DUMPER_CAP_PORT), "caps %x", i->caps);
     CHECK(a->apiVersion == 1 && a->structSize == sizeof(DumperApi), "api header");
     CHECK(DUMPER_INFO_HAS(i, systems) && strcmp(i->systems, "gb,gbc") == 0, "systems");

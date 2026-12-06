@@ -88,7 +88,7 @@ static struct DumperSession g;
 
 /* TODO: 機械を開く。開けたら 0、だめなら DUMPER_E_*（理由を log してから）。
  *   Windows の COM ポートなら CreateFileW("\\\\.\\COM3") → SetCommState → SetCommTimeouts。
- *   見本：dumper_cheapdumperjp/cdj_port_win32.c */
+ *   見本：dumper_musashi/cdj_port_win32.c */
 static int dev_open(const DumperHost *h, const char *port) {
     (void)port;
     hlog(h, T_NAME ": 吸い出し機が見つかりません（雛形のままです。dev_open を書いてください）");

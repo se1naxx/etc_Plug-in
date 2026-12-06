@@ -7,7 +7,7 @@ This guide explains how to write one for your own dumper.
 
 - Contract (API): `include/dumper_plugin.h`
 - Template: `templates/dumper_template/` (as built, a minimal DLL that loads and shows in the menu)
-- Sample: `dumper_cheapdumperjp/` (CheapDumperJP: COM port, timeouts, cancel, MBC6/MBC7, restore retries)
+- Sample: `dumper_musashi/` (CheapDumperJP: COM port, timeouts, cancel, MBC6/MBC7, restore retries)
 
 ---
 
@@ -112,7 +112,7 @@ Check `structSize` before reading a field (the template's `cart_ok`, `cart_heade
 
 Much of a dumper plugin cannot be tried without the device, so **test against a fake device**.
 
-- **Sample:** `dumper_cheapdumperjp/cdj_test.c` (82 checks). The device code is split into transport (port reads and writes) and protocol (packets, flow, timeouts); on Linux a fake CheapDumperJP sits on the other end of a socketpair. Only the COM port layer differs from what runs on Windows.
+- **Sample:** `dumper_musashi/cdj_test.c` (82 checks). The device code is split into transport (port reads and writes) and protocol (packets, flow, timeouts); on Linux a fake CheapDumperJP sits on the other end of a socketpair. Only the COM port layer differs from what runs on Windows.
 - **At minimum, check:**
   - Success (ROM and save; progress reaches the end)
   - A silent device (`DUMPER_E_NO_DEVICE` / `DUMPER_E_TIMEOUT`, returning within the fixed time)
