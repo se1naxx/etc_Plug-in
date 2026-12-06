@@ -10,3 +10,4 @@ SetCommTimeouts
 GetLastError
 GetTickCount64
 Sleep
+EscapeCommFunction

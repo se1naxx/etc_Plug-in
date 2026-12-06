@@ -25,7 +25,9 @@
 DUMPER_EXPORT uint32_t dumper_api_version(void);
 DUMPER_EXPORT const DumperInfo *dumper_info(void);
 DUMPER_EXPORT const DumperApi *dumper_api(void);
-extern int cdj_test_port_opens;
+extern int cdj_test_port_opens, cdj_test_port_resets;
+extern uint32_t cdj_test_baud, cdj_test_dev_baud;
+#include "mrp1_client.h"
 
 #define ROM_BUF (8u * 1024u * 1024u)
 #define SAVE_BUF 0x108000u
@@ -216,7 +218,10 @@ static int any_log(HostRec *r, const char *s) { for (int i = 0; i < r->nlogs; i+
 
 typedef struct Ctx { Dev *d; HostRec r; DumperHost h; DumperSession *s; const DumperApi *api; int openRc; } Ctx;
 
-static void set_fast_timeouts(void) { cdj_timeouts = (CdjTimeouts){ 0, 500, 500, 5000, 5000 }; }
+static void set_fast_timeouts(void) {
+    cdj_timeouts = (CdjTimeouts){ 0, 500, 500, 5000, 5000 };
+    mrp1c_timeouts.hello = 60; mrp1c_timeouts.helloEvery = 20;   /* 古いファームウェアの相手：MRP1 の HELLO はすぐあきらめる */
+}
 
 static void ctx_start(Ctx *c, Dev *d) {
     memset(c, 0, sizeof *c);
@@ -226,7 +231,10 @@ static void ctx_start(Ctx *c, Dev *d) {
     d->fd = sv[1];
     pthread_create(&d->th, NULL, dev_main, d);
     char port[32]; snprintf(port, sizeof port, "fd:%d", sv[0]);
+    cdj_test_dev_baud = 500000;   /* 偽の機械は古いファームウェア（500,000 baud） */
+    int resets = cdj_test_port_resets;
     c->openRc = c->api->open(&c->h, port, &c->s);
+    if (c->openRc == 0) CHECK(cdj_test_baud == 500000 && cdj_test_port_resets == resets + 1, "古いファームウェア：500000 baud でリセットし直した");
 }
 static void ctx_end(Ctx *c) {
     c->api->close(c->s);
