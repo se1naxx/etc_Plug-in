@@ -26,7 +26,10 @@ Tilt control (cart_mbc7.dll)
 #DUMPER#Dumper (dumper_cheapdumperjp.dll)
 #DUMPER#  - Reads ROMs, saves and clocks and restores saves with the CheapDumperJP dumper.
 #DUMPER#  - Use "CheapDumperJP (plugin)..." in the Dump ROM menu.
-#DUMPER#  - Save dump and restore need firmware that supports them.
+#DUMPER#  - ROM and save dumps have been tested on hardware.
+#DUMPER#  - Save restore needs firmware that supports it, and has not been tested on hardware yet.
+#DUMPER#    With firmware that does not support it, it stops after about 15 seconds with
+#DUMPER#    "no response from the device" and nothing is written to the cartridge.
 #DUMPER#  - Before a restore the save is kept as .sav.bak, and after it the save is read back
 #DUMPER#    and compared (done by MusashiGB itself).
 #DUMPER#

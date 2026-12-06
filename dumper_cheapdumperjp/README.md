@@ -11,6 +11,9 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
     ・セーブの吸い出し（MBC6 の 1 MB 超のセーブ、MBC7 の 256/512 バイトの EEPROM を含む）
     ・時計の吸い出し（MBC3 の時計つきカート）
     ・セーブの書き戻し（MBC6 は未対応）
+      ※ 書き戻しには、書き戻しに対応したファームウェアが必要です。まだ実機では確かめていません。
+        対応していないファームウェアでは、約 15 秒で「機器からの応答がありません」と出て止まり、
+        カートには何も書かれません（実機で確認済み）。
   ROM は入っていません。ご自分で持っているカートリッジに使ってください。
 
 ■ 必要なもの
@@ -59,6 +62,9 @@ What it is
     - save dumps (including MBC6 saves over 1 MB and MBC7 256/512-byte EEPROMs)
     - clock dumps (MBC3 carts with a clock)
     - save restores (not for MBC6)
+      Note: restore needs firmware that supports it, and has not been tested on hardware yet.
+      With firmware that does not support it, it stops after about 15 seconds with "no response
+      from the device" and nothing is written to the cartridge (confirmed on hardware).
   No ROMs are included. Use it with cartridges you own.
 
 Requirements
