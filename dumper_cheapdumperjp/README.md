@@ -1,7 +1,7 @@
 # dumper_cheapdumperjp — ダンパー（CheapDumperJP）/ dumper plugin for CheapDumperJP
 
 ```
-dumper_cheapdumperjp v1.3 — 吸い出し機 CheapDumperJP のプラグイン
+dumper_cheapdumperjp v1.4 — 吸い出し機 CheapDumperJP のプラグイン
 MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 
 ■ これは何
@@ -16,6 +16,13 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
         対応していないファームウェアでは、約 15 秒で「ファームウェアが書き戻しに対応していない可能性があります」と出て止まり、
         カートには何も書かれません（実機で確認済み）。
   ROM は入っていません。ご自分で持っているカートリッジに使ってください。
+
+■ 1.4 の直したところ：MusashiRipper を実機で見つけられなかった
+  1.3 は、ポートを開いてすぐ MusashiRipper に呼びかけ続けました。Arduino Mega は、ポートを開くと
+  リセットされて、しばらく書き込み用のプログラム（ブートローダー）が動きます。ブートローダーは何か届くたびに
+  待ち直すので、呼びかけ続けると終わらず、MusashiRipper が起動できませんでした（2026-12-07、実機で
+  「HANDSHAKE タイムアウト」）。1.4 は、開いたあと約 2 秒黙って待ってから呼びかけます。
+  これまでのファームウェアでは、開くのが 1.3 よりさらに約 2 秒遅くなります。
 
 ■ 1.3 の新しいところ：MusashiRipper にも対応
   吸い出し機に入っているファームウェアを、開くときに自動で見分けます。
@@ -33,7 +40,7 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 ■ 入れ方と確かめ方
   1. dumper_cheapdumperjp.dll を、MusashiGB の plugins フォルダにコピーします。
   2. MusashiGB を起動すると、logs\musashigb.log に次の行が出ます。
-       dumper plugin: CheapDumperJP 1.3 (API v1)
+       dumper plugin: CheapDumperJP 1.4 (API v1)
      「プラグイン」→「プラグイン情報」の「吸い出し機」の欄にも出ます。
   3. 「ROM吸い出し」メニューの「CheapDumperJP（プラグイン）...」から使います。
 
@@ -65,7 +72,7 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 ---
 
 ```
-dumper_cheapdumperjp v1.3 — plugin for the CheapDumperJP dumper
+dumper_cheapdumperjp v1.4 — plugin for the CheapDumperJP dumper
 For MusashiGB 0.8.3 or later (dumper plugin API v1)
 
 What it is
@@ -80,6 +87,13 @@ What it is
       With firmware that does not support it, it stops after about 15 seconds with a message that
       the firmware may not support restore, and nothing is written to the cartridge (confirmed on hardware).
   No ROMs are included. Use it with cartridges you own.
+
+Fixed in 1.4: MusashiRipper was not found on hardware
+  1.3 started calling out to MusashiRipper right after opening the port. Opening the port resets the
+  Arduino Mega, and its bootloader runs for a while; the bootloader restarts its wait whenever a byte
+  arrives, so the repeated calls kept it running and MusashiRipper never started (2026-12-07, "HANDSHAKE
+  timeout" on hardware). 1.4 waits about 2 seconds in silence before calling out. With the earlier
+  firmware, opening takes about 2 seconds longer than in 1.3.
 
 New in 1.3: MusashiRipper support
   When opening, the plugin tells the firmware apart by itself:
@@ -97,7 +111,7 @@ Requirements
 Install and check
   1. Copy dumper_cheapdumperjp.dll into MusashiGB's plugins folder.
   2. Start MusashiGB. logs\musashigb.log shows:
-       dumper plugin: CheapDumperJP 1.3 (API v1)
+       dumper plugin: CheapDumperJP 1.4 (API v1)
      It is also listed under "Dumper" in Plugins > Plugin info.
   3. Use it from "CheapDumperJP (plugin)..." in the Dump ROM menu.
 

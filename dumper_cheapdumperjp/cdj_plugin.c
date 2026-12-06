@@ -17,7 +17,7 @@
 #include "cdj_port.h"
 #include "cdj_mrp1.h"
 
-#define CDJ_PLUGIN_VERSION "1.3"
+#define CDJ_PLUGIN_VERSION "1.4"
 #define BAUD_MRP1   1000000u
 #define BAUD_LEGACY 500000u
 
@@ -39,6 +39,17 @@ static int sess_ok(DumperSession *s, const DumperHost *h) {
     return 1;
 }
 
+/* ポートを開くと Arduino がリセットされ、しばらく書き込み用プログラム（ブートローダー）が動く。
+   ブートローダーは、何か届くたびに待ち直すので、そのあいだは何も送らずに待つ。中止できたら 1。 */
+static int quiet_wait(CdjPort *p, const DumperHost *h) {
+    uint64_t until = cdj_port_now_ms(p) + cdj_timeouts.openDelay;
+    while (cdj_port_now_ms(p) < until) {
+        if (h && h->cancelled && h->cancelled(h->user)) return 1;
+        cdj_port_sleep_ms(50);
+    }
+    return 0;
+}
+
 static int api_open(const DumperHost *h, const char *port, DumperSession **out) {
     char m[512]; CdjStr b;
     if (!out) return DUMPER_E_DEVICE;
@@ -57,7 +68,13 @@ static int api_open(const DumperHost *h, const char *port, DumperSession **out) 
     cdj_sess_init(&g.cs, &io);
     g.cs.h = h;
     g.port = p;
-    /* 1. MusashiRipper か（起動中は聞いていないので、HELLO を送り直しながら待つ） */
+    /* 1. MusashiRipper か。まず黙って起動を待つ（1.3 は、すぐ HELLO を送り直し続けたので、
+          Arduino Mega のブートローダーが終わらず、MusashiRipper が起動できなかった） */
+    if (quiet_wait(p, h)) {
+        cdj_port_close(p); g.port = 0;
+        hlog(h, "吸い出しを中止しました");
+        return DUMPER_E_CANCELLED;
+    }
     Mrp1Io mio = { p, cdj_port_write, cdj_port_read, cdj_port_now_ms };
     mrp1c_init(&g.mc, &mio);
     Mrp1Hooks k = { (void *)h, 0, open_cancelled };
@@ -91,14 +108,10 @@ static int api_open(const DumperHost *h, const char *port, DumperSession **out) 
         return DUMPER_E_NO_DEVICE;
     }
     /* Arduino はリセットする。待つ（中止できる）。 */
-    uint64_t until = cdj_port_now_ms(p) + cdj_timeouts.openDelay;
-    while (cdj_port_now_ms(p) < until) {
-        if (h && h->cancelled && h->cancelled(h->user)) {
-            cdj_port_close(p); g.port = 0;
-            hlog(h, "吸い出しを中止しました");
-            return DUMPER_E_CANCELLED;
-        }
-        cdj_port_sleep_ms(50);
+    if (quiet_wait(p, h)) {
+        cdj_port_close(p); g.port = 0;
+        hlog(h, "吸い出しを中止しました");
+        return DUMPER_E_CANCELLED;
     }
     g.inUse = 1;
     *out = &g;

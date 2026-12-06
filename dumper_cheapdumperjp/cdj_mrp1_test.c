@@ -36,21 +36,27 @@ static int npass, nfail;
 static uint32_t real_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint32_t)(t.tv_sec * 1000 + t.tv_nsec / 1000000); }
 
 /* ---- 吸い出し機（別スレッド）：MusashiRipper のファームウェア ---- */
+/* bootMs：Arduino Mega の書き込み用プログラム（ブートローダー）の真似。ポートを開くとリセットされ、
+   bootMs のあいだ何も届かなければ MusashiRipper が起動する。そのあいだに 1 バイトでも届くと、
+   ブートローダーは待ち直す（届き続けると、いつまでも起動しない）。 */
 typedef struct { int fd; volatile int stop; uint32_t bootMs; pthread_t th; } Dev;
 
 static void *dev_main(void *arg) {
     Dev *d = arg;
     uint32_t t0 = real_ms();
+    uint32_t lastRx = 0;
+    int inBoot = d->bootMs > 0;
     mrp1_init();
     for (;;) {
         struct pollfd pf = { d->fd, POLLIN, 0 };
         int r = poll(&pf, 1, 10);
         fk_now_ms = real_ms() - t0;
+        if (inBoot && fk_now_ms - lastRx >= d->bootMs) inBoot = 0;   /* 静かだったので起動した */
         if (r > 0) {
             uint8_t b[4096];
             ssize_t n = read(d->fd, b, sizeof b);
             if (n <= 0) break;                         /* プラグインがポートを閉じた */
-            if (fk_now_ms < d->bootMs) continue;        /* 起動中：聞いていない */
+            if (inBoot) { lastRx = fk_now_ms; continue; }   /* ブートローダー：聞かずに、待ち直す */
             for (ssize_t i = 0; i < n; i++) mrp1_feed(b[i], fk_now_ms);
         }
         mrp1_tick(fk_now_ms);
@@ -103,7 +109,7 @@ static void t_open(void) {
     CHECK(c.openRc == 0, "開ける（%d）%s", c.openRc, last_log(&c.r));
     CHECK(any_log(&c.r, "MusashiRipper 0.1.0（MRP1）"), "認識のログ：%s", last_log(&c.r));
     CHECK(cdj_test_baud == 1000000 && cdj_test_port_resets == resets, "1,000,000 baud のまま、リセットし直さない");
-    CHECK(strcmp(dumper_info()->version, "1.3") == 0, "プラグインは 1.3");
+    CHECK(strcmp(dumper_info()->version, "1.4") == 0, "プラグインは 1.4");
     end(&c);
 }
 
@@ -218,6 +224,7 @@ static void t_legacy_fallback(void) {
 int main(void) {
     signal(SIGPIPE, SIG_IGN);
     printf("プラグイン × MusashiRipper のテスト\n");
+    cdj_timeouts.openDelay = 500;   /* テストのブートローダーは 0.3 秒。本物は 2 秒（cdj_proto.c） */
     t_open();
     t_rom_save_clock();
     t_restore();
