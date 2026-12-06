@@ -9,7 +9,7 @@ English: [README_EN.md](README_EN.md)
 | DLL | 名前 | すること | 版 |
 |---|---|---|---|
 | `cart_mbc7.dll` | ジャイロ操作 | コロコロカービィ（MBC7、カートの種類 `$22`）を、傾きセンサーつきで遊べるようにする。DualShock 4 の傾きで操作できる | 1.0 |
-| `dumper_musashi.dll` | ムサシダンパー（1.4 までの名前は `dumper_cheapdumperjp.dll`） | 吸い出し機 CheapDumperJP・MusashiRipper で、ゲームボーイ / カラーの ROM・セーブ・時計を吸い出す（セーブの書き戻しは、書き戻しに対応したファームウェアが必要。対応ファームウェアで、MBC7 と通常のセーブの書き戻しを実機で確認済み。1.3 から MusashiRipper にも対応。MusashiRipper では、ROM のみ・MBC1M・MBC5・MBC30・MBC7 の吸い出しを 2026-12-07 に実機で確認、書き戻しは実機確認前） | 1.5 |
+| `dumper_musashi.dll` | ムサシダンパー（表示名 MusashiDumper。1.4 までの名前は `dumper_cheapdumperjp.dll`） | 吸い出し機 CheapDumperJP・MusashiRipper で、ゲームボーイ / カラーの ROM・セーブ・時計を吸い出す（セーブの書き戻しは、書き戻しに対応したファームウェアが必要。対応ファームウェアで、MBC7 と通常のセーブの書き戻しを実機で確認済み。1.3 から MusashiRipper にも対応。MusashiRipper では、ROM のみ・MBC1M・MBC5・MBC30・MBC7 の吸い出しを 2026-12-07 に実機で確認、書き戻しは実機確認前） | 1.5 |
 
 どちらも MusashiGB 0.8.3 以降で使えます。
 

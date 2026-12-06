@@ -14,7 +14,7 @@ MusashiGB 0.8.3 以降用
   4. MusashiGB を起動して、「プラグイン」→「プラグイン情報」を開きます。
      次の名前が出ていれば完了です。
        カート      cart_mbc7.dll
-#DUMPER#       吸い出し機  dumper_musashi.dll  ムサシダンパー 1.5
+#DUMPER#       吸い出し機  dumper_musashi.dll  MusashiDumper 1.5
      出ていないときは、「読み込まなかったもの」に理由が出ます。
      Windows やウイルス対策ソフトが DLL を止めた場合も、ここに理由が出ます。
 
@@ -28,7 +28,7 @@ MusashiGB 0.8.3 以降用
 #DUMPER#■ ムサシダンパー（dumper_musashi.dll）
 #DUMPER#  ・1.4 までの名前は dumper_cheapdumperjp.dll です。入れ替えるときは、古い dumper_cheapdumperjp.dll を消してください。
 #DUMPER#  ・吸い出し機 CheapDumperJP（これまでのファームウェア・MusashiRipper）で、ROM・セーブ・時計を吸い出し、セーブを書き戻せます。
-#DUMPER#  ・「ROM吸い出し」メニューの「ムサシダンパー（プラグイン）...」から使います。
+#DUMPER#  ・「ROM吸い出し」メニューの「MusashiDumper...」から使います。
 #DUMPER#  ・ROM とセーブの吸い出しは、実機で確かめてあります。
 #DUMPER#  ・セーブの書き戻しには、書き戻しに対応したファームウェアが必要です。
 #DUMPER#    対応ファームウェアで、コロコロカービィ（MBC7、256 バイト）と通常のセーブ（8 KB）の書き戻しを実機で確かめてあります。

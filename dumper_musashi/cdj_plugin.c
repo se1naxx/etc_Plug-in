@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT
  * Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
  * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
-/* cdj_plugin.c — dumper_musashi（ムサシダンパー）：吸い出し機プラグインの口 v1 の実装
+/* cdj_plugin.c — dumper_musashi（MusashiDumper、ムサシダンパー）：吸い出し機プラグインの口 v1 の実装
  *
  * 口（dumper_plugin.h）と、通信（cdj_proto.c：古いファームウェア、cdj_mrp1.c：MusashiRipper）と、
  * COM ポート（cdj_port_*.c）をつなぐ。
@@ -136,7 +136,7 @@ static int cart_check(const DumperCart *c, const DumperHost *h, int needSave, co
     int gb = (sys[0] == 'g' && sys[1] == 'b' && sys[2] == 0) || (sys[0] == 'g' && sys[1] == 'b' && sys[2] == 'c' && sys[3] == 0);
     if (!gb) {
         char m[160]; CdjStr b; cdj_str_init(&b, m, sizeof m);
-        cdj_str_s(&b, "CheapDumperJP プラグインは、この機種（"); cdj_str_n(&b, sys, 32); cdj_str_s(&b, "）にまだ対応していません");
+        cdj_str_s(&b, "MusashiDumper は、この機種（"); cdj_str_n(&b, sys, 32); cdj_str_s(&b, "）にまだ対応していません");
         hlog(h, m); return DUMPER_E_UNSUPPORTED;
     }
     if (needSave) {
@@ -203,7 +203,7 @@ static int api_restore(DumperSession *s, const DumperHost *h, const DumperCart *
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "ムサシダンパー", CDJ_PLUGIN_VERSION,
+    "MusashiDumper", CDJ_PLUGIN_VERSION,
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_CLOCK | DUMPER_CAP_RESTORE | DUMPER_CAP_PORT,
     "gb,gbc"
 };
