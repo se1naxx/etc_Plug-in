@@ -8,7 +8,7 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
   1.4 までの dumper_cheapdumperjp.dll は、1.5 から dumper_musashi.dll（ムサシダンパー）になりました。
   MusashiRipper の決まり（MRP1）で話すので、CheapDumperJP 以外の吸い出し機（GBxCart RW v1.3 のチビなど）にも
   使えるようにするためです。入れ替えるときは、plugins フォルダの古い dumper_cheapdumperjp.dll を必ず消してください
-  （残っていると、吸い出し機が 2 つ並びます）。ROM吸い出しメニューの名前も「ムサシダンパー（プラグイン）」に変わります。
+  （残っていると、吸い出し機が 2 つ並びます）。ROM吸い出しメニューの名前も「MusashiDumper」に変わります（海外の人も読めるように、表示はローマ字です）。
 
 ■ これは何
   吸い出し機 CheapDumperJP（Arduino を使ったカートリッジリーダー）で、ゲームボーイ / ゲームボーイカラーの
@@ -57,9 +57,9 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 ■ 入れ方と確かめ方
   1. dumper_musashi.dll を、MusashiGB の plugins フォルダにコピーします（古い dumper_cheapdumperjp.dll は消します）。
   2. MusashiGB を起動すると、logs\musashigb.log に次の行が出ます。
-       dumper plugin: ムサシダンパー 1.5 (API v1)
+       dumper plugin: MusashiDumper 1.5 (API v1)
      「プラグイン」→「プラグイン情報」の「吸い出し機」の欄にも出ます。
-  3. 「ROM吸い出し」メニューの「ムサシダンパー（プラグイン）...」から使います。
+  3. 「ROM吸い出し」メニューの「MusashiDumper...」から使います。
 
 ■ セーブを守る仕組み
   ROM・セーブのファイルを書く、書き戻す前にセーブを退避する（.sav.bak）、書き戻したあとに読み直して
@@ -96,7 +96,7 @@ Renamed in 1.5
   dumper_cheapdumperjp.dll (up to 1.4) is now dumper_musashi.dll (MusashiDumper / ムサシダンパー). It speaks
   MusashiRipper's protocol (MRP1), so it can serve dumpers other than CheapDumperJP (such as the Chibi build
   for GBxCart RW v1.3). When you switch, delete the old dumper_cheapdumperjp.dll from the plugins folder
-  (otherwise two dumpers are listed). The Dump ROM menu entry becomes "ムサシダンパー (plugin)".
+  (otherwise two dumpers are listed). The Dump ROM menu entry becomes "MusashiDumper".
 
 What it is
   With the CheapDumperJP dumper (an Arduino-based cartridge reader), this plugin lets MusashiGB
@@ -145,9 +145,9 @@ Requirements
 Install and check
   1. Copy dumper_musashi.dll into MusashiGB's plugins folder (delete the old dumper_cheapdumperjp.dll).
   2. Start MusashiGB. logs\musashigb.log shows:
-       dumper plugin: ムサシダンパー 1.5 (API v1)
+       dumper plugin: MusashiDumper 1.5 (API v1)
      It is also listed under "Dumper" in Plugins > Plugin info.
-  3. Use it from "ムサシダンパー (plugin)..." in the Dump ROM menu.
+  3. Use it from "MusashiDumper..." in the Dump ROM menu.
 
 Save protection
   Writing the ROM and save files, backing up the save before a restore (.sav.bak), and reading it

@@ -263,7 +263,7 @@ static void test_exports(void) {
     const DumperInfo *i = dumper_info(); const DumperApi *a = dumper_api();
     CHECK(dumper_api_version() == 1, "api version");
     CHECK(i->apiVersion == 1 && i->structSize == sizeof(DumperInfo), "info header");
-    CHECK(strcmp(i->name, "ムサシダンパー") == 0, "name %s", i->name);
+    CHECK(strcmp(i->name, "MusashiDumper") == 0, "name %s", i->name);
     CHECK(i->caps == (DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_CLOCK | DUMPER_CAP_RESTORE | DUMPER_CAP_PORT), "caps %x", i->caps);
     CHECK(a->apiVersion == 1 && a->structSize == sizeof(DumperApi), "api header");
     CHECK(DUMPER_INFO_HAS(i, systems) && strcmp(i->systems, "gb,gbc") == 0, "systems");
