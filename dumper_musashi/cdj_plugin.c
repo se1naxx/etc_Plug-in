@@ -136,7 +136,7 @@ static int cart_check(const DumperCart *c, const DumperHost *h, int needSave, co
     int gb = (sys[0] == 'g' && sys[1] == 'b' && sys[2] == 0) || (sys[0] == 'g' && sys[1] == 'b' && sys[2] == 'c' && sys[3] == 0);
     if (!gb) {
         char m[160]; CdjStr b; cdj_str_init(&b, m, sizeof m);
-        cdj_str_s(&b, "CheapDumperJP プラグインは、この機種（"); cdj_str_n(&b, sys, 32); cdj_str_s(&b, "）にまだ対応していません");
+        cdj_str_s(&b, "MusashiDumper は、この機種（"); cdj_str_n(&b, sys, 32); cdj_str_s(&b, "）にまだ対応していません");
         hlog(h, m); return DUMPER_E_UNSUPPORTED;
     }
     if (needSave) {
