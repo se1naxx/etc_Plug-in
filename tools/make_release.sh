@@ -1,8 +1,8 @@
 #!/bin/sh
 # 配る zip を作る：dist/etc_Plug-in-v<版>.zip
 #   中身：README_etc_Plug-in.txt / README_etc_Plug-in_EN.txt（zip を開くとすぐ見える）と plugins/*.dll
-#   使い方：sh tools/make_release.sh 1.0            （ジャイロ操作＋ダンパー）
-#           sh tools/make_release.sh 1.0 --no-dumper（ジャイロ操作だけ）
+#   使い方：sh tools/make_release.sh 1.2            （ジャイロ操作＋ダンパー）
+#           sh tools/make_release.sh 1.2 --no-dumper（ダンパーなし）
 # README の改行は Windows 用（CRLF）、文字は UTF-8（BOM 付き）にする。
 set -e
 cd "$(dirname "$0")/.."

@@ -14,11 +14,12 @@ This is the first document to read if you want to write a plugin.
 | Console | e.g. `gb.dll` | The console itself (CPU, video, audio) | `emu_plugin.h` (MusashiGB's sdk) | See MusashiGB's `src/core` |
 | Cartridge | `cart_*.dll` | Cartridge types the core does not handle (carts with special hardware) | `include/emu_cart.h` | [cart_plugin_guide_EN.md](cart_plugin_guide_EN.md) |
 | Dumper | `dumper_*.dll` | Talks to a cartridge dumper to read ROMs and saves | `include/dumper_plugin.h` | [dumper_plugin_guide_EN.md](dumper_plugin_guide_EN.md) |
+| Screen filter | `filter_*.dll` | Changes how the screen looks (LCD grid, ghosting...). MusashiGB 0.8.6 or later | `include/filter_plugin.h` | [filter_plugin_guide_EN.md](filter_plugin_guide_EN.md) |
 
-Console plugins are rarely written, so this guide focuses on cartridge and dumper plugins.
+Console plugins are rarely written, so this guide focuses on cartridge, dumper and screen filter plugins.
 
-- **Cartridge and dumper plugins are recognised by the start of the file name:** `cart_` for cartridges, `dumper_` for dumpers. **Use an all-lowercase file name** (for example `dumper_mydumper.dll`). Up to MusashiGB 0.8.4, a name with capitals such as `Dumper_My.DLL` is not loaded.
-- **Any other DLL is loaded as a console plugin.** A cartridge or dumper DLL with a different name will not load correctly.
+- **Cartridge, dumper and filter plugins are recognised by the start of the file name:** `cart_` for cartridges, `dumper_` for dumpers, `filter_` for screen filters. **Use an all-lowercase file name** (for example `dumper_mydumper.dll`). Up to MusashiGB 0.8.4, a name with capitals such as `Dumper_My.DLL` is not loaded.
+- **Any other DLL is loaded as a console plugin.** A cartridge, dumper or filter DLL with a different name will not load correctly.
 
 ## 2. Where to put it, and checking that it loaded
 
@@ -44,6 +45,7 @@ A DLL runs inside MusashiGB with the same rights as MusashiGB. **MusashiGB has n
 
 - **Authors:** please do not use this software for harmful purposes. Publishing the source with your DLL makes it easier for users to check it.
 - **Users:** only install DLLs from authors you trust. Comparing the DLL's md5 (or similar) with the value the author published is a good check.
+- **MusashiGB 0.8.6 and later** refuse DLLs that import a network DLL (ws2_32, wininet, ...) before loading them. A DLL that looks functions up only at run time is not caught, so this is an extra safeguard; the real protection is still installing DLLs only from authors you trust.
 
 ## 5. Request and license
 
@@ -58,8 +60,10 @@ A DLL runs inside MusashiGB with the same rights as MusashiGB. **MusashiGB has n
 | `include/` | The contract headers (identical to MusashiGB's `sdk`) |
 | `cart_mbc7/` | Tilt control (MBC7, Kirby Tilt 'n' Tumble). The sample cartridge plugin |
 | `dumper_cheapdumperjp/` | The CheapDumperJP dumper plugin. The sample dumper plugin |
+| `filter_lcd/` | LCD filter. The sample screen filter plugin |
 | `templates/cart_template/` | Template for a cartridge plugin |
 | `templates/dumper_template/` | Template for a dumper plugin |
+| `templates/filter_template/` | Template for a screen filter plugin |
 | `docs/` | This guide and the guide for each kind |
 
 Fake plugins for testing MusashiGB itself (deliberately broken DLLs and so on) are in the MusashiGB repository under `src/host/testdata/dumper/`.

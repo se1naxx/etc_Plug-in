@@ -14,11 +14,12 @@ English: [PLUGIN_GUIDE_EN.md](PLUGIN_GUIDE_EN.md)
 | ゲーム機 | 例：`gb.dll` | ゲーム機そのもの（CPU・画面・音） | `emu_plugin.h`（MusashiGB の sdk） | MusashiGB 本体の `src/core` が見本 |
 | カート | `cart_*.dll` | 本体が扱わない種類のカートリッジ（特別な部品つきのカート） | `include/emu_cart.h` | [cart_plugin_guide.md](cart_plugin_guide.md) |
 | 吸い出し機 | `dumper_*.dll` | カートリッジ吸い出し機と話して、ROM やセーブを取り出す | `include/dumper_plugin.h` | [dumper_plugin_guide.md](dumper_plugin_guide.md) |
+| 画面フィルター | `filter_*.dll` | 画面の見た目を変える（液晶のマス目・にじみなど）。MusashiGB 0.8.6 以降 | `include/filter_plugin.h` | [filter_plugin_guide.md](filter_plugin_guide.md) |
 
-ゲーム機のプラグインを作ることはまれなので、この文書ではカートと吸い出し機を中心に説明します。
+ゲーム機のプラグインを作ることはまれなので、この文書ではカート・吸い出し機・画面フィルターを中心に説明します。
 
-- **カートと吸い出し機は、ファイル名の頭で見分けます。** `cart_` で始まればカート、`dumper_` で始まれば吸い出し機です。**ファイル名は全部小文字で付けてください**（例：`dumper_mydumper.dll`）。MusashiGB 0.8.4 までは、`Dumper_My.DLL` のように大文字が混ざると読み込まれません。
-- **それ以外の名前の DLL は、ゲーム機のプラグインとして読まれます。** カートや吸い出し機の DLL に別の名前を付けると、正しく読み込まれません。
+- **カート・吸い出し機・画面フィルターは、ファイル名の頭で見分けます。** `cart_` で始まればカート、`dumper_` で始まれば吸い出し機、`filter_` で始まれば画面フィルターです。**ファイル名は全部小文字で付けてください**（例：`dumper_mydumper.dll`）。MusashiGB 0.8.4 までは、`Dumper_My.DLL` のように大文字が混ざると読み込まれません。
+- **それ以外の名前の DLL は、ゲーム機のプラグインとして読まれます。** カート・吸い出し機・フィルターの DLL に別の名前を付けると、正しく読み込まれません。
 
 ## 2. 置き場所と、読み込まれたかの確かめ方
 
@@ -44,6 +45,7 @@ DLL は MusashiGB の中で、本体と同じ権限で動くプログラムで�
 
 - **作る人へ：** このソフトを悪いことに使わないでください。ソースを一緒に公開すると、使う人が確かめやすくなります。
 - **使う人へ：** 信頼できる作者の DLL だけを入れてください。配布元が書いている md5 などの値と、手元の DLL が同じかを確かめると安心です。
+- **MusashiGB 0.8.6 以降の確認：** ネットの DLL（ws2_32・wininet など）を import する DLL は、読み込む前に断ります。ただし、動かしてから探して使う作りの DLL は見つけられません。これは補助の確認で、いちばんの守りは「信頼できる作者の DLL だけを入れる」ことです。
 
 ## 5. お願いとライセンス
 
@@ -58,8 +60,10 @@ DLL は MusashiGB の中で、本体と同じ権限で動くプログラムで�
 | `include/` | 約束のヘッダー（MusashiGB の `sdk` と同じもの） |
 | `cart_mbc7/` | ジャイロ操作（コロコロカービィの MBC7）。カートのプラグインの見本 |
 | `dumper_cheapdumperjp/` | CheapDumperJP の吸い出し機プラグイン。吸い出し機の見本 |
+| `filter_lcd/` | 液晶フィルター。画面フィルターの見本 |
 | `templates/cart_template/` | カートのプラグインの雛形 |
 | `templates/dumper_template/` | 吸い出し機のプラグインの雛形 |
+| `templates/filter_template/` | 画面フィルターのプラグインの雛形 |
 | `docs/` | この文書と、種類ごとの作り方 |
 
 本体の動きを確かめるための偽のプラグイン（わざと壊れた DLL など）は、MusashiGB 本体のリポジトリの `src/host/testdata/dumper/` にあります。

@@ -26,7 +26,7 @@ English: [README_EN.md](README_EN.md)
 
 ## プラグインを作りたい人へ
 
-[docs/PLUGIN_GUIDE.md](docs/PLUGIN_GUIDE.md) から読んでください。カート（`cart_*.dll`）と吸い出し機（`dumper_*.dll`）の作り方、雛形、見本があります。
+[docs/PLUGIN_GUIDE.md](docs/PLUGIN_GUIDE.md) から読んでください。カート（`cart_*.dll`）、吸い出し機（`dumper_*.dll`）、画面フィルター（`filter_*.dll`）の作り方、雛形、見本があります。
 
 ## ソースからビルドする
 
@@ -34,8 +34,9 @@ clang・lld・llvm-dlltool があれば、Windows SDK なしで作れます（Li
 
 ```
 sh cart_mbc7/build.sh              # cart_mbc7.dll を作り、テスト（61 項目）を動かす
-sh dumper_cheapdumperjp/build.sh   # dumper_cheapdumperjp.dll を作り、テスト（82 項目）を動かす
-sh tools/make_release.sh 1.0       # dist/etc_Plug-in-v1.0.zip を作る
+sh dumper_cheapdumperjp/build.sh   # dumper_cheapdumperjp.dll を作り、テスト（84 項目）を動かす
+sh filter_lcd/build.sh             # 画面フィルターの見本（まだ配っていません）。テスト（68 項目）を動かす
+sh tools/make_release.sh 1.2       # dist/etc_Plug-in-v1.2.zip を作る
 ```
 
 同じソースからは、毎回まったく同じ DLL ができます（`/Brepro`）。

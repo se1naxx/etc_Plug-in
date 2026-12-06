@@ -26,7 +26,7 @@ See `README_etc_Plug-in_EN.txt` in the zip for details.
 
 ## Writing your own plugin
 
-Start with [docs/PLUGIN_GUIDE_EN.md](docs/PLUGIN_GUIDE_EN.md). It covers cartridge (`cart_*.dll`) and dumper (`dumper_*.dll`) plugins, with templates and samples.
+Start with [docs/PLUGIN_GUIDE_EN.md](docs/PLUGIN_GUIDE_EN.md). It covers cartridge (`cart_*.dll`), dumper (`dumper_*.dll`) and screen filter (`filter_*.dll`) plugins, with templates and samples.
 
 ## Building from source
 
@@ -34,8 +34,9 @@ With clang, lld and llvm-dlltool you can build without the Windows SDK (on Linux
 
 ```
 sh cart_mbc7/build.sh              # builds cart_mbc7.dll and runs its test (61 checks)
-sh dumper_cheapdumperjp/build.sh   # builds dumper_cheapdumperjp.dll and runs its test (82 checks)
-sh tools/make_release.sh 1.0       # makes dist/etc_Plug-in-v1.0.zip
+sh dumper_cheapdumperjp/build.sh   # builds dumper_cheapdumperjp.dll and runs its test (84 checks)
+sh filter_lcd/build.sh             # screen filter sample (not distributed yet); runs its test (68 checks)
+sh tools/make_release.sh 1.2       # makes dist/etc_Plug-in-v1.2.zip
 ```
 
 The same source always produces byte-identical DLLs (`/Brepro`).
