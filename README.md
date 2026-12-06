@@ -9,7 +9,7 @@ English: [README_EN.md](README_EN.md)
 | DLL | 名前 | すること | 版 |
 |---|---|---|---|
 | `cart_mbc7.dll` | ジャイロ操作 | コロコロカービィ（MBC7、カートの種類 `$22`）を、傾きセンサーつきで遊べるようにする。DualShock 4 の傾きで操作できる | 1.0 |
-| `dumper_cheapdumperjp.dll` | ダンパー（CheapDumperJP） | 吸い出し機 CheapDumperJP で、ゲームボーイ / カラーの ROM・セーブ・時計を吸い出す（セーブの書き戻しは、書き戻しに対応したファームウェアが必要。対応ファームウェアで、MBC7 と通常のセーブの書き戻しを実機で確認済み。1.3 から MusashiRipper にも対応。MusashiRipper では、ROM のみ・MBC1M・MBC5・MBC30・MBC7 の吸い出しを 2026-12-07 に実機で確認、書き戻しは実機確認前） | 1.5 |
+| `dumper_musashi.dll` | ムサシダンパー（1.4 までの名前は `dumper_cheapdumperjp.dll`） | 吸い出し機 CheapDumperJP・MusashiRipper で、ゲームボーイ / カラーの ROM・セーブ・時計を吸い出す（セーブの書き戻しは、書き戻しに対応したファームウェアが必要。対応ファームウェアで、MBC7 と通常のセーブの書き戻しを実機で確認済み。1.3 から MusashiRipper にも対応。MusashiRipper では、ROM のみ・MBC1M・MBC5・MBC30・MBC7 の吸い出しを 2026-12-07 に実機で確認、書き戻しは実機確認前） | 1.5 |
 
 どちらも MusashiGB 0.8.3 以降で使えます。
 
@@ -20,7 +20,7 @@ English: [README_EN.md](README_EN.md)
 1. 展開する前に、zip を右クリック →「プロパティ」→「許可する」にチェック →「OK」。
 2. zip を展開します。
 3. 出てきた `plugins` フォルダを、MusashiGB のフォルダに上書きします。同じ名前の DLL だけが新しくなり、ほかのファイル（`gb.dll` やセーブ）は消えません。
-4. MusashiGB を起動して、「プラグイン」→「プラグイン情報」に `cart_mbc7.dll` と `dumper_cheapdumperjp.dll` が出ていれば完了です。
+4. MusashiGB を起動して、「プラグイン」→「プラグイン情報」に `cart_mbc7.dll` と `dumper_musashi.dll` が出ていれば完了です（古い `dumper_cheapdumperjp.dll` が残っていたら消してください）。
 
 くわしくは、zip の中の `README_etc_Plug-in.txt` を読んでください。
 
@@ -34,7 +34,7 @@ clang・lld・llvm-dlltool があれば、Windows SDK なしで作れます（Li
 
 ```
 sh cart_mbc7/build.sh              # cart_mbc7.dll を作り、テスト（61 項目）を動かす
-sh dumper_cheapdumperjp/build.sh   # dumper_cheapdumperjp.dll を作り、テスト（84 項目）を動かす
+sh dumper_musashi/build.sh   # dumper_musashi.dll を作り、テストを動かす
 sh filter_lcd/build.sh             # 画面フィルターの見本（まだ配っていません）。テスト（68 項目）を動かす
 sh tools/make_release.sh 1.2       # dist/etc_Plug-in-v1.2.zip を作る
 ```

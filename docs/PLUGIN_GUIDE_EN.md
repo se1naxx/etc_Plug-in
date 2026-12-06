@@ -59,7 +59,7 @@ A DLL runs inside MusashiGB with the same rights as MusashiGB. **MusashiGB has n
 |---|---|
 | `include/` | The contract headers (identical to MusashiGB's `sdk`) |
 | `cart_mbc7/` | Tilt control (MBC7, Kirby Tilt 'n' Tumble). The sample cartridge plugin |
-| `dumper_cheapdumperjp/` | The CheapDumperJP dumper plugin. The sample dumper plugin |
+| `dumper_musashi/` | MusashiDumper (ムサシダンパー): the dumper plugin for CheapDumperJP and MusashiRipper. The sample dumper plugin |
 | `filter_lcd/` | LCD filter. The sample screen filter plugin |
 | `templates/cart_template/` | Template for a cartridge plugin |
 | `templates/dumper_template/` | Template for a dumper plugin |

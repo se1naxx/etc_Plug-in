@@ -7,7 +7,7 @@ English: [dumper_plugin_guide_EN.md](dumper_plugin_guide_EN.md)
 
 - 約束（API）：`include/dumper_plugin.h`
 - 雛形：`templates/dumper_template/`（このままビルドすると、読み込まれてメニューに出る最小の DLL）
-- 見本：`dumper_cheapdumperjp/`（CheapDumperJP。COM ポート、時間切れ、中止、MBC6/MBC7、書き戻しのやり直しまで）
+- 見本：`dumper_musashi/`（CheapDumperJP。COM ポート、時間切れ、中止、MBC6/MBC7、書き戻しのやり直しまで）
 
 ---
 
@@ -112,7 +112,7 @@ const DumperApi  *dumper_api(void);           /* 関数の表 */
 
 吸い出し機のプラグインは、機械がないと試せない部分が多いので、**偽の機械を相手にするテスト**を作るのがおすすめです。
 
-- **見本：** `dumper_cheapdumperjp/cdj_test.c`（82 項目）。機械と話す部分を「通信（ポートの読み書き）」と「処理（包み・流れ・時間切れ）」に分けて、Linux では socketpair の向こうに偽の CheapDumperJP を置いています。Windows で動く部分と違うのは、COM ポートの層だけです。
+- **見本：** `dumper_musashi/cdj_test.c`（82 項目）。機械と話す部分を「通信（ポートの読み書き）」と「処理（包み・流れ・時間切れ）」に分けて、Linux では socketpair の向こうに偽の CheapDumperJP を置いています。Windows で動く部分と違うのは、COM ポートの層だけです。
 - **最低限、確かめること：**
   - 成功（ROM・セーブ。進み具合が最後まで行く）
   - 機械が答えない（`DUMPER_E_NO_DEVICE` / `DUMPER_E_TIMEOUT`、決まった時間で戻る）

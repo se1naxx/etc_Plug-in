@@ -3,7 +3,7 @@ For MusashiGB 0.8.3 or later
 
 Contents
   plugins\cart_mbc7.dll              Tilt control (Kirby Tilt 'n' Tumble, MBC7)  version 1.0  md5 @MD5_CART@
-#DUMPER#  plugins\dumper_cheapdumperjp.dll   Dumper (CheapDumperJP)                       version 1.2  md5 @MD5_CDJ@
+#DUMPER#  plugins\dumper_musashi.dll         MusashiDumper (CheapDumperJP / MusashiRipper) version 1.5  md5 @MD5_CDJ@
   No ROMs are included. Use ROMs dumped from cartridges you own.
 
 Installing
@@ -13,7 +13,7 @@ Installing
      Only DLLs with the same names are replaced; other files (gb.dll, your saves) stay.
   4. Start MusashiGB and open Plugins -> Plugin info. You are done when it lists:
        Cartridge  cart_mbc7.dll
-#DUMPER#       Dumper     dumper_cheapdumperjp.dll  CheapDumperJP 1.2
+#DUMPER#       Dumper     dumper_musashi.dll  ムサシダンパー 1.5
      If not, the reason is shown under "Not loaded" -- also when Windows or
      antivirus software blocked a DLL.
 
@@ -23,9 +23,10 @@ Tilt control (cart_mbc7.dll)
   - Run Emulation -> Calibrate tilt... once first.
   - During play, a short touchpad press re-levels the controller.
 
-#DUMPER#Dumper (dumper_cheapdumperjp.dll)
-#DUMPER#  - Reads ROMs, saves and clocks and restores saves with the CheapDumperJP dumper.
-#DUMPER#  - Use "CheapDumperJP (plugin)..." in the Dump ROM menu.
+#DUMPER#MusashiDumper (dumper_musashi.dll)
+#DUMPER#  - Named dumper_cheapdumperjp.dll up to 1.4. When you switch, delete the old dumper_cheapdumperjp.dll.
+#DUMPER#  - Reads ROMs, saves and clocks and restores saves with the CheapDumperJP dumper (earlier firmware or MusashiRipper).
+#DUMPER#  - Use "ムサシダンパー (plugin)..." in the Dump ROM menu.
 #DUMPER#  - ROM and save dumps have been tested on hardware.
 #DUMPER#  - Save restore needs firmware that supports it. With such firmware, restores to Kirby Tilt 'n' Tumble
 #DUMPER#    (MBC7, 256 bytes) and a normal 8 KB save were verified on hardware.
