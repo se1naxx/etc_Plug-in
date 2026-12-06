@@ -19,6 +19,11 @@
 #define MRP1_SYNC0 0x4D  /* 'M' */
 #define MRP1_SYNC1 0x52  /* 'R' */
 #define MRP1_PROTO_VERSION 1
+
+/* 通信の速さ（8N1）。最初は 1,000,000 にしたが、CheapDumperJP の USB 変換チップ（CH340）では
+   長く続けて送ると途中のバイトが落ちた（2026-12-07、実機）。前のファームウェアと同じ 500,000 にする。
+   16 MHz・8 MHz のどちらでも、U2X で誤差 0%（UBRR = F_CPU / 8 / 500000 - 1）。 */
+#define MRP1_BAUD 500000UL
 #define MRP1_MAX_PAYLOAD 1024u
 #define MRP1_MAX_BLOCK   1016u   /* READ / WRITE の 1 回のデータ（答えと頼みが MAX_PAYLOAD に収まる） */
 #define MRP1_HEAD 6u             /* 'M' 'R' seq cmd len(2) */
@@ -66,6 +71,7 @@
 /* 基板（HELLO の board id） */
 #define MRP1_BOARD_FAKE         0
 #define MRP1_BOARD_CHEAPDUMPERJP 1
+#define MRP1_BOARD_GBXCART13    2   /* GBxCart RW v1.3（チビ） */
 
 /* GB の見分けた基板（CART_INFO） */
 #define MRP1_GB_NONE   0   /* ROM のみ（RAM つきを含む） */

@@ -1,7 +1,7 @@
 # dumper_cheapdumperjp — ダンパー（CheapDumperJP）/ dumper plugin for CheapDumperJP
 
 ```
-dumper_cheapdumperjp v1.3 — 吸い出し機 CheapDumperJP のプラグイン
+dumper_cheapdumperjp v1.4 — 吸い出し機 CheapDumperJP のプラグイン
 MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 
 ■ これは何
@@ -17,9 +17,20 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
         カートには何も書かれません（実機で確認済み）。
   ROM は入っていません。ご自分で持っているカートリッジに使ってください。
 
+■ 1.4 の直したところ：MusashiRipper を実機で見つけられなかった
+  1.3 は、ポートを開いてすぐ MusashiRipper に呼びかけ続けました。Arduino Mega は、ポートを開くと
+  リセットされて、しばらく書き込み用のプログラム（ブートローダー）が動きます。ブートローダーは何か届くたびに
+  待ち直すので、呼びかけ続けると終わらず、MusashiRipper が起動できませんでした（2026-12-07、実機で
+  「HANDSHAKE タイムアウト」）。1.4 は、開いたあと約 2 秒黙って待ってから呼びかけます。
+  これまでのファームウェアでは、開くのが 1.3 よりさらに約 2 秒遅くなります。
+  また、MusashiRipper との速さを 1,000,000 から 500,000 baud に下げました。CheapDumperJP の USB 変換チップ
+  （CH340）が、1,000,000 では長く続けて送るとバイトを落としたためです。MusashiRipper も同じく 500,000 に
+  します（MusashiRipper PR #4）。500,000 で、テトリスの吸い出しとゲームの起動を実機で確かめました（2026-12-07）。
+  答えが来ないときは、受け取ったバイトを「通信の記録」としてログに出します。
+
 ■ 1.3 の新しいところ：MusashiRipper にも対応
   吸い出し機に入っているファームウェアを、開くときに自動で見分けます。
-    ・MusashiRipper（MusashiGB の新しいファームウェア、MIT、1,000,000 baud、MRP1）
+    ・MusashiRipper（MusashiGB の新しいファームウェア、MIT、500,000 baud、MRP1）
     ・これまでのファームウェア（500,000 baud）
   まず MusashiRipper として最長 3 秒呼びかけ、答えがなければ、速さを変えて吸い出し機をもう一度リセットし、
   これまでのやり取りで続けます（これまでのファームウェアでは、開くのが約 3 秒遅くなります）。
@@ -33,7 +44,7 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 ■ 入れ方と確かめ方
   1. dumper_cheapdumperjp.dll を、MusashiGB の plugins フォルダにコピーします。
   2. MusashiGB を起動すると、logs\musashigb.log に次の行が出ます。
-       dumper plugin: CheapDumperJP 1.3 (API v1)
+       dumper plugin: CheapDumperJP 1.4 (API v1)
      「プラグイン」→「プラグイン情報」の「吸い出し機」の欄にも出ます。
   3. 「ROM吸い出し」メニューの「CheapDumperJP（プラグイン）...」から使います。
 
@@ -65,7 +76,7 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 ---
 
 ```
-dumper_cheapdumperjp v1.3 — plugin for the CheapDumperJP dumper
+dumper_cheapdumperjp v1.4 — plugin for the CheapDumperJP dumper
 For MusashiGB 0.8.3 or later (dumper plugin API v1)
 
 What it is
@@ -81,9 +92,20 @@ What it is
       the firmware may not support restore, and nothing is written to the cartridge (confirmed on hardware).
   No ROMs are included. Use it with cartridges you own.
 
+Fixed in 1.4: MusashiRipper was not found on hardware
+  1.3 started calling out to MusashiRipper right after opening the port. Opening the port resets the
+  Arduino Mega, and its bootloader runs for a while; the bootloader restarts its wait whenever a byte
+  arrives, so the repeated calls kept it running and MusashiRipper never started (2026-12-07, "HANDSHAKE
+  timeout" on hardware). 1.4 waits about 2 seconds in silence before calling out. With the earlier
+  firmware, opening takes about 2 seconds longer than in 1.3.
+  The speed for MusashiRipper also drops from 1,000,000 to 500,000 baud: CheapDumperJP's USB-serial chip
+  (CH340) lost bytes on long transfers at 1,000,000. MusashiRipper moves to 500,000 too (MusashiRipper PR #4).
+  At 500,000, dumping Tetris and booting the game were checked on hardware (2026-12-07).
+  When a reply does not arrive, the received bytes are written to the log as a "communication record".
+
 New in 1.3: MusashiRipper support
   When opening, the plugin tells the firmware apart by itself:
-    - MusashiRipper (MusashiGB's new firmware, MIT, 1,000,000 baud, MRP1)
+    - MusashiRipper (MusashiGB's new firmware, MIT, 500,000 baud, MRP1)
     - the earlier firmware (500,000 baud)
   It first calls out as MusashiRipper for up to 3 seconds. With no answer, it changes the speed,
   resets the dumper again, and continues with the earlier protocol (opening takes about 3 seconds longer).
@@ -97,7 +119,7 @@ Requirements
 Install and check
   1. Copy dumper_cheapdumperjp.dll into MusashiGB's plugins folder.
   2. Start MusashiGB. logs\musashigb.log shows:
-       dumper plugin: CheapDumperJP 1.3 (API v1)
+       dumper plugin: CheapDumperJP 1.4 (API v1)
      It is also listed under "Dumper" in Plugins > Plugin info.
   3. Use it from "CheapDumperJP (plugin)..." in the Dump ROM menu.
 
