@@ -17,7 +17,7 @@
 #include "cdj_port.h"
 #include "cdj_mrp1.h"
 
-#define CDJ_PLUGIN_VERSION "1.4"
+#define CDJ_PLUGIN_VERSION "1.5"
 #define BAUD_MRP1   MRP1_BAUD   /* 500,000（1,000,000 は CH340 で落ちた） */
 #define BAUD_LEGACY 500000u
 
@@ -154,8 +154,12 @@ static int api_dump_rom(DumperSession *s, const DumperHost *h, const DumperCart 
     *size = 0;
     if (!sess_ok(s, h)) return DUMPER_E_NO_DEVICE;
     int rc = cart_check(cart, h, 0, 0, 0); if (rc) return rc;
-    if (g.mrp1) return mr_dump_rom(&g.mc, h, buf, cap, size);
-    return cdj_dump_rom(&g.cs, buf, cap, size);
+    rc = g.mrp1 ? mr_dump_rom(&g.mc, h, buf, cap, size) : cdj_dump_rom(&g.cs, buf, cap, size);
+    if (rc == 0) {   /* 端子の汚れで線が 1 本届かないと、半分が写しの ROM になる。気づけるように知らせる */
+        char m[400];
+        if (cdj_rom_line_text(cdj_rom_line_check(buf, *size), m, sizeof m) && h && h->log) h->log(h->user, m);
+    }
+    return rc;
 }
 
 static int api_dump_save(DumperSession *s, const DumperHost *h, const DumperCart *cart,

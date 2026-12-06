@@ -1,7 +1,7 @@
 # dumper_cheapdumperjp — ダンパー（CheapDumperJP）/ dumper plugin for CheapDumperJP
 
 ```
-dumper_cheapdumperjp v1.4 — 吸い出し機 CheapDumperJP のプラグイン
+dumper_cheapdumperjp v1.5 — 吸い出し機 CheapDumperJP のプラグイン
 MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 
 ■ これは何
@@ -16,6 +16,13 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
         対応していないファームウェアでは、約 15 秒で「ファームウェアが書き戻しに対応していない可能性があります」と出て止まり、
         カートには何も書かれません（実機で確認済み）。
   ROM は入っていません。ご自分で持っているカートリッジに使ってください。
+
+■ 1.5 の新しいところ：吸い出した ROM の線の見張り
+  カートの端子が汚れていて住所の線が 1 本届かないと、ROM の半分が別の場所の写しになり、ゲームが動きません
+  （2026-12-07、実機のボンバーマンコレクションで A12 が届かず、画面が白いままになりました）。
+  1.5 は、吸い出したあとに ROM を調べて、住所の線（A0〜A13）やデータの線（D0〜D7）がおかしいと、
+  「注意：…A12 の線が届いていないようです…」とログに出します。そのときは、端子をふいて吸い出し直してください。
+  ファームウェアの新旧どちらでも働きます。実機で吸い出した 10 本の正しい ROM では、注意は出ませんでした。
 
 ■ 1.4 の直したところ：MusashiRipper を実機で見つけられなかった
   1.3 は、ポートを開いてすぐ MusashiRipper に呼びかけ続けました。Arduino Mega は、ポートを開くと
@@ -44,7 +51,7 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 ■ 入れ方と確かめ方
   1. dumper_cheapdumperjp.dll を、MusashiGB の plugins フォルダにコピーします。
   2. MusashiGB を起動すると、logs\musashigb.log に次の行が出ます。
-       dumper plugin: CheapDumperJP 1.4 (API v1)
+       dumper plugin: CheapDumperJP 1.5 (API v1)
      「プラグイン」→「プラグイン情報」の「吸い出し機」の欄にも出ます。
   3. 「ROM吸い出し」メニューの「CheapDumperJP（プラグイン）...」から使います。
 
@@ -76,7 +83,7 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 ---
 
 ```
-dumper_cheapdumperjp v1.4 — plugin for the CheapDumperJP dumper
+dumper_cheapdumperjp v1.5 — plugin for the CheapDumperJP dumper
 For MusashiGB 0.8.3 or later (dumper plugin API v1)
 
 What it is
@@ -91,6 +98,13 @@ What it is
       With firmware that does not support it, it stops after about 15 seconds with a message that
       the firmware may not support restore, and nothing is written to the cartridge (confirmed on hardware).
   No ROMs are included. Use it with cartridges you own.
+
+New in 1.5: checking the address and data lines of a dumped ROM
+  When a dirty contact keeps one address line from reaching the cartridge, half of the ROM becomes a copy
+  of another part and the game does not run (2026-12-07: on hardware, A12 of Bomberman Collection did not
+  reach the cart and the screen stayed white). After a dump, 1.5 checks the ROM and, if an address line
+  (A0-A13) or a data line (D0-D7) looks wrong, logs a warning naming it. Clean the contacts and dump again.
+  It works with both the new and the earlier firmware. Ten correct ROMs dumped on hardware raised no warning.
 
 Fixed in 1.4: MusashiRipper was not found on hardware
   1.3 started calling out to MusashiRipper right after opening the port. Opening the port resets the
@@ -119,7 +133,7 @@ Requirements
 Install and check
   1. Copy dumper_cheapdumperjp.dll into MusashiGB's plugins folder.
   2. Start MusashiGB. logs\musashigb.log shows:
-       dumper plugin: CheapDumperJP 1.4 (API v1)
+       dumper plugin: CheapDumperJP 1.5 (API v1)
      It is also listed under "Dumper" in Plugins > Plugin info.
   3. Use it from "CheapDumperJP (plugin)..." in the Dump ROM menu.
 

@@ -109,7 +109,7 @@ static void t_open(void) {
     CHECK(c.openRc == 0, "開ける（%d）%s", c.openRc, last_log(&c.r));
     CHECK(any_log(&c.r, "MusashiRipper 0.1.0（MRP1）"), "認識のログ：%s", last_log(&c.r));
     CHECK(cdj_test_baud == 500000 && cdj_test_port_resets == resets, "500,000 baud のまま、リセットし直さない");
-    CHECK(strcmp(dumper_info()->version, "1.4") == 0, "プラグインは 1.4");
+    CHECK(strcmp(dumper_info()->version, "1.5") == 0, "プラグインは 1.5");
     end(&c);
 }
 

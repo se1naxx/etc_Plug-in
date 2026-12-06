@@ -481,3 +481,41 @@ int cdj_restore(CdjSess *s, const uint8_t *hdr, const uint8_t *data, uint32_t si
     }
     return fail(s, DUMPER_E_DEVICE, "書き戻しに 3 回失敗しました");
 }
+
+/* ------------------------------------------------------------------ ROM の線の見張り */
+
+uint32_t cdj_rom_line_check(const uint8_t *rom, uint32_t size) {
+    if (!rom || size < 0x8000u) return 0;
+    uint32_t bad = 0;
+    for (uint32_t line = 0; line < 14; line++) {
+        uint32_t bit = 1u << line, a = 0;
+        for (; a < size; a++) {
+            if (a & bit) continue;
+            if (rom[a] != rom[a | bit]) break;
+        }
+        if (a >= size) bad |= 1u << line;
+    }
+    uint8_t all_or = 0, all_and = 0xFF;
+    for (uint32_t a = 0; a < size; a++) { all_or |= rom[a]; all_and &= rom[a]; }
+    for (uint32_t d = 0; d < 8; d++) {
+        uint8_t m = (uint8_t)(1u << d);
+        if (!(all_or & m) || (all_and & m)) bad |= 1u << (16 + d);
+    }
+    return bad;
+}
+
+int cdj_rom_line_text(uint32_t bad, char *out, uint32_t cap) {
+    if (!bad) return 0;
+    CdjStr b; cdj_str_init(&b, out, cap);
+    cdj_str_s(&b, "注意：吸い出した ROM がおかしいかもしれません（");
+    int first = 1;
+    for (uint32_t i = 0; i < 24; i++) {
+        if (!(bad & (1u << i))) continue;
+        if (!first) cdj_str_s(&b, "・");
+        first = 0;
+        cdj_str_s(&b, i < 16 ? "A" : "D");
+        cdj_str_u(&b, i < 16 ? i : i - 16);
+    }
+    cdj_str_s(&b, " の線が届いていないようです）。カートと差し込み口の端子をふいて、奥まで挿し直してから、吸い出し直してください");
+    return 1;
+}
