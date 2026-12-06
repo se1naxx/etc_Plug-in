@@ -27,7 +27,8 @@ Tilt control (cart_mbc7.dll)
 #DUMPER#  - Reads ROMs, saves and clocks and restores saves with the CheapDumperJP dumper.
 #DUMPER#  - Use "CheapDumperJP (plugin)..." in the Dump ROM menu.
 #DUMPER#  - ROM and save dumps have been tested on hardware.
-#DUMPER#  - Save restore needs firmware that supports it, and has not been tested on hardware yet.
+#DUMPER#  - Save restore needs firmware that supports it. With such firmware, restores to Kirby Tilt 'n' Tumble
+#DUMPER#    (MBC7, 256 bytes) and a normal 8 KB save were verified on hardware.
 #DUMPER#    With firmware that does not support it, it stops after about 15 seconds with
 #DUMPER#    a message that the firmware may not support restore, and nothing is written to the cartridge.
 #DUMPER#  - Before a restore the save is kept as .sav.bak, and after it the save is read back
