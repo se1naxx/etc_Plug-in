@@ -23,10 +23,14 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
   待ち直すので、呼びかけ続けると終わらず、MusashiRipper が起動できませんでした（2026-12-07、実機で
   「HANDSHAKE タイムアウト」）。1.4 は、開いたあと約 2 秒黙って待ってから呼びかけます。
   これまでのファームウェアでは、開くのが 1.3 よりさらに約 2 秒遅くなります。
+  また、MusashiRipper との速さを 1,000,000 から 500,000 baud に下げました。CheapDumperJP の USB 変換チップ
+  （CH340）が、1,000,000 では長く続けて送るとバイトを落としたためです。MusashiRipper も同じく 500,000 に
+  します（MusashiRipper PR #4）。500,000 で、テトリスの吸い出しとゲームの起動を実機で確かめました（2026-12-07）。
+  答えが来ないときは、受け取ったバイトを「通信の記録」としてログに出します。
 
 ■ 1.3 の新しいところ：MusashiRipper にも対応
   吸い出し機に入っているファームウェアを、開くときに自動で見分けます。
-    ・MusashiRipper（MusashiGB の新しいファームウェア、MIT、1,000,000 baud、MRP1）
+    ・MusashiRipper（MusashiGB の新しいファームウェア、MIT、500,000 baud、MRP1）
     ・これまでのファームウェア（500,000 baud）
   まず MusashiRipper として最長 3 秒呼びかけ、答えがなければ、速さを変えて吸い出し機をもう一度リセットし、
   これまでのやり取りで続けます（これまでのファームウェアでは、開くのが約 3 秒遅くなります）。
@@ -94,10 +98,14 @@ Fixed in 1.4: MusashiRipper was not found on hardware
   arrives, so the repeated calls kept it running and MusashiRipper never started (2026-12-07, "HANDSHAKE
   timeout" on hardware). 1.4 waits about 2 seconds in silence before calling out. With the earlier
   firmware, opening takes about 2 seconds longer than in 1.3.
+  The speed for MusashiRipper also drops from 1,000,000 to 500,000 baud: CheapDumperJP's USB-serial chip
+  (CH340) lost bytes on long transfers at 1,000,000. MusashiRipper moves to 500,000 too (MusashiRipper PR #4).
+  At 500,000, dumping Tetris and booting the game were checked on hardware (2026-12-07).
+  When a reply does not arrive, the received bytes are written to the log as a "communication record".
 
 New in 1.3: MusashiRipper support
   When opening, the plugin tells the firmware apart by itself:
-    - MusashiRipper (MusashiGB's new firmware, MIT, 1,000,000 baud, MRP1)
+    - MusashiRipper (MusashiGB's new firmware, MIT, 500,000 baud, MRP1)
     - the earlier firmware (500,000 baud)
   It first calls out as MusashiRipper for up to 3 seconds. With no answer, it changes the speed,
   resets the dumper again, and continues with the earlier protocol (opening takes about 3 seconds longer).

@@ -89,7 +89,7 @@ static void start(Ctx *c, uint32_t bootMs) {
     fk_uart_len = 0; fk_drop_replies = 0;
     pthread_create(&c->d.th, NULL, dev_main, &c->d);
     char port[32]; snprintf(port, sizeof port, "fd:%d", sv[0]);
-    cdj_test_dev_baud = 1000000;   /* MusashiRipper は 1,000,000 baud */
+    cdj_test_dev_baud = 500000;    /* MusashiRipper は 500,000 baud */
     c->openRc = c->api->open(&c->h, port, &c->s);
 }
 static void end(Ctx *c) { c->api->close(c->s); pthread_join(c->d.th, NULL); }
@@ -108,7 +108,7 @@ static void t_open(void) {
     Ctx c; start(&c, 300);   /* 起動に 0.3 秒 */
     CHECK(c.openRc == 0, "開ける（%d）%s", c.openRc, last_log(&c.r));
     CHECK(any_log(&c.r, "MusashiRipper 0.1.0（MRP1）"), "認識のログ：%s", last_log(&c.r));
-    CHECK(cdj_test_baud == 1000000 && cdj_test_port_resets == resets, "1,000,000 baud のまま、リセットし直さない");
+    CHECK(cdj_test_baud == 500000 && cdj_test_port_resets == resets, "500,000 baud のまま、リセットし直さない");
     CHECK(strcmp(dumper_info()->version, "1.4") == 0, "プラグインは 1.4");
     end(&c);
 }
