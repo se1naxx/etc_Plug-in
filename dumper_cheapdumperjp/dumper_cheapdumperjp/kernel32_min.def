@@ -1,0 +1,12 @@
+LIBRARY kernel32.dll
+EXPORTS
+CreateFileW
+CloseHandle
+ReadFile
+WriteFile
+GetCommState
+SetCommState
+SetCommTimeouts
+GetLastError
+GetTickCount64
+Sleep
