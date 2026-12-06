@@ -692,6 +692,30 @@ static void test_cart_rules(void) {
     dev_free(d);
 }
 
+/* ROM の線の見張り：A12 が届かない ROM、D3 が 0 に張り付いた ROM、ふつうの ROM */
+static void test_rom_line_check(void) {
+    static uint8_t r[0x40000];
+    uint32_t x = 12345;
+    for (uint32_t i = 0; i < sizeof r; i++) { x = x * 1103515245u + 12345u; r[i] = (uint8_t)(x >> 16); }
+    CHECK(cdj_rom_line_check(r, sizeof r) == 0, "ordinary ROM: no warning");
+    CHECK(cdj_rom_line_check(r, 0x4000) == 0, "under 32 KB: not checked");
+    static uint8_t a12[0x40000];
+    for (uint32_t i = 0; i < sizeof a12; i++) a12[i] = r[i & ~0x1000u];
+    uint32_t bad = cdj_rom_line_check(a12, sizeof a12);
+    CHECK(bad == (1u << 12), "A12 not reaching the cart is found (%08x)", bad);
+    char m[400];
+    CHECK(cdj_rom_line_text(bad, m, sizeof m) && strstr(m, "A12"), "warning names A12: %s", m);
+    static uint8_t d3[0x40000];
+    for (uint32_t i = 0; i < sizeof d3; i++) d3[i] = (uint8_t)(r[i] & ~0x08u);
+    bad = cdj_rom_line_check(d3, sizeof d3);
+    CHECK(bad == (1u << 19), "D3 stuck at 0 is found (%08x)", bad);
+    CHECK(cdj_rom_line_text(0, m, sizeof m) == 0, "no text when nothing is wrong");
+    /* 2 本のゲームの写し（A14 以上）は見ない：小さいゲームを大きい ROM に 2 回入れたものはよくある */
+    static uint8_t dup[0x40000];
+    for (uint32_t i = 0; i < sizeof dup; i++) dup[i] = r[i & 0x1FFFFu];
+    CHECK(cdj_rom_line_check(dup, sizeof dup) == 0, "mirrored halves above A14 are not flagged");
+}
+
 int main(void) {
     signal(SIGPIPE, SIG_IGN);
     make_rom();
@@ -714,6 +738,7 @@ int main(void) {
     test_host_restore_flow(1);
     test_host_save_rtc_flow();
     test_cart_rules();
+    test_rom_line_check();
     printf("cdj_test: %d OK, %d NG\n", npass, nfail);
     return nfail ? 1 : 0;
 }

@@ -63,4 +63,12 @@ void cdj_str_s(CdjStr *b, const char *s);
 void cdj_str_n(CdjStr *b, const char *s, uint32_t n);
 void cdj_str_u(CdjStr *b, uint64_t v);
 
+/* 吸い出した ROM の線の見張り（2026-12-07、実機で A12 が届かず、半分が写しになった ROM ができた）。
+   返す値：ビット 0〜13 = その住所の線（A0〜A13）を変えても、ROM 全体でどのバイトも変わらない。
+           ビット 16〜23 = そのデータの線（D0〜D7）が、ROM 全体でずっと同じ（0 か 1 に張り付き）。
+   どちらも、本物のゲームではまず起きない。32 KB より小さい ROM は見ない（0 を返す）。 */
+uint32_t cdj_rom_line_check(const uint8_t *rom, uint32_t size);
+/* 見つかったら、ログに 1 行書く文を作る（見つからなければ何もしない）。書いたら 1 */
+int cdj_rom_line_text(uint32_t bad, char *out, uint32_t cap);
+
 #endif
