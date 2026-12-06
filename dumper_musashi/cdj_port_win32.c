@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT
  * Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
  * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
-/* cdj_port_win32.c — Windows の COM ポート（dumper_cheapdumperjp.dll に入る）
+/* cdj_port_win32.c — Windows の COM ポート（dumper_musashi.dll に入る）
  *
  * windows.h を使わず、必要な宣言だけを書く（libc なしでビルドするため）。
  * 設定は 0.8.2 の組み込み（go.bug.st/serial の既定）に合わせる：

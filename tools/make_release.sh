@@ -12,9 +12,9 @@ NAME=etc_Plug-in-v$VER
 STAGE=$(mktemp -d)/$NAME
 mkdir -p "$STAGE/plugins" dist
 OUT="$STAGE/plugins" sh cart_mbc7/build.sh
-[ $DUMPER = 1 ] && OUT="$STAGE/plugins" sh dumper_cheapdumperjp/build.sh
+[ $DUMPER = 1 ] && OUT="$STAGE/plugins" sh dumper_musashi/build.sh
 MD5_CART=$(md5sum "$STAGE/plugins/cart_mbc7.dll" | cut -d' ' -f1)
-MD5_CDJ=$([ $DUMPER = 1 ] && md5sum "$STAGE/plugins/dumper_cheapdumperjp.dll" | cut -d' ' -f1 || echo -)
+MD5_CDJ=$([ $DUMPER = 1 ] && md5sum "$STAGE/plugins/dumper_musashi.dll" | cut -d' ' -f1 || echo -)
 for f in README_etc_Plug-in.txt README_etc_Plug-in_EN.txt; do
   if [ $DUMPER = 1 ]; then FILTER='s/^#DUMPER#//'; else FILTER='/^#DUMPER#/d'; fi
   { printf '\357\273\277'; sed -e "$FILTER" -e "s/@VERSION@/$VER/" -e "s/@MD5_CART@/$MD5_CART/" -e "s/@MD5_CDJ@/$MD5_CDJ/" "tools/release/$f" | sed 's/$/\r/'; } > "$STAGE/$f"
