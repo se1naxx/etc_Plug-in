@@ -320,7 +320,7 @@ static int parse_size_mismatch(const char *m, int *h, int *d) {
     return match(&m, "Size mismatch: host ") && parse_uint(&m, h) && match(&m, " device ") && parse_uint(&m, d);
 }
 
-typedef struct { uint64_t lastPacket, overall; } RState;
+typedef struct { uint64_t lastPacket, overall; int starting; } RState;
 
 /* 書き戻し中の次の包み（runSaveRestoreAttempt の next） */
 static int r_next(CdjSess *s, RState *st) {
@@ -337,6 +337,9 @@ static int r_next(CdjSess *s, RState *st) {
             } else {
                 cdj_str_s(&E, "機器からの応答が "); cdj_str_u(&E, cdj_timeouts.stall / 1000); cdj_str_s(&E, " 秒ありません。ケーブル・カセットを確認してください");
             }
+            /* 開始に一度も返事がない＝書き戻し非対応のファームウェアが多い。まだ何も書いていない */
+            if (st->starting)
+                cdj_str_s(&E, "。ファームウェアが書き戻しに対応していない可能性があります（カートには何も書いていません）");
             return e_fail(s, DUMPER_E_TIMEOUT);
         }
         if (r == R_IOERR) return fail(s, DUMPER_E_DEVICE, "書き戻し中の読み取りに失敗しました");
@@ -360,7 +363,7 @@ static int r_progress_mismatch(CdjSess *s, uint32_t p, uint32_t t, uint32_t wp, 
 }
 
 static int restore_attempt(CdjSess *s, const uint8_t *data, uint32_t total, uint64_t overall) {
-    RState st = { now(s), overall };
+    RState st = { now(s), overall, 1 };
     int rc;
     s->sizeMismatch = s->retriable = 0;
 
@@ -394,6 +397,7 @@ static int restore_attempt(CdjSess *s, const uint8_t *data, uint32_t total, uint
         default: break;
         }
     }
+    st.starting = 0;
     prog(s, 0, total);
 
     for (uint32_t off = 0; off < total;) {

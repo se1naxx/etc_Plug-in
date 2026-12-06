@@ -51,6 +51,7 @@ typedef struct Dev {
     const uint8_t *rtc; uint32_t rtcLen;
     /* 書き戻しの台本（dumpproto_test.go の restoreScript と同じ） */
     const char *rStartErr; int rSizeMismatchDevice; int rFailDataAt; const char *rFailDataMsg; const char *rEndErr;
+    int rStartSilent, rSilentDataAt;   /* START に返事しない／この番目の DATA から黙る */
     uint8_t *stage;
     /* 記録 */
     int identifies, startDumps, aborts, rStarts, rTotal, nData, badStart;
@@ -146,6 +147,7 @@ static void *dev_main(void *arg) {
         case 0x00:
             if (len != 7 || pay[2] != 0x02) { dev_sends(d, 0x22, "Bad restore START"); break; }
             total = rbe32(pay + 3); d->rStarts++; d->rTotal = (int)total; received = 0; dataCount = 0;
+            if (d->rStartSilent) break;
             if (d->rStartErr) { dev_sends(d, 0x22, d->rStartErr); break; }
             if (d->rSizeMismatchDevice > 0 && !smSent) {
                 char m[96]; smSent = 1;
@@ -160,6 +162,7 @@ static void *dev_main(void *arg) {
             uint32_t off = rbe32(pay + 2), n = len - 6;
             dataCount++;
             if (d->nData < 256) { d->offsets[d->nData] = (int)off; d->chunkLens[d->nData] = (int)n; d->nData++; }
+            if (d->rSilentDataAt > 0 && dataCount >= d->rSilentDataAt) break;
             if (d->rFailDataAt > 0 && !failUsed && dataCount == d->rFailDataAt) {
                 failUsed = 1; received = total = 0; dev_sends(d, 0x22, d->rFailDataMsg); break;
             }
@@ -553,6 +556,23 @@ static void test_restore_cases(void) {
     rc = restore_run(d, hdr, save, 0x2000, &w, &r);
     CHECK(rc == DUMPER_E_DEVICE && d->rStarts == 3, "retriable 3 times then stop rc=%d starts=%d", rc, d->rStarts);
     dev_free(d);
+
+    /* 書き戻し非対応のファームウェア：START に返事なし → ヒント付き、DATA は1つも送らない */
+    cdj_timeouts.stall = 300;
+    d = dev_new(); d->rStartSilent = 1;
+    rc = restore_run(d, hdr, save, 0x2000, &w, &r);
+    CHECK(rc == DUMPER_E_TIMEOUT && w == 0 && d->nData == 0 && d->rStarts == 1 &&
+          strstr(last_log(&r), "秒ありません") && strstr(last_log(&r), "書き戻しに対応していない可能性"),
+          "silent START rc=%d n=%d starts=%d %s", rc, d->nData, d->rStarts, last_log(&r));
+    dev_free(d);
+
+    /* 途中で黙る：ヒントは出さない（書き始めたあとなので） */
+    d = dev_new(); d->rSilentDataAt = 3;
+    rc = restore_run(d, hdr, save, 0x2000, &w, &r);
+    CHECK(rc == DUMPER_E_TIMEOUT && strstr(last_log(&r), "秒ありません") && !strstr(last_log(&r), "対応していない"),
+          "mid stall rc=%d %s", rc, last_log(&r));
+    dev_free(d);
+    set_fast_timeouts();
 
     d = dev_new(); d->rEndErr = "Verify failed: 3 errors";
     rc = restore_run(d, hdr, save, 0x2000, &w, &r);

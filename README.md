@@ -9,7 +9,7 @@ English: [README_EN.md](README_EN.md)
 | DLL | 名前 | すること | 版 |
 |---|---|---|---|
 | `cart_mbc7.dll` | ジャイロ操作 | コロコロカービィ（MBC7、カートの種類 `$22`）を、傾きセンサーつきで遊べるようにする。DualShock 4 の傾きで操作できる | 1.0 |
-| `dumper_cheapdumperjp.dll` | ダンパー（CheapDumperJP） | 吸い出し機 CheapDumperJP で、ゲームボーイ / カラーの ROM・セーブ・時計を吸い出す（セーブの書き戻しは、対応ファームウェアが必要で、まだ実機で確かめていません） | 1.1 |
+| `dumper_cheapdumperjp.dll` | ダンパー（CheapDumperJP） | 吸い出し機 CheapDumperJP で、ゲームボーイ / カラーの ROM・セーブ・時計を吸い出す（セーブの書き戻しは、対応ファームウェアが必要で、まだ実機で確かめていません） | 1.2 |
 
 どちらも MusashiGB 0.8.3 以降で使えます。
 

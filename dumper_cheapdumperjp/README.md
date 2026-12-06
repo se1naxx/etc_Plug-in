@@ -1,7 +1,7 @@
 # dumper_cheapdumperjp — ダンパー（CheapDumperJP）/ dumper plugin for CheapDumperJP
 
 ```
-dumper_cheapdumperjp v1.1 — 吸い出し機 CheapDumperJP のプラグイン
+dumper_cheapdumperjp v1.2 — 吸い出し機 CheapDumperJP のプラグイン
 MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 
 ■ これは何
@@ -12,7 +12,7 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
     ・時計の吸い出し（MBC3 の時計つきカート）
     ・セーブの書き戻し（MBC6 は未対応）
       ※ 書き戻しには、書き戻しに対応したファームウェアが必要です。まだ実機では確かめていません。
-        対応していないファームウェアでは、約 15 秒で「機器からの応答がありません」と出て止まり、
+        対応していないファームウェアでは、約 15 秒で「ファームウェアが書き戻しに対応していない可能性があります」と出て止まり、
         カートには何も書かれません（実機で確認済み）。
   ROM は入っていません。ご自分で持っているカートリッジに使ってください。
 
@@ -24,7 +24,7 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 ■ 入れ方と確かめ方
   1. dumper_cheapdumperjp.dll を、MusashiGB の plugins フォルダにコピーします。
   2. MusashiGB を起動すると、logs\musashigb.log に次の行が出ます。
-       dumper plugin: CheapDumperJP 1.1 (API v1)
+       dumper plugin: CheapDumperJP 1.2 (API v1)
      「プラグイン」→「プラグイン情報」の「吸い出し機」の欄にも出ます。
   3. 「ROM吸い出し」メニューの「CheapDumperJP（プラグイン）...」から使います。
 
@@ -52,7 +52,7 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 ---
 
 ```
-dumper_cheapdumperjp v1.1 — plugin for the CheapDumperJP dumper
+dumper_cheapdumperjp v1.2 — plugin for the CheapDumperJP dumper
 For MusashiGB 0.8.3 or later (dumper plugin API v1)
 
 What it is
@@ -63,8 +63,8 @@ What it is
     - clock dumps (MBC3 carts with a clock)
     - save restores (not for MBC6)
       Note: restore needs firmware that supports it, and has not been tested on hardware yet.
-      With firmware that does not support it, it stops after about 15 seconds with "no response
-      from the device" and nothing is written to the cartridge (confirmed on hardware).
+      With firmware that does not support it, it stops after about 15 seconds with a message that
+      the firmware may not support restore, and nothing is written to the cartridge (confirmed on hardware).
   No ROMs are included. Use it with cartridges you own.
 
 Requirements
@@ -75,7 +75,7 @@ Requirements
 Install and check
   1. Copy dumper_cheapdumperjp.dll into MusashiGB's plugins folder.
   2. Start MusashiGB. logs\musashigb.log shows:
-       dumper plugin: CheapDumperJP 1.1 (API v1)
+       dumper plugin: CheapDumperJP 1.2 (API v1)
      It is also listed under "Dumper" in Plugins > Plugin info.
   3. Use it from "CheapDumperJP (plugin)..." in the Dump ROM menu.
 

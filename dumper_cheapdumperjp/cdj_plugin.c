@@ -9,7 +9,7 @@
 #include "cdj_proto.h"
 #include "cdj_port.h"
 
-#define CDJ_PLUGIN_VERSION "1.1"
+#define CDJ_PLUGIN_VERSION "1.2"
 
 struct DumperSession {
     CdjSess  cs;

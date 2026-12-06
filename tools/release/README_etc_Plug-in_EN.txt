@@ -3,7 +3,7 @@ For MusashiGB 0.8.3 or later
 
 Contents
   plugins\cart_mbc7.dll              Tilt control (Kirby Tilt 'n' Tumble, MBC7)  version 1.0  md5 @MD5_CART@
-#DUMPER#  plugins\dumper_cheapdumperjp.dll   Dumper (CheapDumperJP)                       version 1.1  md5 @MD5_CDJ@
+#DUMPER#  plugins\dumper_cheapdumperjp.dll   Dumper (CheapDumperJP)                       version 1.2  md5 @MD5_CDJ@
   No ROMs are included. Use ROMs dumped from cartridges you own.
 
 Installing
@@ -13,7 +13,7 @@ Installing
      Only DLLs with the same names are replaced; other files (gb.dll, your saves) stay.
   4. Start MusashiGB and open Plugins -> Plugin info. You are done when it lists:
        Cartridge  cart_mbc7.dll
-#DUMPER#       Dumper     dumper_cheapdumperjp.dll  CheapDumperJP 1.1
+#DUMPER#       Dumper     dumper_cheapdumperjp.dll  CheapDumperJP 1.2
      If not, the reason is shown under "Not loaded" -- also when Windows or
      antivirus software blocked a DLL.
 
@@ -29,7 +29,7 @@ Tilt control (cart_mbc7.dll)
 #DUMPER#  - ROM and save dumps have been tested on hardware.
 #DUMPER#  - Save restore needs firmware that supports it, and has not been tested on hardware yet.
 #DUMPER#    With firmware that does not support it, it stops after about 15 seconds with
-#DUMPER#    "no response from the device" and nothing is written to the cartridge.
+#DUMPER#    a message that the firmware may not support restore, and nothing is written to the cartridge.
 #DUMPER#  - Before a restore the save is kept as .sav.bak, and after it the save is read back
 #DUMPER#    and compared (done by MusashiGB itself).
 #DUMPER#

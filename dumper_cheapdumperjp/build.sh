@@ -12,7 +12,7 @@ clang --target=x86_64-pc-windows-msvc -O2 -ffreestanding -fno-builtin -nostdlib 
       -mno-stack-arg-probe -Wall -Wextra -Werror -I../include -Wl,/entry:_DllMainCRTStartup -Wl,/Brepro \
       -o "$OUT/dumper_cheapdumperjp.dll" cdj_plugin.c cdj_proto.c cdj_port_win32.c "$TMP/kernel32_min.lib"
 rm -rf "$TMP" "$OUT/dumper_cheapdumperjp.lib"
-# テスト（Linux / macOS）：偽の CheapDumperJP と話させる（82 項目）。実機も ROM も要らない。
+# テスト（Linux / macOS）：偽の CheapDumperJP と話させる（84 項目）。実機も ROM も要らない。
 if command -v cc >/dev/null 2>&1; then
   cc -std=c11 -O1 -Wall -Wextra -Werror -pthread -I../include -o /tmp/cdj_test \
      cdj_test.c cdj_plugin.c cdj_proto.c cdj_port_test.c
