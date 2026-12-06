@@ -13,10 +13,28 @@ static int  hk_cancelled(void *u) { const DumperHost *h = u; return h && h->canc
 static Mrp1Hooks hooks(const DumperHost *h) { Mrp1Hooks k = { (void *)h, hk_progress, hk_cancelled }; return k; }
 
 /* 結果コードを DUMPER_E_* にして、文を送る */
-static int fail(const DumperHost *h, int st, const char *what) {
+/* 答えが来ない・おかしいときに、受け取って残っているバイトを 1 行で残す（実機で原因を探すため） */
+static void diag(const Mrp1Client *c, const DumperHost *h) {
+    static const char hx[] = "0123456789ABCDEF";
+    char m[400]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+    cdj_str_s(&b, "通信の記録：seq "); cdj_str_u(&b, c->seq);
+    cdj_str_s(&b, "、送り直し "); cdj_str_u(&b, c->resends);
+    cdj_str_s(&b, " 回、受け取って残っているバイト "); cdj_str_u(&b, c->rxLen);
+    uint32_t n = c->rxLen < 40 ? c->rxLen : 40;
+    if (n) cdj_str_s(&b, "（先頭：");
+    for (uint32_t i = 0; i < n; i++) {
+        char t[4] = { hx[c->rx[i] >> 4], hx[c->rx[i] & 15], (char)(i + 1 < n ? ' ' : 0), 0 };
+        cdj_str_s(&b, t);
+    }
+    if (n) cdj_str_s(&b, "）");
+    hlog(h, m);
+}
+
+static int fail(const Mrp1Client *c, const DumperHost *h, int st, const char *what) {
     char m[400]; CdjStr b; cdj_str_init(&b, m, sizeof m);
     cdj_str_s(&b, what); cdj_str_s(&b, "："); cdj_str_s(&b, mrp1c_status_text(st));
     hlog(h, m);
+    if (st == MRP1C_E_TIMEOUT || st == MRP1C_E_PROTOCOL) diag(c, h);
     switch (st) {
     case MRP1_E_NO_CART:     return DUMPER_E_NO_CART;
     case MRP1_E_UNSUPPORTED: return DUMPER_E_UNSUPPORTED;
@@ -29,9 +47,9 @@ static int fail(const DumperHost *h, int st, const char *what) {
 /* GB を選んで、カートの情報を読む */
 static int prepare(Mrp1Client *c, const DumperHost *h, Mrp1GbInfo *gi) {
     int st = mrp1c_select(c, MRP1_SYS_GB);
-    if (st != MRP1_OK) return fail(h, st, "ゲームボーイを選べませんでした");
+    if (st != MRP1_OK) return fail(c, h, st, "ゲームボーイを選べませんでした");
     st = mrp1c_gb_info(c, gi);
-    if (st != MRP1_OK) return fail(h, st, "カートの情報を読めませんでした");
+    if (st != MRP1_OK) return fail(c, h, st, "カートの情報を読めませんでした");
     if (gi->mapper == MRP1_GB_UNSUPPORTED) {
         char m[200]; CdjStr b; cdj_str_init(&b, m, sizeof m);
         cdj_str_s(&b, "このカートの基板（カートの種類 0x");
@@ -60,7 +78,7 @@ int mr_dump_rom(Mrp1Client *c, const DumperHost *h, uint8_t *buf, uint32_t cap, 
     if (gi.romSize > cap) return too_small(h, cap, gi.romSize, size);
     Mrp1Hooks k = hooks(h);
     int st = mrp1c_read(c, MRP1_SPACE_ROM, 0, gi.romSize, buf, &k);
-    if (st != MRP1_OK) { if (st > 0 || st == MRP1C_E_CANCELLED) mrp1c_abort(c); return fail(h, st, "ROM を吸い出せませんでした"); }
+    if (st != MRP1_OK) { if (st > 0 || st == MRP1C_E_CANCELLED) mrp1c_abort(c); return fail(c, h, st, "ROM を吸い出せませんでした"); }
     *size = gi.romSize;
     return 0;
 }
@@ -73,7 +91,7 @@ int mr_dump_save(Mrp1Client *c, const DumperHost *h, uint8_t *buf, uint32_t cap,
     if (gi.saveSize > cap) return too_small(h, cap, gi.saveSize, size);
     Mrp1Hooks k = hooks(h);
     int st = mrp1c_read(c, MRP1_SPACE_SAVE, 0, gi.saveSize, buf, &k);
-    if (st != MRP1_OK) { if (st > 0 || st == MRP1C_E_CANCELLED) mrp1c_abort(c); return fail(h, st, "セーブを吸い出せませんでした"); }
+    if (st != MRP1_OK) { if (st > 0 || st == MRP1C_E_CANCELLED) mrp1c_abort(c); return fail(c, h, st, "セーブを吸い出せませんでした"); }
     *size = gi.saveSize;   /* 本当の大きさ（MBC7 など、ヘッダーと違うことがある） */
     return 0;
 }
@@ -85,7 +103,7 @@ int mr_dump_clock(Mrp1Client *c, const DumperHost *h, uint8_t *buf, uint32_t cap
     if (!(gi.flags & MRP1_GBF_RTC)) { hlog(h, "このカートには時計がありません"); return DUMPER_E_UNSUPPORTED; }
     if (cap < 5) return too_small(h, cap, 5, size);
     int st = mrp1c_read(c, MRP1_SPACE_RTC, 0, 5, buf, 0);
-    if (st != MRP1_OK) return fail(h, st, "時計を吸い出せませんでした");
+    if (st != MRP1_OK) return fail(c, h, st, "時計を吸い出せませんでした");
     *size = 5;
     return 0;
 }
@@ -123,7 +141,7 @@ int mr_restore(Mrp1Client *c, const DumperHost *h, const uint8_t *data, uint32_t
         hlog(h, m);
         return DUMPER_E_DEVICE;
     }
-    if (st != MRP1_OK) return fail(h, st, "セーブを書き戻せませんでした");
+    if (st != MRP1_OK) return fail(c, h, st, "セーブを書き戻せませんでした");
     *written = n;
     return 0;
 }
