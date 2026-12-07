@@ -21,7 +21,7 @@ static FilterSession *op(uint32_t var, uint32_t sys, uint32_t k) {
     return A->open(&o, &s) == 0 ? s : 0;
 }
 static int run(FilterSession *s, uint32_t k, uint32_t fr) {
-    FilterFrame f = { sizeof f, &src[0][0], 160, dst, 160 * k, fr };
+    FilterFrame f = { sizeof f, &src[0][0], 160, dst, 160 * k, fr, 0 };
     return A->apply(s, &f);
 }
 static void fill(uint32_t c) { for (int y = 0; y < 144; y++) for (int x = 0; x < 160; x++) src[y][x] = c; }
@@ -172,11 +172,16 @@ int main(void) {
       CHECK(A->open(&o, &s) == FILTER_E_PARAM, "old FilterOpen"); }
     a = op(0, FILTER_SYS_DMG, 4); b = op(0, FILTER_SYS_CGB, 4);
     CHECK(a && b && op(0, FILTER_SYS_DMG, 4) == 0, "2 sessions then NOMEM");
-    { FilterFrame f = { sizeof f, &src[0][0], 160, dst, 639, 1 }; CHECK(A->apply(a, &f) == FILTER_E_PARAM, "short dst stride"); }
-    { FilterFrame f = { sizeof f, &src[0][0], 159, dst, 640, 1 }; CHECK(A->apply(a, &f) == FILTER_E_PARAM, "short src stride"); }
-    { FilterFrame f = { sizeof f, 0, 160, dst, 640, 1 }; CHECK(A->apply(a, &f) == FILTER_E_PARAM, "null src"); }
+    { FilterFrame f = { sizeof f, &src[0][0], 160, dst, 639, 1, 0 }; CHECK(A->apply(a, &f) == FILTER_E_PARAM, "short dst stride"); }
+    { FilterFrame f = { sizeof f, &src[0][0], 159, dst, 640, 1, 0 }; CHECK(A->apply(a, &f) == FILTER_E_PARAM, "short src stride"); }
+    { FilterFrame f = { sizeof f, 0, 160, dst, 640, 1, 0 }; CHECK(A->apply(a, &f) == FILTER_E_PARAM, "null src"); }
+    /* 0.8.6 までの本体は totalFrame のない小さい FilterFrame を渡す：それでも動く */
+    { FilterFrame f = { offsetof(FilterFrame, totalFrame), &src[0][0], 160, dst, 640, 1, 0 };
+      CHECK(A->apply(a, &f) == FILTER_OK, "old FilterFrame without totalFrame still works"); }
+    { FilterFrame f = { offsetof(FilterFrame, frame), &src[0][0], 160, dst, 640, 1, 0 };
+      CHECK(A->apply(a, &f) == FILTER_E_PARAM, "FilterFrame too small for v1"); }
     A->close(a);
-    { FilterFrame f = { sizeof f, &src[0][0], 160, dst, 640, 1 }; CHECK(A->apply(a, &f) == FILTER_E_PARAM, "closed session"); }
+    { FilterFrame f = { sizeof f, &src[0][0], 160, dst, 640, 1, 0 }; CHECK(A->apply(a, &f) == FILTER_E_PARAM, "closed session"); }
     /* 2 画面は別々：片方のにじみがもう片方に混ざらない */
     a = op(1, FILTER_SYS_DMG, 2);
     fill(0xFFFFFF); run(a, 2, 1); fill(0); run(b, 4, 1);

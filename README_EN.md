@@ -10,8 +10,9 @@ Official plugins for [MusashiGB](https://github.com/se1naxx/MusashiGB) (MusashiG
 |---|---|---|---|
 | `cart_mbc7.dll` | Tilt control | Runs Kirby Tilt 'n' Tumble (MBC7, cartridge type `$22`) with its tilt sensor. Tilt a DualShock 4 to play | 1.0 |
 | `dumper_musashi.dll` | MusashiDumper (named `dumper_cheapdumperjp.dll` up to 1.4) | Uses the CheapDumperJP / MusashiRipper dumpers to read Game Boy / Color ROMs, saves and clocks (save restore needs firmware that supports it; with such firmware, restores to MBC7 and normal SRAM carts were verified on hardware; from 1.3 it also supports MusashiRipper; with MusashiRipper, dumps from ROM-only, MBC1M, MBC5, MBC30 and MBC7 carts were checked on hardware on 2026-12-07, restore not yet) | 1.5 |
+| `filter_battery.dll` | Real battery | The battery drains as you play; at the end the screen fades out and a dark line flashes across (visual only; fast-forward drains it faster too). Drains on MusashiGB 0.8.7 or later (older versions just show the picture) | 1.2 |
 
-Both work with MusashiGB 0.8.3 or later.
+`cart_mbc7.dll` and `dumper_musashi.dll` work with MusashiGB 0.8.3 or later; `filter_battery.dll` with 0.8.7 or later.
 
 ## Installing
 
@@ -35,7 +36,8 @@ With clang, lld and llvm-dlltool you can build without the Windows SDK (on Linux
 ```
 sh cart_mbc7/build.sh              # builds cart_mbc7.dll and runs its test (61 checks)
 sh dumper_musashi/build.sh   # builds dumper_musashi.dll and runs its tests
-sh filter_lcd/build.sh             # screen filter sample (not distributed yet); runs its test (68 checks)
+sh filter_battery/build.sh         # builds filter_battery.dll (real battery) and runs its test (63 checks)
+sh filter_lcd/build.sh             # screen filter sample (not distributed yet); runs its test (70 checks)
 sh tools/make_release.sh 1.2       # makes dist/etc_Plug-in-v1.2.zip
 ```
 

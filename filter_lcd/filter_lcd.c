@@ -80,7 +80,7 @@ static void f_close(FilterSession *s) { if (s) s->used = 0; }
 static void f_reset(FilterSession *s) { if (s) s->haveLast = 0; }
 
 static int f_apply(FilterSession *s, const FilterFrame *f) {
-    if (!s || !s->used || !f || f->structSize < sizeof(FilterFrame) || !f->src || !f->dst ||
+    if (!s || !s->used || !f || f->structSize < offsetof(FilterFrame, frame) + sizeof(f->frame) || !f->src || !f->dst ||
         f->srcStride < W || f->dstStride < W * s->k) return FILTER_E_PARAM;
     const Look *L = s->look;
     uint32_t k = s->k;
