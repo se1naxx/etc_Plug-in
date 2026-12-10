@@ -9,6 +9,7 @@ English: [README_EN.md](README_EN.md)
 | DLL | 名前 | すること | 版 |
 |---|---|---|---|
 | `cart_mbc7.dll` | ジャイロ操作 | コロコロカービィ（MBC7、カートの種類 `$22`）を、傾きセンサーつきで遊べるようにする。DualShock 4 の傾きで操作できる | 1.0 |
+| `cart_mmm01.dll` | 何本入りカート | 桃太郎コレクション2 など MMM01（カートの種類 `$0B`〜`$0D`）を、メニューから遊べるようにする（試作。本体の対応待ち） | 0.1 |
 | `dumper_musashi.dll` | ムサシダンパー（表示名 MusashiDumper。1.4 までの名前は `dumper_cheapdumperjp.dll`） | 吸い出し機 CheapDumperJP・MusashiRipper で、ゲームボーイ / カラーの ROM・セーブ・時計を吸い出す（セーブの書き戻しは、書き戻しに対応したファームウェアが必要。対応ファームウェアで、MBC7 と通常のセーブの書き戻しを実機で確認済み。1.3 から MusashiRipper にも対応。MusashiRipper では、ROM のみ・MBC1M・MBC5・MBC30・MBC7 の吸い出しを 2026-12-07 に実機で確認、書き戻しは実機確認前） | 1.5 |
 
 どちらも MusashiGB 0.8.3 以降で使えます。
@@ -34,6 +35,7 @@ clang・lld・llvm-dlltool があれば、Windows SDK なしで作れます（Li
 
 ```
 sh cart_mbc7/build.sh              # cart_mbc7.dll を作り、テスト（61 項目）を動かす
+sh cart_mmm01/build.sh             # cart_mmm01.dll を作り、テスト（36 項目）を動かす
 sh dumper_musashi/build.sh   # dumper_musashi.dll を作り、テストを動かす
 sh filter_lcd/build.sh             # 画面フィルターの見本（まだ配っていません）。テスト（68 項目）を動かす
 sh tools/make_release.sh 1.2       # dist/etc_Plug-in-v1.2.zip を作る
