@@ -148,6 +148,11 @@ static void t_huc3_clock(void) {
     CHECK(rc == 0 && n == 256 && memcmp(clk + 6, fk.h3Nib + 6, 250) == 0, "HuC3：時計 256 ニブル（%d、%u）%s", rc, n, last_log(&c.r));
     CHECK(clk[0] == 3 && clk[1] == 2 && clk[2] == 1 && clk[3] == 5 && clk[4] == 4 && clk[5] == 0, "HuC3：先頭 6 ニブルは今の時刻");
     CHECK(any_log(&c.r, "（HuC3）") && any_log(&c.r, "時計あり"), "HuC3：カートの 1 行に「時計あり」");
+    CHECK(!any_log(&c.r, "受け取る場所が足りません"), "HuC3：聞き直しのときはログを出さない");
+    fk.h3Dead = 1;
+    rc = c.api->dumpClock(c.s, &c.h, &k, clk, sizeof clk, &n);
+    CHECK(rc != 0 && any_log(&c.r, "時計が答えません"), "HuC3：時計が答えないときの言葉（%d）", rc);
+    fk.h3Dead = 0;
     CHECK(fk.h3TimeWrites == 0 && fk.ramWrites == 0, "HuC3：時計もセーブも変えない");
     end(&c);
 }
