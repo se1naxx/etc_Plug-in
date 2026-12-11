@@ -58,13 +58,14 @@ static const char *mapper_name(uint8_t m) {
     case MRP1_GB_HUC1:  return "HuC1";
     case MRP1_GB_HUC3:  return "HuC3";
     case MRP1_GB_MMM01: return "MMM01";
+    case MRP1_GB_GBMEM: return "GB メモリ・G-MMC1";
     default:            return "不明";
     }
 }
 
 /* セーブの書き戻しにまだ対応していない基板（ファームウェアも断るが、先にわかりやすく伝える） */
 static int no_restore(uint8_t m) {
-    return m == MRP1_GB_TAMA5 || m == MRP1_GB_HUC1 || m == MRP1_GB_HUC3 || m == MRP1_GB_MMM01;
+    return m == MRP1_GB_TAMA5 || m == MRP1_GB_HUC1 || m == MRP1_GB_HUC3 || m == MRP1_GB_MMM01 || m == MRP1_GB_GBMEM;
 }
 
 /* カートの 1 行：タイトル（基板）ROM nnn KB・セーブ nnn バイト */
