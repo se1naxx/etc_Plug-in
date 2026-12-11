@@ -1,8 +1,12 @@
 # dumper_musashi — ムサシダンパー / MusashiDumper (dumper plugin for MusashiRipper and CheapDumperJP)
 
 ```
-dumper_musashi v2.0（ムサシダンパー）— 吸い出し機 CheapDumperJP / MusashiRipper のプラグイン
+dumper_musashi v2.1（ムサシダンパー）— 吸い出し機 CheapDumperJP / MusashiRipper のプラグイン
 MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
+
+■ 2.1 の新しいところ（MusashiRipper 1.1.0 といっしょに）
+  ・ロボットポンコッツ（HuC3）の時計を吸い出せます（時計のメモリ 256 ニブル。MusashiGB の .sav にそのまま付きます）。
+  ・カートを抜くときは、先に USB を抜いて吸い出し機の電源を切ってください（電源が入ったまま抜くと、セーブが崩れることがあります）。
 
 ■ 2.0 の新しいところ（MusashiRipper 1.0.0 といっしょに）
   ・MusashiRipper 1.0.0 で、HuC1（ポケモンカードGB など）・HuC3（ロボットポンコッツ など）・
@@ -66,7 +70,7 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 ■ 入れ方と確かめ方
   1. dumper_musashi.dll を、MusashiGB の plugins フォルダにコピーします（古い dumper_cheapdumperjp.dll は消します）。
   2. MusashiGB を起動すると、logs\musashigb.log に次の行が出ます。
-       dumper plugin: MusashiDumper 2.0 (API v1)
+       dumper plugin: MusashiDumper 2.1 (API v1)
      「プラグイン」→「プラグイン情報」の「吸い出し機」の欄にも出ます。
   3. 「ROM吸い出し」メニューの「MusashiDumper...」から使います。
 
@@ -98,8 +102,12 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 ---
 
 ```
-dumper_musashi v2.0 (MusashiDumper) — plugin for the CheapDumperJP / MusashiRipper dumpers
+dumper_musashi v2.1 (MusashiDumper) — plugin for the CheapDumperJP / MusashiRipper dumpers
 For MusashiGB 0.8.3 or later (dumper plugin API v1)
+
+New in 2.1 (with MusashiRipper 1.1.0)
+  - Dumps the clock of HuC3 carts (Robopon): 256 RTC nibbles, appended to the .sav by MusashiGB.
+  - Unplug USB (power off the dumper) before removing a cart; pulling a powered cart can corrupt its save.
 
 New in 2.0 (with MusashiRipper 1.0.0)
   - With MusashiRipper 1.0.0, ROMs and saves of HuC1 (Pokemon Card GB, ...), HuC3 (Robopon, ...), MMM01
@@ -164,7 +172,7 @@ Requirements
 Install and check
   1. Copy dumper_musashi.dll into MusashiGB's plugins folder (delete the old dumper_cheapdumperjp.dll).
   2. Start MusashiGB. logs\musashigb.log shows:
-       dumper plugin: MusashiDumper 2.0 (API v1)
+       dumper plugin: MusashiDumper 2.1 (API v1)
      It is also listed under "Dumper" in Plugins > Plugin info.
   3. Use it from "MusashiDumper..." in the Dump ROM menu.
 
