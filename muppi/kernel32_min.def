@@ -1,0 +1,8 @@
+LIBRARY kernel32.dll
+EXPORTS
+MultiByteToWideChar
+WideCharToMultiByte
+CreateFileW
+ReadFile
+CloseHandle
+GetFileSizeEx
