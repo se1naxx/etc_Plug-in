@@ -2,7 +2,7 @@
 
 ```
 cart_mmm01 v1.0 — MMM01 カートリッジ拡張
-MusashiGB 0.9.0 以降用（cart API v1。最後の 32 KB のヘッダーを読む本体が必要）
+MusashiGB の MMM01 対応版（PR #34）以降用（cart API v1）
 
 ■ これは何
   何本かのゲームを 1 本に入れた MMM01 カートリッジ（ヘッダー $0147 = $0B・$0C・$0D）を動かす
