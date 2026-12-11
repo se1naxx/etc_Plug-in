@@ -17,7 +17,7 @@
 #include "cdj_port.h"
 #include "cdj_mrp1.h"
 
-#define CDJ_PLUGIN_VERSION "2.0"
+#define CDJ_PLUGIN_VERSION "2.1"
 #define BAUD_MRP1   MRP1_BAUD   /* 500,000（1,000,000 は CH340 で落ちた） */
 #define BAUD_LEGACY 500000u
 
@@ -173,15 +173,15 @@ static int api_dump_save(DumperSession *s, const DumperHost *h, const DumperCart
     return cdj_dump_save(&g.cs, hdr, expected, buf, cap, size);
 }
 
-/* 時計：ゲームボーイの MBC3 の 5 バイト（秒・分・時・日下位・日上位＋制御） */
+/* 時計：ゲームボーイの MBC3 の 5 バイト（秒・分・時・日下位・日上位＋制御）、HuC3 の 256 ニブル */
 static int api_dump_clock(DumperSession *s, const DumperHost *h, const DumperCart *cart,
                           uint8_t *buf, uint32_t cap, uint32_t *size) {
     if (!size || !buf) return DUMPER_E_DEVICE;
     *size = 0;
     if (!sess_ok(s, h)) return DUMPER_E_NO_DEVICE;
     int rc = cart_check(cart, h, 0, 0, 0); if (rc) return rc;
+    if (g.mrp1) return mr_dump_clock(&g.mc, h, buf, cap, size);   /* 大きさは機種ごと（MBC3 は 5、HuC3 は 256） */
     if (cap < 5) { *size = 5; hlog(h, "時計を受け取る場所が足りません（5 バイト必要）"); return DUMPER_E_TOO_SMALL; }
-    if (g.mrp1) return mr_dump_clock(&g.mc, h, buf, cap, size);
     uint8_t rtc[5];
     rc = cdj_dump_rtc(&g.cs, rtc);
     if (rc) return rc;

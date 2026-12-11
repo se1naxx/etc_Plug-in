@@ -107,9 +107,9 @@ static void t_open(void) {
     int resets = cdj_test_port_resets;
     Ctx c; start(&c, 300);   /* 起動に 0.3 秒 */
     CHECK(c.openRc == 0, "開ける（%d）%s", c.openRc, last_log(&c.r));
-    CHECK(any_log(&c.r, "MusashiRipper 1.0.0（MRP1）"), "認識のログ：%s", last_log(&c.r));
+    CHECK(any_log(&c.r, "MusashiRipper 1.1.0（MRP1）"), "認識のログ：%s", last_log(&c.r));
     CHECK(cdj_test_baud == 500000 && cdj_test_port_resets == resets, "500,000 baud のまま、リセットし直さない");
-    CHECK(strcmp(dumper_info()->version, "2.0") == 0, "プラグインは 2.0");
+    CHECK(strcmp(dumper_info()->version, "2.1") == 0, "プラグインは 2.1");
     end(&c);
 }
 
@@ -131,6 +131,29 @@ static void t_rom_save_clock(void) {
     CHECK(any_log(&c.r, "カート：CRYSTAL（MBC30）ROM 2048 KB・セーブ 65536 バイト・時計あり"), "カートの 1 行をログに出す");
     rc = c.api->dumpRom(c.s, &c.h, &k, buf, 1000, &n);
     CHECK(rc == DUMPER_E_TOO_SMALL && n == fk.romSize, "場所が足りない（%d、%u）", rc, n);
+    end(&c);
+}
+
+/* HuC3（ロボポン）の時計：256 ニブル。場所が 5 バイトしかなければ、要る大きさ（256）を返す */
+static void t_huc3_clock(void) {
+    fk_make_rom(FK_HUC3, 0xFE, 0x05, 0x03, "ROBOPON");
+    for (int i = 0; i < 256; i++) fk.h3Nib[i] = (uint8_t)(i & 0x0F);
+    fk.h3Min = 0x123; fk.h3Day = 0x045;
+    Ctx c; start(&c, 0);
+    DumperCart k = cart("gbc", 32768);
+    uint32_t n = 0; static uint8_t clk[300];
+    int rc = c.api->dumpClock(c.s, &c.h, &k, clk, 5, &n);
+    CHECK(rc == DUMPER_E_TOO_SMALL && n == 256, "HuC3：5 バイトでは足りないと、256 を返す（%d、%u）", rc, n);
+    rc = c.api->dumpClock(c.s, &c.h, &k, clk, sizeof clk, &n);
+    CHECK(rc == 0 && n == 256 && memcmp(clk + 6, fk.h3Nib + 6, 250) == 0, "HuC3：時計 256 ニブル（%d、%u）%s", rc, n, last_log(&c.r));
+    CHECK(clk[0] == 3 && clk[1] == 2 && clk[2] == 1 && clk[3] == 5 && clk[4] == 4 && clk[5] == 0, "HuC3：先頭 6 ニブルは今の時刻");
+    CHECK(any_log(&c.r, "（HuC3）") && any_log(&c.r, "時計あり"), "HuC3：カートの 1 行に「時計あり」");
+    CHECK(!any_log(&c.r, "受け取る場所が足りません"), "HuC3：聞き直しのときはログを出さない");
+    fk.h3Dead = 1;
+    rc = c.api->dumpClock(c.s, &c.h, &k, clk, sizeof clk, &n);
+    CHECK(rc != 0 && any_log(&c.r, "時計が答えません"), "HuC3：時計が答えないときの言葉（%d）", rc);
+    fk.h3Dead = 0;
+    CHECK(fk.h3TimeWrites == 0 && fk.ramWrites == 0, "HuC3：時計もセーブも変えない");
     end(&c);
 }
 
@@ -262,6 +285,7 @@ int main(void) {
     cdj_timeouts.openDelay = 500;   /* テストのブートローダーは 0.3 秒。本物は 2 秒（cdj_proto.c） */
     t_open();
     t_rom_save_clock();
+    t_huc3_clock();
     t_restore();
     t_no_restore();
     t_title();
