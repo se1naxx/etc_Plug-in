@@ -177,6 +177,18 @@ static void t_tama5_clock(void) {
     end(&c);
 }
 
+/* 読めないカート：読んだヘッダーと見当をログに出す */
+static void t_bad_header(void) {
+    fk_make_rom(FK_MBC5, 0x19, 0x02, 0x00, "BLANK");
+    memset(fk.rom, 0xFF, fk.romSize);
+    Ctx c; start(&c, 0);
+    DumperCart k = cart("gb", 0);
+    uint32_t n = 0;
+    int rc = c.api->dumpRom(c.s, &c.h, &k, buf, sizeof buf, &n);
+    CHECK(rc != 0 && any_log(&c.r, "読んだヘッダー") && any_log(&c.r, "全部 0xFF"), "空っぽのカート：ヘッダーと見当をログに出す（%d）%s", rc, last_log(&c.r));
+    end(&c);
+}
+
 static void t_restore(void) {
     static uint8_t data[65536 + 48];
     fk_make_rom(FK_MBC30, 0x10, 0x06, 0x05, "CRYSTAL");
@@ -307,6 +319,7 @@ int main(void) {
     t_rom_save_clock();
     t_huc3_clock();
     t_tama5_clock();
+    t_bad_header();
     t_restore();
     t_no_restore();
     t_title();
