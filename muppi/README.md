@@ -1,18 +1,21 @@
 # muppi — ムッピー / Muppi（G-MMC1 書き込み、準備中）
 
 ```
-muppi v0.1（ムッピー）— ニンテンドウパワー GB メモリカートリッジ（G-MMC1）の書き込みプラグイン（準備中）
+muppi v0.2（ムッピー）— ニンテンドウパワー GB メモリカートリッジ（G-MMC1）の書き込みプラグイン（準備中）
 
-■ 0.1 は「画面だけ」のプレビューです
+■ 0.2 は「画面だけ」のプレビューです
   吸い出し機とはまだ話さず、カートには何も書きません。画面の形と動きを確かめるための版です。
-  MusashiGB からはまだ開けません（本体から開く口は、ミューズと決めてから足します）。
-  そのため、muppi.dll は plugins フォルダに入れないでください。
 
-■ 試し方（Windows）
-  1. muppi.dll を、どこか好きなフォルダ（たとえばデスクトップ）に置く
-  2. PowerShell かコマンドプロンプトで、次を実行する（場所は置いたところに合わせる）
-       rundll32 C:\Users\あなた\Desktop\muppi.dll,MuppiPreview
-  3. ムッピーの画面が開く。閉じると終わる
+■ 使い方
+  ・MusashiGB（ムッピー対応版）：muppi.dll を plugins フォルダに入れ、プラグインのメニューから開く。
+    ムッピーの窓が開いているあいだ、サイドバーの ROM をムッピーの窓に放すと、書き込みの計画に入る。
+  ・単体で試す：rundll32 muppi.dll,MuppiPreview
+
+■ 本体との口
+  ・MuppiPreview(本体の窓)：ムッピーの窓を開き、閉じるまで戻らない。窓はどれも本体の窓が持ち主の
+    トップレベルの窓（クラス名 MuppiMain・MuppiPlanner・MuppiWriter）。本体の窓は止めない
+  ・muppi_add_rom(UTF-16 のパス)：1 = 計画に入った、0 = 受け付けない（理由は計画の画面に出す）、-1 = 窓が開いていない
+  ・muppi_version()：版（UTF-8）
 
 ■ 画面（デザインの画面案のとおり）
   1. メイン：カートの情報、8 個のブロック（メニュー＋最大 7 タイトル）、セーブの帯、ボタン、ログ
@@ -32,7 +35,7 @@ muppi v0.1（ムッピー）— ニンテンドウパワー GB メモリカー�
 
 ## English
 
-`muppi.dll` 0.1 is a UI-only preview of Muppi, the writer for Nintendo Power GB Memory cartridges (G-MMC1).
-It does not talk to a dumper and never writes to a cartridge. Do not put it in the plugins folder yet; run it with
-`rundll32 path\to\muppi.dll,MuppiPreview`. The plan rules (8 × 128 KiB blocks, menu + up to 7 titles, an 8-block
+`muppi.dll` 0.2 is a UI-only preview of Muppi, the writer for Nintendo Power GB Memory cartridges (G-MMC1).
+It does not talk to a dumper and never writes to a cartridge. MusashiGB opens it with `MuppiPreview(hwnd)` and passes ROMs dropped from its sidebar with
+`muppi_add_rom(path)`; it can also be run alone with `rundll32 muppi.dll,MuppiPreview`. The plan rules (8 × 128 KiB blocks, menu + up to 7 titles, an 8-block
 title boots directly, 128 KiB of save, which mappers can be written) are in `muppi_plan.c` with a 32-check test.

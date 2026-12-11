@@ -3,10 +3,11 @@
  * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
 /* muppi_ui.c — ムッピー（G-MMC1 書き込み）の画面。Windows の DLL（muppi.dll）。
  *
- * 0.1 は「画面だけ」のプレビュー。吸い出し機とはまだ話さず、カートには何も書かない。
- *   rundll32 muppi.dll,MuppiPreview   で、画面だけを開いて試せる。
+ * 0.2 は「画面だけ」のプレビュー。吸い出し機とはまだ話さず、カートには何も書かない。
+ *   本体（MusashiGB）：plugins\muppi.dll を読み込み、MuppiPreview(本体の窓) を呼ぶ（窓を閉じるまで戻らない）。
+ *                       窓が開いているあいだ、サイドバーの ROM を放すと muppi_add_rom(パス) を呼ぶ。
+ *   単体で試す：rundll32 muppi.dll,MuppiPreview
  * 画面は、デザインの画面案（1. メイン、2. 書き込みの計画、3. 確認と書き込み中）のとおり。
- * 本体（MusashiGB）から開く口は、ミューズと決めてから足す。
  * windows.h も libc も使わない（muppi_win32.h）。 */
 #include "muppi_win32.h"
 #include "muppi_plan.h"
@@ -19,10 +20,12 @@ void *memcpy(void *d, const void *s, size_t n) { uint8_t *p = d; const uint8_t *
 #endif
 
 static HINSTANCE g_inst;
+static HWND g_host;   /* 本体の窓。ムッピーの窓はどれもこれが持ち主（本体はそれでドロップ先を見分ける） */
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-#define MUPPI_VERSION L"0.1"
+#define MUPPI_VERSION L"0.2"
+#define MUPPI_VERSION_A "0.2"
 
 /* ------------------------------------------------------------------ 色と文字 */
 
@@ -338,7 +341,7 @@ static LRESULT CALLBACK writer_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
 static void writer_open(HWND owner, uint32_t total) {
     g_writer.owner = owner; g_writer.total = total;
     EnableWindow(owner, 0);
-    HWND w = top_window(L"MuppiWriter", L"書き込み中 — ムッピー", 712, 420, owner, 0);
+    HWND w = top_window(L"MuppiWriter", L"書き込み中 — ムッピー", 712, 420, g_host, 0);
     ShowWindow(w, SW_SHOW);
 }
 
@@ -354,6 +357,8 @@ typedef struct Planner {
     Blocks B;
     int currentCount;       /* 今のカートにあるゲームの数（ここまでは「今のまま」） */
     uint8_t fixSum[MUPPI_MAX_TITLES];
+    WCHAR paths[MUPPI_MAX_TITLES][260];   /* 新しく足したゲームのファイル（今のカートのゲームは空） */
+    WCHAR notice[200];                     /* ドロップを断った理由（次に何かするまで出す） */
     int msgIsError;
 } Planner;
 static Planner g_plan;
@@ -407,29 +412,73 @@ static void plan_refresh(void) {
     if (ng) { WCHAR wy[160]; u8w(why, wy, 160); wsprintfW(msg, L"書けません：%s", wy); }
     else if (P->B.layout.warning) { WCHAR wy[160]; u8w(P->B.layout.warning, wy, 160); wsprintfW(msg, L"注意：%s", wy); }
     else wsprintfW(msg, L"書けます。");
-    P->msgIsError = ng;
+    int shown = ng;
+    if (P->notice[0]) { wsprintfW(msg, L"%s", P->notice); P->notice[0] = 0; shown = 1; }   /* ドロップを断った理由を先に出す */
+    P->msgIsError = shown;
     SetWindowTextW(P->msg, msg);
     EnableWindow(P->write, !ng);
     InvalidateRect(P->blocks, 0, 0);
 }
 
-static int load_rom_file(HWND owner, MuppiRom *out) {
-    WCHAR file[520] = { 0 };
-    OPENFILENAMEW o; memset(&o, 0, sizeof o);
-    o.lStructSize = sizeof o; o.hwndOwner = owner;
-    o.lpstrFilter = L"ゲームボーイの ROM（*.gb;*.gbc）\0*.gb;*.gbc\0すべてのファイル\0*.*\0";
-    o.lpstrFile = file; o.nMaxFile = 520; o.lpstrTitle = L"書き込むゲームを選ぶ";
-    o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY;
-    if (!GetOpenFileNameW(&o)) return 0;
-    HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
-    if (h == INVALID_HANDLE_VALUE) { MessageBoxW(owner, L"ファイルを開けませんでした。", L"ムッピー", MB_ICONWARNING); return 0; }
+/* ROM のファイルを調べる（先頭 32 KB と大きさ）。だめなら理由を *why に */
+static int read_rom_path(const WCHAR *path, MuppiRom *out, const WCHAR **why) {
+    HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
+    if (h == INVALID_HANDLE_VALUE) { *why = L"ファイルを開けませんでした"; return 0; }
     int64_t size = 0; GetFileSizeEx(h, &size);
     static uint8_t head[0x8000];
     DWORD got = 0; ReadFile(h, head, sizeof head, &got, 0);
     CloseHandle(h);
-    if (got < sizeof head || size > 0x800000) { MessageBoxW(owner, L"ゲームボーイの ROM ではないようです（小さすぎるか、大きすぎます）。", L"ムッピー", MB_ICONWARNING); return 0; }
-    if (!muppi_rom_info(head, (uint32_t)size, out)) return 0;
+    if (got < sizeof head || size > 0x800000 || !muppi_rom_info(head, (uint32_t)size, out)) { *why = L"ゲームボーイの ROM ではないようです"; return 0; }
     return 1;
+}
+
+static int same_path(const WCHAR *a, const WCHAR *b) {
+    for (;; a++, b++) {
+        WCHAR x = *a, y = *b;
+        if (x >= 'A' && x <= 'Z') x = (WCHAR)(x + 32);
+        if (y >= 'A' && y <= 'Z') y = (WCHAR)(y + 32);
+        if (x != y) return 0;
+        if (!x) return 1;
+    }
+}
+
+/* 計画に足す。足せなければ理由を *why に（容量オーバー・すでに計画済み・7 本いっぱい・書けない種類） */
+static int plan_try_add(const MuppiRom *r, const WCHAR *path, const WCHAR **why) {
+    Planner *P = &g_plan;
+    if (P->plan.count >= MUPPI_MAX_TITLES) { *why = L"メニューに入るのは 7 本までです"; return 0; }
+    for (int g = 0; g < P->plan.count; g++) if (P->paths[g][0] && same_path(P->paths[g], path)) { *why = L"このゲームは、もう計画に入っています"; return 0; }
+    if (r->compat == MUPPI_NG) { *why = L"このカートの種類は、G-MMC1 に書けません"; return 0; }
+    muppi_plan_add(&P->plan, r);
+    MuppiLayout L; muppi_layout(&P->plan, &L);
+    if (L.freeBlocks < 0 || L.freeSaveUnits < 0) {
+        muppi_plan_remove(&P->plan, P->plan.count - 1);
+        *why = L.freeBlocks < 0 ? L"ブロックが足りません（容量オーバー）" : L"セーブの場所（128 KB）が足りません";
+        return 0;
+    }
+    int g = P->plan.count - 1, k = 0;
+    for (; path[k] && k < 259; k++) P->paths[g][k] = path[k];
+    P->paths[g][k] = 0;
+    P->fixSum[g] = 0;
+    P->B.selected = g;
+    return 1;
+}
+
+static void paths_remove(int i) {
+    for (int k = i; k + 1 < MUPPI_MAX_TITLES; k++) for (int c = 0; c < 260; c++) g_plan.paths[k][c] = g_plan.paths[k + 1][c];
+    g_plan.paths[MUPPI_MAX_TITLES - 1][0] = 0;
+}
+static void paths_swap(int a, int b) {
+    for (int c = 0; c < 260; c++) { WCHAR t = g_plan.paths[a][c]; g_plan.paths[a][c] = g_plan.paths[b][c]; g_plan.paths[b][c] = t; }
+}
+
+static int pick_rom_file(HWND owner, WCHAR *file) {
+    OPENFILENAMEW o; memset(&o, 0, sizeof o);
+    file[0] = 0;
+    o.lStructSize = sizeof o; o.hwndOwner = owner;
+    o.lpstrFilter = L"ゲームボーイの ROM（*.gb;*.gbc）\0*.gb;*.gbc\0すべてのファイル\0*.*\0";
+    o.lpstrFile = file; o.nMaxFile = 260; o.lpstrTitle = L"書き込むゲームを選ぶ";
+    o.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY;
+    return GetOpenFileNameW(&o);
 }
 
 static LRESULT CALLBACK planner_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
@@ -482,17 +531,21 @@ static LRESULT CALLBACK planner_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
         else if (id == ID_P_DIRECT && code == 0) { P->plan.mode = MUPPI_MODE_DIRECT; plan_refresh(); }
         else if (id == ID_P_ADD) {
             if (P->plan.count >= MUPPI_MAX_TITLES) { MessageBoxW(hw, L"メニューに入るのは 7 本までです。", L"ムッピー", MB_ICONINFORMATION); return 0; }
-            MuppiRom r;
-            if (load_rom_file(hw, &r) && muppi_plan_add(&P->plan, &r)) { P->fixSum[P->plan.count - 1] = 0; P->B.selected = P->plan.count - 1; }
+            WCHAR file[260]; MuppiRom r; const WCHAR *why = 0;
+            if (pick_rom_file(hw, file)) {
+                if (!read_rom_path(file, &r, &why) || !plan_try_add(&r, file, &why)) MessageBoxW(hw, why, L"ムッピー", MB_ICONINFORMATION);
+            }
             plan_refresh();
         } else if (id == ID_P_REMOVE && sel >= 0) {
             if (sel < P->currentCount) P->currentCount--;
             for (int k = sel; k + 1 < MUPPI_MAX_TITLES; k++) P->fixSum[k] = P->fixSum[k + 1];
+            paths_remove(sel);
             muppi_plan_remove(&P->plan, sel); P->B.selected = -1; plan_refresh();
         } else if ((id == ID_P_LEFT || id == ID_P_RIGHT) && sel >= 0) {
             int to = id == ID_P_LEFT ? sel - 1 : sel + 1;
             if (to >= 0 && to < P->plan.count) {
                 uint8_t f = P->fixSum[sel]; P->fixSum[sel] = P->fixSum[to]; P->fixSum[to] = f;
+                paths_swap(sel, to);
                 muppi_plan_move(&P->plan, sel, to); P->B.selected = to;
                 P->currentCount = 0;   /* 並べ替えたら、全部を書き直す */
                 plan_refresh();
@@ -537,7 +590,7 @@ static void planner_open(HWND owner, const MuppiPlan *current) {
     g_plan.B.plan = &g_plan.plan; g_plan.B.selected = -1; g_plan.B.notify = 0;
     for (int g = 0; g < MUPPI_MAX_TITLES; g++) g_plan.fixSum[g] = 0;
     EnableWindow(owner, 0);
-    HWND w = top_window(L"MuppiPlanner", L"書き込みの計画 — ムッピー", 732, 790, owner, 0);
+    HWND w = top_window(L"MuppiPlanner", L"書き込みの計画 — ムッピー", 732, 790, g_host, 0);
     g_plan.B.notify = w;
     ShowWindow(w, SW_SHOW);
 }
@@ -672,12 +725,23 @@ static void setup(void) {
     g_registered = 1;
 }
 
-/* rundll32 muppi.dll,MuppiPreview から呼ばれる。画面を閉じるまで戻らない。 */
+static void teardown(void) {   /* FreeLibrary のあとに古い窓の種類が残らないように、全部片づける */
+    static const WCHAR *names[] = { L"MuppiMain", L"MuppiPlanner", L"MuppiWriter", L"MuppiBlocks", L"MuppiSaveBar", L"MuppiBar2" };
+    for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++) UnregisterClassW(names[i], g_inst);
+    DeleteObject(g_font); DeleteObject(g_bold); DeleteObject(g_small); DeleteObject(g_faceBrush); DeleteObject(g_whiteBrush);
+    g_registered = 0;
+}
+
+/* 本体（MuppiPreview(本体の窓)）と rundll32（MuppiPreview(窓, inst, 文字, show)）の両方から呼ばれる。
+   x64 では余分な引数は見ないだけ。ムッピーの窓を閉じるまで戻らない。本体の窓は止めない（サイドバーからドロップできるように） */
 __declspec(dllexport) void CALLBACK MuppiPreview(HWND parent, HINSTANCE inst, char *cmd, int show);
 __declspec(dllexport) void CALLBACK MuppiPreview(HWND parent, HINSTANCE inst, char *cmd, int show) {
     (void)inst; (void)cmd; (void)show;
+    if (g_main.hw) return;   /* もう開いている */
     setup();
+    g_host = parent;
     memset(&g_main, 0, sizeof g_main);
+    memset(&g_plan, 0, sizeof g_plan);
     sample_cart(&g_main.cart);
     g_main.B.plan = &g_main.cart; g_main.B.selected = -1; g_main.B.newFrom = -1;
     g_main.S.plan = &g_main.cart;
@@ -690,8 +754,32 @@ __declspec(dllexport) void CALLBACK MuppiPreview(HWND parent, HINSTANCE inst, ch
         if (dlg && IsDialogMessageW(dlg, &msg)) continue;
         TranslateMessage(&msg); DispatchMessageW(&msg);
     }
+    g_main.hw = 0; g_host = 0;
+    teardown();
 }
 
-/* 版を知らせる（本体から開く口は、ミューズと決めてから足す） */
-__declspec(dllexport) const WCHAR *muppi_version(void);
-__declspec(dllexport) const WCHAR *muppi_version(void) { return MUPPI_VERSION; }
+/* 本体のサイドバーから ROM を放したとき。path は UTF-16 の絶対パス。
+   1 = 計画に入った、0 = 受け付けない（容量オーバー・すでに計画済み・7 本いっぱい・GB の ROM ではない・書けない種類）、
+   -1 = ムッピーの窓が開いていない。計画の画面が閉じていれば開く。断った理由は計画の画面に出す。 */
+__declspec(dllexport) int muppi_add_rom(const WCHAR *path);
+__declspec(dllexport) int muppi_add_rom(const WCHAR *path) {
+    if (!g_main.hw) return -1;
+    if (!path || !path[0]) return 0;
+    if (g_writer.hw) return 0;               /* 書き込み中は受け付けない */
+    if (!g_plan.hw) planner_open(g_main.hw, &g_main.cart);
+    MuppiRom r; const WCHAR *why = 0;
+    int ok = read_rom_path(path, &r, &why) && plan_try_add(&r, path, &why);
+    if (!ok) {
+        WCHAR name[64]; int n = 0, k = 0;
+        for (int i = 0; path[i]; i++) if (path[i] == '\\' || path[i] == '/') k = i + 1;
+        for (; path[k] && n < 63; k++) name[n++] = path[k];
+        name[n] = 0;
+        wsprintfW(g_plan.notice, L"追加できません：%s（%s）", why, name);
+    }
+    plan_refresh();
+    return ok;
+}
+
+/* 版を知らせる（UTF-8） */
+__declspec(dllexport) const char *muppi_version(void);
+__declspec(dllexport) const char *muppi_version(void) { return MUPPI_VERSION_A; }

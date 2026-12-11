@@ -42,6 +42,7 @@ _Static_assert(sizeof(OPENFILENAMEW) == 152, "OPENFILENAMEW");
 
 /* user32 */
 __declspec(dllimport) uint16_t WINAPI RegisterClassExW(const WNDCLASSEXW *);
+__declspec(dllimport) BOOL WINAPI UnregisterClassW(const WCHAR *, HINSTANCE);
 __declspec(dllimport) HWND WINAPI CreateWindowExW(DWORD, const WCHAR *, const WCHAR *, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE, void *);
 __declspec(dllimport) LRESULT WINAPI DefWindowProcW(HWND, UINT, WPARAM, LPARAM);
 __declspec(dllimport) BOOL WINAPI DestroyWindow(HWND);
