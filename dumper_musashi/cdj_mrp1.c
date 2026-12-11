@@ -147,17 +147,23 @@ int mr_dump_clock(Mrp1Client *c, const DumperHost *h, uint8_t *buf, uint32_t cap
     int rc = prepare(c, h, &gi); if (rc) return rc;
     if (!(gi.flags & MRP1_GBF_RTC)) { hlog(h, "このカートには時計がありません"); return DUMPER_E_UNSUPPORTED; }
     /* MBC3：秒・分・時・日下位・日上位＋制御の 5 バイト。
+       TAMA5：下の 72 バイト。
        HuC3：時計のメモリ 256 ニブル（1 バイトに 1 ニブル、場所 $00 から）。$00〜$05 は吸い出した瞬間の
              時刻（分 12 ビット・日 12 ビット、下のニブルから）。MusashiGB の HuC3 の .sav の後ろの 256 バイトと同じ並び */
-    uint16_t n = gi.mapper == MRP1_GB_HUC3 ? 256 : 5;
+    /* TAMA5：4 ページ × 16 ニブル（64 バイト）＋ 動いているかの印と 1 秒未満の端数（8 バイト、0 = 動いている）。
+             MusashiGB の TAMA5 の .sav の後ろ 80 バイトのうち、時刻（unix 秒 8 バイト）以外の 72 バイト。
+             本体は「64 ＋ 時刻 8 ＋ 残りの 8」の順に並べる */
+    uint16_t n = gi.mapper == MRP1_GB_HUC3 ? 256 : gi.mapper == MRP1_GB_TAMA5 ? 72 : 5;
     if (cap < n) { *size = n; return DUMPER_E_TOO_SMALL; }   /* 本体が大きい場所で聞き直す（ログは出さない） */
     /* HuC3 の時計のマイコンは遅い（命令ごとに用意を待つ）。1 回の READ が答えの時間切れ（0.5 秒）を
        越えないように、8 ニブルずつ読む。2026-12-11 の実機：256 ニブルを 1 回で読むと、時間切れで
        吸い出し機と話がずれることがあった。 */
-    uint16_t step = gi.mapper == MRP1_GB_HUC3 ? 8 : n;
-    for (uint16_t a = 0; a < n; a += step) {
+    uint16_t step = (gi.mapper == MRP1_GB_HUC3 || gi.mapper == MRP1_GB_TAMA5) ? 8 : n;
+    uint16_t nread = gi.mapper == MRP1_GB_TAMA5 ? 64 : n;
+    for (uint16_t i = nread; i < n; i++) buf[i] = 0;
+    for (uint16_t a = 0; a < nread; a += step) {
         int st = mrp1c_read(c, MRP1_SPACE_RTC, a, step, buf + a, 0);
-        if (st == MRP1_E_NO_CART && gi.mapper == MRP1_GB_HUC3) {
+        if (st == MRP1_E_NO_CART && (gi.mapper == MRP1_GB_HUC3 || gi.mapper == MRP1_GB_TAMA5)) {
             hlog(h, "時計を吸い出せませんでした：時計が答えません（セーブは吸い出せています。カートを抜き差ししてから、もう一度試してください）");
             return DUMPER_E_DEVICE;
         }
