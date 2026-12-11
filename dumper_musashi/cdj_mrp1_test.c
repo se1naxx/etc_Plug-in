@@ -107,9 +107,9 @@ static void t_open(void) {
     int resets = cdj_test_port_resets;
     Ctx c; start(&c, 300);   /* 起動に 0.3 秒 */
     CHECK(c.openRc == 0, "開ける（%d）%s", c.openRc, last_log(&c.r));
-    CHECK(any_log(&c.r, "MusashiRipper 0.1.0（MRP1）"), "認識のログ：%s", last_log(&c.r));
+    CHECK(any_log(&c.r, "MusashiRipper 1.0.0（MRP1）"), "認識のログ：%s", last_log(&c.r));
     CHECK(cdj_test_baud == 500000 && cdj_test_port_resets == resets, "500,000 baud のまま、リセットし直さない");
-    CHECK(strcmp(dumper_info()->version, "1.5") == 0, "プラグインは 1.5");
+    CHECK(strcmp(dumper_info()->version, "2.0") == 0, "プラグインは 2.0");
     end(&c);
 }
 
@@ -128,6 +128,7 @@ static void t_rom_save_clock(void) {
     uint8_t clk[8];
     rc = c.api->dumpClock(c.s, &c.h, &k, clk, sizeof clk, &n);
     CHECK(rc == 0 && n == 5 && memcmp(clk, live, 5) == 0, "時計 5 バイト（%d）", rc);
+    CHECK(any_log(&c.r, "カート：CRYSTAL（MBC30）ROM 2048 KB・セーブ 65536 バイト・時計あり"), "カートの 1 行をログに出す");
     rc = c.api->dumpRom(c.s, &c.h, &k, buf, 1000, &n);
     CHECK(rc == DUMPER_E_TOO_SMALL && n == fk.romSize, "場所が足りない（%d、%u）", rc, n);
     end(&c);
@@ -167,6 +168,28 @@ static void t_restore(void) {
     end(&c);
 }
 
+/* 書き戻しにまだ対応していない基板：先に断って、カートには何も書かない */
+static void t_no_restore(void) {
+    static uint8_t data[32768];
+    static const struct { int kind; uint8_t type; const char *name; } nr[] = {
+        { FK_HUC1, 0xFF, "HuC1" }, { FK_HUC3, 0xFE, "HuC3" }, { FK_MMM01, 0x0D, "MMM01" },
+    };
+    for (unsigned i = 0; i < sizeof nr / sizeof nr[0]; i++) {
+        fk_make_rom(nr[i].kind, nr[i].type, 0x05, 0x03, "NORESTORE");
+        Ctx c; start(&c, 0);
+        DumperCart k = cart("gbc", 32768);
+        uint32_t w = 99;
+        uint32_t before = fk.ramWrites;
+        int rc = c.api->restoreSave(c.s, &c.h, &k, data, 32768, &w);
+        CHECK(rc == DUMPER_E_UNSUPPORTED && w == 0 && fk.ramWrites == before, "%s：書き戻しは断る（%d）", nr[i].name, rc);
+        CHECK(any_log(&c.r, "まだ対応していません") && any_log(&c.r, nr[i].name), "%s：理由をログで伝える：%s", nr[i].name, last_log(&c.r));
+        uint32_t n = 0;
+        rc = c.api->dumpSave(c.s, &c.h, &k, buf, sizeof buf, &n);
+        CHECK(rc == 0 && n == 32768, "%s：吸い出しはできる（%d）", nr[i].name, rc);
+        end(&c);
+    }
+}
+
 static void t_errors(void) {
     fk_make_rom(FK_NONE, 0x00, 0x00, 0x00, "TETRIS");
     Ctx c; start(&c, 0);
@@ -182,10 +205,10 @@ static void t_errors(void) {
     CHECK(c.api->dumpRom(c.s, &c.h, &md, buf, sizeof buf, &n) == DUMPER_E_UNSUPPORTED, "メガドライブはまだ");
     end(&c);
 
-    fk_make_rom(FK_NONE, 0xFF, 0x05, 0x02, "CARDGB");   /* HuC1：第 2 段 */
+    fk_make_rom(FK_NONE, 0xFC, 0x05, 0x04, "CAMERA");   /* ポケットカメラ：まだ */
     start(&c, 0);
     rc = c.api->dumpRom(c.s, &c.h, &k, buf, sizeof buf, &n);
-    CHECK(rc == DUMPER_E_UNSUPPORTED && any_log(&c.r, "0xFF"), "HuC1 はまだ（%d）%s", rc, last_log(&c.r));
+    CHECK(rc == DUMPER_E_UNSUPPORTED && any_log(&c.r, "0xFC"), "カメラはまだ（%d）%s", rc, last_log(&c.r));
     end(&c);
 }
 
@@ -228,6 +251,7 @@ int main(void) {
     t_open();
     t_rom_save_clock();
     t_restore();
+    t_no_restore();
     t_errors();
     t_cancel();
     t_legacy_fallback();

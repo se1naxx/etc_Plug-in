@@ -1,8 +1,17 @@
 # dumper_musashi — ムサシダンパー / MusashiDumper (dumper plugin for MusashiRipper and CheapDumperJP)
 
 ```
-dumper_musashi v1.5（ムサシダンパー）— 吸い出し機 CheapDumperJP / MusashiRipper のプラグイン
+dumper_musashi v2.0（ムサシダンパー）— 吸い出し機 CheapDumperJP / MusashiRipper のプラグイン
 MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
+
+■ 2.0 の新しいところ（MusashiRipper 1.0.0 といっしょに）
+  ・MusashiRipper 1.0.0 で、HuC1（ポケモンカードGB など）・HuC3（ロボットポンコッツ など）・
+    MMM01（桃太郎コレクション2 など）・TAMA5（たまごっち）の ROM とセーブを吸い出せます（2026-12-11、実機で確認）。
+    MMM01 の ROM を開くには、MMM01 に対応した MusashiGB と cart_mmm01.dll が必要です。
+  ・MBC3 の時計を、正しく進んだ値で吸い出せます（MusashiRipper 1.0.0。クリスタルで、64 秒の間に時計も 64 秒進むことを確認）。
+  ・つないだとき、ログに「カート：タイトル（基板）ROM ○ KB・セーブ ○ バイト」と 1 行出します。
+  ・まだ書き戻しに対応していない基板（HuC1・HuC3・MMM01・TAMA5）では、書き戻しを始める前に
+    「まだ対応していません」と伝えて、カートには何も書きません。
 
 ■ 名前が変わりました（1.5）
   1.4 までの dumper_cheapdumperjp.dll は、1.5 から dumper_musashi.dll（ムサシダンパー）になりました。
@@ -57,7 +66,7 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 ■ 入れ方と確かめ方
   1. dumper_musashi.dll を、MusashiGB の plugins フォルダにコピーします（古い dumper_cheapdumperjp.dll は消します）。
   2. MusashiGB を起動すると、logs\musashigb.log に次の行が出ます。
-       dumper plugin: MusashiDumper 1.5 (API v1)
+       dumper plugin: MusashiDumper 2.0 (API v1)
      「プラグイン」→「プラグイン情報」の「吸い出し機」の欄にも出ます。
   3. 「ROM吸い出し」メニューの「MusashiDumper...」から使います。
 
@@ -89,8 +98,18 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 ---
 
 ```
-dumper_musashi v1.5 (MusashiDumper) — plugin for the CheapDumperJP / MusashiRipper dumpers
+dumper_musashi v2.0 (MusashiDumper) — plugin for the CheapDumperJP / MusashiRipper dumpers
 For MusashiGB 0.8.3 or later (dumper plugin API v1)
+
+New in 2.0 (with MusashiRipper 1.0.0)
+  - With MusashiRipper 1.0.0, ROMs and saves of HuC1 (Pokemon Card GB, ...), HuC3 (Robopon, ...), MMM01
+    (Momotarou Collection 2, ...) and TAMA5 (Tamagotchi) carts can be dumped (checked on hardware, 2026-12-11).
+    Opening an MMM01 ROM needs an MMM01-aware MusashiGB and cart_mmm01.dll.
+  - MBC3 clocks are dumped with the right, advancing value (MusashiRipper 1.0.0; on Pokemon Crystal the clock
+    advanced 64 seconds in 64 seconds).
+  - On connect, one log line names the cart: title (mapper), ROM size and save size.
+  - Carts whose save restore is not supported yet (HuC1, HuC3, MMM01, TAMA5) are refused before anything is
+    written, with a message saying so.
 
 Renamed in 1.5
   dumper_cheapdumperjp.dll (up to 1.4) is now dumper_musashi.dll (MusashiDumper / ムサシダンパー). It speaks
@@ -145,7 +164,7 @@ Requirements
 Install and check
   1. Copy dumper_musashi.dll into MusashiGB's plugins folder (delete the old dumper_cheapdumperjp.dll).
   2. Start MusashiGB. logs\musashigb.log shows:
-       dumper plugin: MusashiDumper 1.5 (API v1)
+       dumper plugin: MusashiDumper 2.0 (API v1)
      It is also listed under "Dumper" in Plugins > Plugin info.
   3. Use it from "MusashiDumper..." in the Dump ROM menu.
 

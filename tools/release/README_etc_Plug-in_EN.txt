@@ -3,7 +3,7 @@ For MusashiGB 0.8.3 or later
 
 Contents
   plugins\cart_mbc7.dll              Tilt control (Kirby Tilt 'n' Tumble, MBC7)  version 1.0  md5 @MD5_CART@
-#DUMPER#  plugins\dumper_musashi.dll         MusashiDumper (CheapDumperJP / MusashiRipper) version 1.5  md5 @MD5_CDJ@
+#DUMPER#  plugins\dumper_musashi.dll         MusashiDumper (CheapDumperJP / MusashiRipper) version 2.0  md5 @MD5_CDJ@
   No ROMs are included. Use ROMs dumped from cartridges you own.
 
 Installing
@@ -13,7 +13,7 @@ Installing
      Only DLLs with the same names are replaced; other files (gb.dll, your saves) stay.
   4. Start MusashiGB and open Plugins -> Plugin info. You are done when it lists:
        Cartridge  cart_mbc7.dll
-#DUMPER#       Dumper     dumper_musashi.dll  MusashiDumper 1.5
+#DUMPER#       Dumper     dumper_musashi.dll  MusashiDumper 2.0
      If not, the reason is shown under "Not loaded" -- also when Windows or
      antivirus software blocked a DLL.
 
