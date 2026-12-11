@@ -146,10 +146,14 @@ int mr_dump_clock(Mrp1Client *c, const DumperHost *h, uint8_t *buf, uint32_t cap
     Mrp1GbInfo gi;
     int rc = prepare(c, h, &gi); if (rc) return rc;
     if (!(gi.flags & MRP1_GBF_RTC)) { hlog(h, "このカートには時計がありません"); return DUMPER_E_UNSUPPORTED; }
-    if (cap < 5) return too_small(h, cap, 5, size);
-    int st = mrp1c_read(c, MRP1_SPACE_RTC, 0, 5, buf, 0);
+    /* MBC3：秒・分・時・日下位・日上位＋制御の 5 バイト。
+       HuC3：時計のメモリ 256 ニブル（1 バイトに 1 ニブル、場所 $00 から）。$00〜$05 は吸い出した瞬間の
+             時刻（分 12 ビット・日 12 ビット、下のニブルから）。MusashiGB の HuC3 の .sav の後ろの 256 バイトと同じ並び */
+    uint16_t n = gi.mapper == MRP1_GB_HUC3 ? 256 : 5;
+    if (cap < n) return too_small(h, cap, n, size);
+    int st = mrp1c_read(c, MRP1_SPACE_RTC, 0, n, buf, 0);
     if (st != MRP1_OK) return fail(c, h, st, "時計を吸い出せませんでした");
-    *size = 5;
+    *size = n;
     return 0;
 }
 
