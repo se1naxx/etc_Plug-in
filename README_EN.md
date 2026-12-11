@@ -9,7 +9,7 @@ Official plugins for [MusashiGB](https://github.com/se1naxx/MusashiGB) (MusashiG
 | DLL | Name | What it does | Version |
 |---|---|---|---|
 | `cart_mbc7.dll` | Tilt control | Runs Kirby Tilt 'n' Tumble (MBC7, cartridge type `$22`) with its tilt sensor. Tilt a DualShock 4 to play | 1.0 |
-| `cart_mmm01.dll` | Multi-game carts | Runs MMM01 carts such as Momotarou Collection 2 (cartridge types `$0B`-`$0D`) from their menu (preview; needs host support) | 0.1 |
+| `cart_mmm01.dll` | Multi-game carts | Runs MMM01 carts such as Momotarou Collection 2 (cartridge types `$0B`-`$0D`) from their menu | 1.0 |
 | `dumper_musashi.dll` | MusashiDumper (named `dumper_cheapdumperjp.dll` up to 1.4) | Uses the CheapDumperJP / MusashiRipper dumpers to read Game Boy / Color ROMs, saves and clocks (save restore needs firmware that supports it; with such firmware, restores to MBC7 and normal SRAM carts were verified on hardware; from 1.3 it also supports MusashiRipper; with MusashiRipper, dumps from ROM-only, MBC1M, MBC5, MBC30 and MBC7 carts were checked on hardware on 2026-12-07, restore not yet) | 1.5 |
 
 Both work with MusashiGB 0.8.3 or later.
