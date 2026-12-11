@@ -71,11 +71,14 @@ static int no_restore(uint8_t m) {
 static void log_cart(const DumperHost *h, const Mrp1GbInfo *gi) {
     char m[200]; CdjStr b; cdj_str_init(&b, m, sizeof m);
     char t[17]; uint8_t n = 0;
-    for (uint8_t i = 0; i < 16; i++) {          /* タイトル：0x0134-0x0143 の見える文字だけ */
+    /* タイトル：0x0134-0x0143。カラー対応のカートは 0x0143 がカラーの印（0x80・0xC0）なので 15 文字まで */
+    uint8_t len = (gi->header[0x43] & 0x80) ? 15 : 16;
+    for (uint8_t i = 0; i < len; i++) {
         uint8_t ch = gi->header[0x34 + i];
-        if (ch == 0) break;
-        t[n++] = (ch >= 0x20 && ch < 0x7F) ? (char)ch : '?';
+        if (ch < 0x20 || ch >= 0x7F) break;     /* 0 や見えない文字で終わり */
+        t[n++] = (char)ch;
     }
+    while (n && t[n - 1] == ' ') n--;
     t[n] = 0;
     cdj_str_s(&b, "カート："); cdj_str_s(&b, n ? t : "（タイトルなし）");
     cdj_str_s(&b, "（"); cdj_str_s(&b, mapper_name(gi->mapper)); cdj_str_s(&b, "）ROM ");

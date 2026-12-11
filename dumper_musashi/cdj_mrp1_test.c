@@ -190,6 +190,18 @@ static void t_no_restore(void) {
     }
 }
 
+/* カラー対応のカート：0x0143 のカラーの印をタイトルに入れない（2026-12-11、実機で「POKEMON CARD GB?」と出た） */
+static void t_title(void) {
+    fk_make_rom(FK_HUC1, 0xFF, 0x05, 0x03, "POKEMON CARD GB");
+    fk.rom[0x143] = 0x80; fk_fix_header(fk.rom + 0x100);
+    Ctx c; start(&c, 0);
+    DumperCart k = cart("gbc", 32768);
+    uint32_t n = 0;
+    c.api->dumpSave(c.s, &c.h, &k, buf, sizeof buf, &n);
+    CHECK(any_log(&c.r, "カート：POKEMON CARD GB（HuC1）"), "カラーの印をタイトルに入れない：%s", c.r.nlogs ? c.r.logs[c.r.nlogs > 1 ? c.r.nlogs - 2 : 0] : "");
+    end(&c);
+}
+
 static void t_errors(void) {
     fk_make_rom(FK_NONE, 0x00, 0x00, 0x00, "TETRIS");
     Ctx c; start(&c, 0);
@@ -252,6 +264,7 @@ int main(void) {
     t_rom_save_clock();
     t_restore();
     t_no_restore();
+    t_title();
     t_errors();
     t_cancel();
     t_legacy_fallback();
