@@ -157,6 +157,26 @@ static void t_huc3_clock(void) {
     end(&c);
 }
 
+/* TAMA5（たまごっち）の時計：64 ニブル ＋ 8 バイト（0） */
+static void t_tama5_clock(void) {
+    fk_make_rom(FK_TAMA5, 0xFD, 0x04, 0x00, "GB TAMAGOTCHI 3");
+    for (int pg = 0; pg < 4; pg++) for (int r = 0; r < 16; r++) fk.t5Pages[pg][r] = (uint8_t)((pg + r) & 0x0F);
+    Ctx c; start(&c, 0);
+    DumperCart k = cart("gb", 32);
+    uint32_t n = 0; static uint8_t clk[300];
+    int rc = c.api->dumpClock(c.s, &c.h, &k, clk, 5, &n);
+    CHECK(rc == DUMPER_E_TOO_SMALL && n == 72, "TAMA5：5 バイトでは足りないと、72 を返す（%d、%u）", rc, n);
+    memset(clk, 0xEE, sizeof clk);
+    rc = c.api->dumpClock(c.s, &c.h, &k, clk, sizeof clk, &n);
+    int same = 1;
+    for (int pg = 0; pg < 4; pg++) for (int r = 0; r < 16; r++) if (clk[pg * 16 + r] != (r < 13 ? fk.t5Pages[pg][r] : 0)) same = 0;
+    for (int i = 64; i < 72; i++) if (clk[i] != 0) same = 0;
+    CHECK(rc == 0 && n == 72 && same, "TAMA5：4 ページと 8 バイトの 0（%d、%u）%s", rc, n, last_log(&c.r));
+    CHECK(any_log(&c.r, "（TAMA5）") && any_log(&c.r, "時計あり"), "TAMA5：カートの 1 行に「時計あり」");
+    CHECK(fk.t5RamWrites == 0 && fk.t5RtcCmds == 0, "TAMA5：内部 RAM にも時計にも書かない");
+    end(&c);
+}
+
 static void t_restore(void) {
     static uint8_t data[65536 + 48];
     fk_make_rom(FK_MBC30, 0x10, 0x06, 0x05, "CRYSTAL");
@@ -286,6 +306,7 @@ int main(void) {
     t_open();
     t_rom_save_clock();
     t_huc3_clock();
+    t_tama5_clock();
     t_restore();
     t_no_restore();
     t_title();

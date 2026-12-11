@@ -173,7 +173,7 @@ static int api_dump_save(DumperSession *s, const DumperHost *h, const DumperCart
     return cdj_dump_save(&g.cs, hdr, expected, buf, cap, size);
 }
 
-/* 時計：ゲームボーイの MBC3 の 5 バイト（秒・分・時・日下位・日上位＋制御）、HuC3 の 256 ニブル */
+/* 時計：ゲームボーイの MBC3 の 5 バイト（秒・分・時・日下位・日上位＋制御）、HuC3 の 256 ニブル、TAMA5 の 72 バイト */
 static int api_dump_clock(DumperSession *s, const DumperHost *h, const DumperCart *cart,
                           uint8_t *buf, uint32_t cap, uint32_t *size) {
     if (!size || !buf) return DUMPER_E_DEVICE;
