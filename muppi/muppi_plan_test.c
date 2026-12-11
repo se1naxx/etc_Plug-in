@@ -1,0 +1,110 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
+ * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
+/* muppi_plan_test.c — ムッピーの計画の決まりのテスト（Linux / macOS）。ROM は要らない（作り物のヘッダー）。
+   cc -std=c11 -Wall -Wextra -Werror -o /tmp/muppi_plan_test muppi_plan_test.c muppi_plan.c && /tmp/muppi_plan_test */
+#include <stdio.h>
+#include <string.h>
+#include "muppi_plan.h"
+
+static int npass, nfail;
+#define CHECK(c, ...) do { if (c) npass++; else { nfail++; printf("  NG %s:%d: ", __func__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static uint8_t rom[0x100000];
+
+static MuppiRom make(const char *title, uint8_t type, uint32_t size, uint8_t ramCode, int cgb, int goodSum) {
+    memset(rom, 0, sizeof rom);
+    uint8_t *h = rom + 0x100;
+    for (int i = 0; title[i] && i < 16; i++) h[0x34 + i] = (uint8_t)title[i];
+    if (cgb) h[0x43] = 0x80;
+    h[0x47] = type; h[0x49] = ramCode;
+    muppi_fix_header(rom);
+    if (!goodSum) h[0x4D] ^= 0x55;
+    MuppiRom r; muppi_rom_info(rom, size, &r);
+    return r;
+}
+
+static void t_rom(void) {
+    MuppiRom r = make("TETRIS", 0x00, 32768, 0, 0, 1);
+    CHECK(strcmp(r.title, "TETRIS") == 0 && r.blocks == 1 && r.saveUnits == 0 && r.compat == MUPPI_OK && r.headerOk, "テトリス：1 ブロック、書ける");
+    r = make("POKEMON CARD GB", 0xFF, 0x100000, 3, 1, 1);
+    CHECK(strcmp(r.title, "POKEMON CARD GB") == 0, "カラーの印をタイトルに入れない（%s）", r.title);
+    CHECK(r.compat == MUPPI_NG && r.blocks == 8 && r.saveUnits == 4, "HuC1：書けない、8 ブロック、セーブ 4");
+    r = make("PM_CRYSTAL", 0x10, 0x200000, 5, 1, 1);
+    CHECK(r.compat == MUPPI_WARN && strstr(r.note, "時計") && r.blocks == 16, "MBC3＋時計：注意つきで書ける（%s）", r.note);
+    r = make("ZELDA", 0x1B, 0x80000, 2, 0, 1);
+    CHECK(r.compat == MUPPI_OK && r.blocks == 4 && r.saveUnits == 1, "MBC5 512 KB：4 ブロック、セーブ 1");
+    r = make("GOLF", 0x06, 0x20000, 0, 0, 1);
+    CHECK(r.ramSize == 512 && r.saveUnits == 1, "MBC2：セーブ 512 バイトで 1 つ分");
+    r = make("HOMEBREW", 0x00, 32768, 0, 0, 0);
+    CHECK(!r.headerOk && r.compat == MUPPI_OK, "チェックサムが合わない自作 ROM");
+    muppi_fix_header(rom);
+    MuppiRom r2; muppi_rom_info(rom, 32768, &r2);
+    CHECK(r2.headerOk, "チェックサムを直せる");
+    MuppiRom bad; CHECK(!muppi_rom_info(rom, 100, &bad), "小さすぎるファイルは読まない");
+}
+
+static void t_layout(void) {
+    MuppiPlan p; memset(&p, 0, sizeof p);
+    MuppiLayout L;
+    muppi_layout(&p, &L);
+    CHECK(L.error && L.usedBlocks == 1, "空：書けない、メニューだけ");
+    MuppiRom a = make("GAME A", 0x1B, 0x40000, 3, 0, 1);    /* 2 ブロック、セーブ 4 */
+    MuppiRom b = make("GAME B", 0x03, 0x20000, 2, 0, 1);    /* 1 ブロック、セーブ 1 */
+    MuppiRom h = make("HOMEBREW", 0x00, 32768, 0, 0, 0);    /* 1 ブロック、チェックサム違い */
+    muppi_plan_add(&p, &a); muppi_plan_add(&p, &b); muppi_plan_add(&p, &h);
+    muppi_layout(&p, &L);
+    CHECK(!L.error && L.usedBlocks == 5 && L.freeBlocks == 3, "3 本：5 ブロック使用、空き 3（%d、%d）", L.usedBlocks, L.freeBlocks);
+    CHECK(L.blockOf[0] == 1 && L.blockOf[1] == 3 && L.blockOf[2] == 4, "置き場所 1・3・4");
+    CHECK(L.usedSaveUnits == 5 && L.freeSaveUnits == 11, "セーブ 5 つ分");
+    CHECK(L.warning && strstr(L.warning, "チェックサム"), "チェックサムの注意");
+    CHECK(strcmp(p.names[2], "HOMEBREW") == 0, "メニューの名前はタイトルから");
+    muppi_plan_move(&p, 2, 0);
+    CHECK(strcmp(p.games[0].title, "HOMEBREW") == 0 && strcmp(p.names[0], "HOMEBREW") == 0 && strcmp(p.games[1].title, "GAME A") == 0, "並べ替え");
+    muppi_plan_remove(&p, 0);
+    CHECK(p.count == 2 && strcmp(p.games[0].title, "GAME A") == 0, "外す");
+    /* ブロックが足りない */
+    MuppiRom big = make("BIG", 0x1B, 0x80000, 0, 0, 1);    /* 4 ブロック */
+    muppi_plan_add(&p, &big);
+    muppi_plan_add(&p, &b);
+    muppi_layout(&p, &L);
+    CHECK(L.error && strstr(L.error, "足りません") && L.freeBlocks == -1, "ブロックが足りない（%s）", L.error ? L.error : "");
+    /* 7 本まで */
+    memset(&p, 0, sizeof p);
+    for (int i = 0; i < 7; i++) CHECK(muppi_plan_add(&p, &h), "%d 本目", i + 1);
+    CHECK(!muppi_plan_add(&p, &h), "8 本目は足せない");
+    muppi_layout(&p, &L);
+    CHECK(!L.error && L.freeBlocks == 0, "1 ブロックを 7 本：ちょうど入る");
+    /* 書けない種類 */
+    memset(&p, 0, sizeof p);
+    MuppiRom ng = make("CARDGB", 0xFF, 0x20000, 0, 0, 1);
+    muppi_plan_add(&p, &ng);
+    muppi_layout(&p, &L);
+    CHECK(L.error && strstr(L.error, "書けない"), "HuC1 は書けない");
+    /* 8 ブロック：メニューつきでは入らない、直接起動なら入る */
+    memset(&p, 0, sizeof p);
+    MuppiRom full = make("FULL", 0x1B, 0x100000, 2, 0, 1);
+    muppi_plan_add(&p, &full);
+    muppi_layout(&p, &L);
+    CHECK(L.error && strstr(L.error, "8 ブロック全部"), "1 MB はメニューつきに入らない（案内する）");
+    p.mode = MUPPI_MODE_DIRECT;
+    muppi_layout(&p, &L);
+    CHECK(!L.error && L.freeBlocks == 0 && L.blockOf[0] == 0, "直接起動なら 8 ブロックちょうど");
+    muppi_plan_add(&p, &b);
+    muppi_layout(&p, &L);
+    CHECK(L.error && strstr(L.error, "1 本だけ"), "直接起動は 1 本だけ");
+    /* セーブが足りない */
+    memset(&p, 0, sizeof p);
+    MuppiRom s32 = make("S32", 0x1B, 0x20000, 3, 0, 1);      /* セーブ 4 つ分 */
+    for (int i = 0; i < 5; i++) muppi_plan_add(&p, &s32);
+    muppi_layout(&p, &L);
+    CHECK(L.error && strstr(L.error, "セーブ"), "セーブ 20 > 16 は書けない");
+}
+
+int main(void) {
+    printf("ムッピーの計画のテスト\n");
+    t_rom();
+    t_layout();
+    printf("%d 項目 OK、%d 項目 NG\n", npass, nfail);
+    return nfail ? 1 : 0;
+}

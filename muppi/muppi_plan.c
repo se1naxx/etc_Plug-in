@@ -1,0 +1,137 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
+ * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
+/* muppi_plan.c — ムッピーの計画の決まり（muppi_plan.h）。
+ * カートの種類の判定は、リコの「GB メモリカートリッジに入る国内タイトル一覧」（2026-12-09）の決まりと同じ：
+ *   ROM のみ・MBC1・MBC2・MBC5 は書ける。MBC3 は書けるが時計は動かない。
+ *   MBC1M（何本入り）・振動つき MBC5 は要確認。HuC1・HuC3・TAMA5・MMM01・MBC6・MBC7・カメラは書けない。
+ * どれも G-MMC1 の実物で確かめるまでは「予定」。 */
+#include "muppi_plan.h"
+
+static uint32_t ram_size(uint8_t c) {
+    switch (c) { case 1: return 2048; case 2: return 8192; case 3: return 32768; case 4: return 131072; case 5: return 65536; default: return 0; }
+}
+
+static void judge(MuppiRom *r) {
+    uint8_t t = r->type;
+    r->compat = MUPPI_OK; r->note = "";
+    switch (t) {
+    case 0x00: case 0x08: case 0x09: r->mapper = "ROM のみ"; break;
+    case 0x01: case 0x02: case 0x03: r->mapper = "MBC1"; break;
+    case 0x05: case 0x06:            r->mapper = "MBC2"; break;
+    case 0x0F: case 0x10: case 0x11: case 0x12: case 0x13:
+        r->mapper = "MBC3";
+        if (t == 0x0F || t == 0x10) { r->compat = MUPPI_WARN; r->note = "時計は動きません"; }
+        break;
+    case 0x19: case 0x1A: case 0x1B: r->mapper = "MBC5"; break;
+    case 0x1C: case 0x1D: case 0x1E:
+        r->mapper = "MBC5＋振動"; r->compat = MUPPI_WARN; r->note = "振動はしません（動くかは要確認）"; break;
+    case 0x0B: case 0x0C: case 0x0D: r->mapper = "MMM01"; r->compat = MUPPI_NG; r->note = "何本入りのカートは書けません"; break;
+    case 0x20: r->mapper = "MBC6"; r->compat = MUPPI_NG; r->note = "G-MMC1 では動かせません"; break;
+    case 0x22: r->mapper = "MBC7"; r->compat = MUPPI_NG; r->note = "傾きセンサーのカートは書けません"; break;
+    case 0xFC: r->mapper = "カメラ"; r->compat = MUPPI_NG; r->note = "G-MMC1 では動かせません"; break;
+    case 0xFD: r->mapper = "TAMA5"; r->compat = MUPPI_NG; r->note = "G-MMC1 では動かせません"; break;
+    case 0xFE: r->mapper = "HuC3"; r->compat = MUPPI_NG; r->note = "G-MMC1 では動かせません"; break;
+    case 0xFF: r->mapper = "HuC1"; r->compat = MUPPI_NG; r->note = "G-MMC1 では動かせません"; break;
+    default:   r->mapper = "不明"; r->compat = MUPPI_NG; r->note = "知らないカートの種類です"; break;
+    }
+}
+
+int muppi_rom_info(const uint8_t *rom, uint32_t size, MuppiRom *out) {
+    for (unsigned i = 0; i < sizeof *out; i++) ((uint8_t *)out)[i] = 0;
+    if (!rom || size < 0x8000) return 0;
+    const uint8_t *h = rom + 0x100;
+    uint8_t x = 0;
+    for (int i = 0x34; i <= 0x4C; i++) x = (uint8_t)(x - h[i] - 1);
+    out->headerOk = x == h[0x4D];
+    out->cgb = (h[0x43] & 0x80) != 0;
+    int len = out->cgb ? 15 : 16, n = 0;
+    for (int i = 0; i < len; i++) {
+        uint8_t c = h[0x34 + i];
+        if (c < 0x20 || c >= 0x7F) break;
+        out->title[n++] = (char)c;
+    }
+    while (n && out->title[n - 1] == ' ') n--;
+    out->title[n] = 0;
+    out->type = h[0x47];
+    out->romSize = size;
+    out->ramSize = out->type == 0x05 || out->type == 0x06 ? 512 : ram_size(h[0x49]);
+    out->blocks = (uint8_t)((size + MUPPI_BLOCK_SIZE - 1) / MUPPI_BLOCK_SIZE);
+    if (!out->blocks) out->blocks = 1;
+    out->saveUnits = (uint8_t)((out->ramSize + MUPPI_SAVE_UNIT - 1) / MUPPI_SAVE_UNIT);
+    judge(out);
+    return 1;
+}
+
+void muppi_fix_header(uint8_t *rom) {
+    uint8_t *h = rom + 0x100, x = 0;
+    for (int i = 0x34; i <= 0x4C; i++) x = (uint8_t)(x - h[i] - 1);
+    h[0x4D] = x;
+}
+
+static void name_from_title(char *dst, const char *title) {
+    int i = 0;
+    for (; title[i] && i < 32; i++) dst[i] = title[i];
+    dst[i] = 0;
+}
+
+int muppi_plan_add(MuppiPlan *p, const MuppiRom *r) {
+    if (p->count >= MUPPI_MAX_TITLES) return 0;
+    p->games[p->count] = *r;
+    name_from_title(p->names[p->count], r->title[0] ? r->title : "GAME");
+    p->count++;
+    return 1;
+}
+
+void muppi_plan_remove(MuppiPlan *p, int i) {
+    if (i < 0 || i >= p->count) return;
+    for (int k = i; k + 1 < p->count; k++) {
+        p->games[k] = p->games[k + 1];
+        for (int c = 0; c < 33; c++) p->names[k][c] = p->names[k + 1][c];
+    }
+    p->count--;
+}
+
+void muppi_plan_move(MuppiPlan *p, int i, int to) {
+    if (i < 0 || i >= p->count || to < 0 || to >= p->count || i == to) return;
+    MuppiRom g = p->games[i]; char nm[33];
+    for (int c = 0; c < 33; c++) nm[c] = p->names[i][c];
+    int step = to > i ? 1 : -1;
+    for (int k = i; k != to; k += step) {
+        p->games[k] = p->games[k + step];
+        for (int c = 0; c < 33; c++) p->names[k][c] = p->names[k + step][c];
+    }
+    p->games[to] = g;
+    for (int c = 0; c < 33; c++) p->names[to][c] = nm[c];
+}
+
+void muppi_layout(const MuppiPlan *p, MuppiLayout *o) {
+    for (unsigned i = 0; i < sizeof *o; i++) ((uint8_t *)o)[i] = 0;
+    int first = p->mode == MUPPI_MODE_MENU ? 1 : 0;
+    int b = first, s = 0;
+    for (int g = 0; g < p->count; g++) {
+        o->blockOf[g] = (uint8_t)b;
+        b += p->games[g].blocks;
+        s += p->games[g].saveUnits;
+    }
+    o->usedBlocks = b;
+    o->freeBlocks = MUPPI_BLOCKS - b;
+    o->usedSaveUnits = s;
+    o->freeSaveUnits = MUPPI_SAVE_UNITS - s;
+    for (int g = 0; g < p->count; g++)
+        if (p->games[g].compat == MUPPI_NG) { o->error = "書けないカートの種類のゲームがあります"; return; }
+    if (p->count == 0) { o->error = "ゲームがありません"; return; }
+    if (p->mode == MUPPI_MODE_DIRECT && p->count != 1) { o->error = "直接起動は 1 本だけです"; return; }
+    if (p->mode == MUPPI_MODE_MENU && p->count > MUPPI_MAX_TITLES) { o->error = "メニューに入るのは 7 本までです"; return; }
+    if (o->freeBlocks < 0) {
+        o->error = p->mode == MUPPI_MODE_MENU && p->count == 1 && p->games[0].blocks == 8
+                 ? "8 ブロックのゲームは「8 ブロック全部で 1 本」で書いてください"
+                 : "ブロックが足りません";
+        return;
+    }
+    if (o->freeSaveUnits < 0) { o->error = "セーブの場所（128 KB）が足りません"; return; }
+    for (int g = 0; g < p->count; g++) {
+        if (!p->games[g].headerOk) { o->warning = "ヘッダーのチェックサムが合わないゲームがあります（書くときに直せます）"; break; }
+        if (p->games[g].compat == MUPPI_WARN) { o->warning = p->games[g].note; break; }
+    }
+}
