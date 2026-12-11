@@ -135,6 +135,28 @@ static int too_small(const DumperHost *h, uint32_t cap, uint32_t need, uint32_t 
     return DUMPER_E_TOO_SMALL;
 }
 
+/* GB メモリ（G-MMC1）の隠れた地図（256 バイト）を読んで、ログに 16 進で出す（.map は今は本体が作らないので、
+   ログから写して使う）。先頭 8 項目（メニュー＋7 本）を読みやすく添える。 */
+static void log_gbmem_map(Mrp1Client *c, const DumperHost *h) {
+    static const char hx[] = "0123456789ABCDEF";
+    uint8_t m[256];
+    int st = mrp1c_read(c, MRP1_SPACE_MAP, 0, 256, m, 0);
+    if (st != MRP1_OK) {
+        if (st == MRP1_E_VERIFY) hlog(h, "隠れた地図：フラッシュの ID が Macronix ではなかったので、読みませんでした");
+        else { char e[200]; CdjStr b; cdj_str_init(&b, e, sizeof e); cdj_str_s(&b, "隠れた地図を読めませんでした："); cdj_str_s(&b, mrp1c_status_text(st)); hlog(h, e); }
+        return;
+    }
+    hlog(h, m[0x7F] == 0x00 ? "隠れた地図（256 バイト、0x7F = 00 で正しい形）：" : "隠れた地図（256 バイト、★ 0x7F が 00 ではない）：");
+    for (int r = 0; r < 16; r++) {
+        char line[80]; CdjStr b; cdj_str_init(&b, line, sizeof line);
+        char t[4] = { 0, 0, ' ', 0 };
+        t[0] = hx[r]; t[1] = '0'; t[2] = ':'; cdj_str_s(&b, t); cdj_str_s(&b, " ");
+        t[2] = ' ';
+        for (int i = 0; i < 16; i++) { uint8_t v = m[r * 16 + i]; t[0] = hx[v >> 4]; t[1] = hx[v & 15]; cdj_str_s(&b, t); }
+        hlog(h, line);
+    }
+}
+
 int mr_dump_rom(Mrp1Client *c, const DumperHost *h, uint8_t *buf, uint32_t cap, uint32_t *size) {
     *size = 0;
     Mrp1GbInfo gi;
@@ -144,6 +166,7 @@ int mr_dump_rom(Mrp1Client *c, const DumperHost *h, uint8_t *buf, uint32_t cap, 
     int st = mrp1c_read(c, MRP1_SPACE_ROM, 0, gi.romSize, buf, &k);
     if (st != MRP1_OK) { if (st > 0 || st == MRP1C_E_CANCELLED) mrp1c_abort(c); return fail(c, h, st, "ROM を吸い出せませんでした"); }
     *size = gi.romSize;
+    if (gi.mapper == MRP1_GB_GBMEM) log_gbmem_map(c, h);   /* 失敗しても ROM の吸い出しはそのまま成功 */
     return 0;
 }
 
