@@ -58,13 +58,14 @@ static const char *mapper_name(uint8_t m) {
     case MRP1_GB_HUC1:  return "HuC1";
     case MRP1_GB_HUC3:  return "HuC3";
     case MRP1_GB_MMM01: return "MMM01";
+    case MRP1_GB_GBMEM: return "GB メモリ・G-MMC1";
     default:            return "不明";
     }
 }
 
 /* セーブの書き戻しにまだ対応していない基板（ファームウェアも断るが、先にわかりやすく伝える） */
 static int no_restore(uint8_t m) {
-    return m == MRP1_GB_TAMA5 || m == MRP1_GB_HUC1 || m == MRP1_GB_HUC3 || m == MRP1_GB_MMM01;
+    return m == MRP1_GB_TAMA5 || m == MRP1_GB_HUC1 || m == MRP1_GB_HUC3 || m == MRP1_GB_MMM01 || m == MRP1_GB_GBMEM;
 }
 
 /* カートの 1 行：タイトル（基板）ROM nnn KB・セーブ nnn バイト */
@@ -89,10 +90,28 @@ static void log_cart(const DumperHost *h, const Mrp1GbInfo *gi) {
 }
 
 /* GB を選んで、カートの情報を読む */
+/* 読めなかったヘッダーを見て、空っぽか接触かの見当をログに出す（h は 0x0100 からの 80 バイト） */
+static void log_bad_header(const DumperHost *h, const uint8_t *hd) {
+    static const char hx[] = "0123456789ABCDEF";
+    unsigned ff = 0, zero = 0;
+    for (int i = 0; i < 80; i++) { if (hd[i] == 0xFF) ff++; if (hd[i] == 0x00) zero++; }
+    char m[400]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+    cdj_str_s(&b, "読んだヘッダー（0x0100〜、0x0134〜）：");
+    char t[4] = { 0, 0, ' ', 0 };
+    for (int i = 0; i < 16; i++) { t[0] = hx[hd[i] >> 4]; t[1] = hx[hd[i] & 15]; cdj_str_s(&b, t); }
+    cdj_str_s(&b, "／");
+    for (int i = 0x34; i < 0x44; i++) { t[0] = hx[hd[i] >> 4]; t[1] = hx[hd[i] & 15]; cdj_str_s(&b, t); }
+    hlog(h, m);
+    if (ff == 80) hlog(h, "ヘッダーが全部 0xFF です。カートが空っぽ（消してある）か、カートに電気が来ていない可能性があります");
+    else if (zero == 80) hlog(h, "ヘッダーが全部 0x00 です。カートが挿さっていないか、端子が触れていない可能性があります");
+}
+
 static int prepare(Mrp1Client *c, const DumperHost *h, Mrp1GbInfo *gi) {
     int st = mrp1c_select(c, MRP1_SYS_GB);
     if (st != MRP1_OK) return fail(c, h, st, "ゲームボーイを選べませんでした");
+    gi->flags = 0;
     st = mrp1c_gb_info(c, gi);
+    if (st == MRP1_E_NO_CART && gi->flags == 0x80) log_bad_header(h, gi->header);
     if (st != MRP1_OK) return fail(c, h, st, "カートの情報を読めませんでした");
     if (gi->mapper == MRP1_GB_UNSUPPORTED) {
         char m[200]; CdjStr b; cdj_str_init(&b, m, sizeof m);

@@ -6,6 +6,8 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
 
 ■ 2.1 の新しいところ（MusashiRipper 1.1.0 といっしょに）
   ・ロボットポンコッツ（HuC3）とたまごっち 3（TAMA5）の時計を吸い出せます（MusashiGB の .sav にそのまま付きます）。
+  ・GB メモリカートリッジ（G-MMC1）のフラッシュ 1 MB とセーブ 128 KB を吸い出せます（読むだけ）。
+  ・カートが読めないとき、読んだヘッダーと見当（空っぽ・端子など）をログに出します。
   ・カートを抜くときは、先に USB を抜いて吸い出し機の電源を切ってください（電源が入ったまま抜くと、セーブが崩れることがあります）。
 
 ■ 2.0 の新しいところ（MusashiRipper 1.0.0 といっしょに）
@@ -107,6 +109,8 @@ For MusashiGB 0.8.3 or later (dumper plugin API v1)
 
 New in 2.1 (with MusashiRipper 1.1.0)
   - Dumps the clock of HuC3 (Robopon) and TAMA5 (Tamagotchi 3) carts; MusashiGB appends it to the .sav.
+  - Dumps the GB Memory cartridge (G-MMC1): the whole 1 MiB flash and 128 KiB save (read only).
+  - When a cart cannot be read, logs the header bytes it saw and a hint (blank, contacts).
   - Unplug USB (power off the dumper) before removing a cart; pulling a powered cart can corrupt its save.
 
 New in 2.0 (with MusashiRipper 1.0.0)

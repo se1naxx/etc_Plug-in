@@ -177,6 +177,36 @@ static void t_tama5_clock(void) {
     end(&c);
 }
 
+/* 読めないカート：読んだヘッダーと見当をログに出す */
+static void t_bad_header(void) {
+    fk_make_rom(FK_MBC5, 0x19, 0x02, 0x00, "BLANK");
+    memset(fk.rom, 0xFF, fk.romSize);
+    Ctx c; start(&c, 0);
+    DumperCart k = cart("gb", 0);
+    uint32_t n = 0;
+    int rc = c.api->dumpRom(c.s, &c.h, &k, buf, sizeof buf, &n);
+    CHECK(rc != 0 && any_log(&c.r, "読んだヘッダー") && any_log(&c.r, "全部 0xFF"), "空っぽのカート：ヘッダーと見当をログに出す（%d）%s", rc, last_log(&c.r));
+    end(&c);
+}
+
+/* GB メモリ（G-MMC1）：フラッシュ 1 MB とセーブ 128 KB。書き戻しは断る */
+static void t_gbmem(void) {
+    fk_make_rom(FK_GBMEM, 0x19, 0x05, 0x00, "NP M-MENU  MENU");
+    Ctx c; start(&c, 0);
+    DumperCart k = cart("gbc", 0);
+    uint32_t n = 0;
+    int rc = c.api->dumpRom(c.s, &c.h, &k, buf, sizeof buf, &n);
+    CHECK(rc == 0 && n == 0x100000 && memcmp(buf, fk.rom, n) == 0, "GB メモリ：フラッシュ 1 MB（%d、%u）%s", rc, n, last_log(&c.r));
+    CHECK(any_log(&c.r, "（GB メモリ・G-MMC1）ROM 1024 KB・セーブ 131072 バイト"), "GB メモリ：カートの 1 行");
+    rc = c.api->dumpSave(c.s, &c.h, &k, buf, sizeof buf, &n);
+    CHECK(rc == 0 && n == 0x20000 && memcmp(buf, fk.ram, n) == 0, "GB メモリ：セーブ 128 KB（%d、%u）", rc, n);
+    uint32_t w = 0;
+    rc = c.api->restoreSave(c.s, &c.h, &k, buf, 0x20000, &w);
+    CHECK(rc != 0 && w == 0 && any_log(&c.r, "書き戻しには、まだ対応していません"), "GB メモリ：書き戻しは断る（%d）", rc);
+    CHECK(fk.gbBadCmds == 0 && fk.ramWrites == 0, "GB メモリ：書く命令を一度も出さない");
+    end(&c);
+}
+
 static void t_restore(void) {
     static uint8_t data[65536 + 48];
     fk_make_rom(FK_MBC30, 0x10, 0x06, 0x05, "CRYSTAL");
@@ -307,6 +337,8 @@ int main(void) {
     t_rom_save_clock();
     t_huc3_clock();
     t_tama5_clock();
+    t_bad_header();
+    t_gbmem();
     t_restore();
     t_no_restore();
     t_title();
