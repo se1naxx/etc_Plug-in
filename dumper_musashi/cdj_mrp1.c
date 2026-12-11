@@ -44,6 +44,47 @@ static int fail(const Mrp1Client *c, const DumperHost *h, int st, const char *wh
     }
 }
 
+static const char *mapper_name(uint8_t m) {
+    switch (m) {
+    case MRP1_GB_NONE:  return "ROM のみ";
+    case MRP1_GB_MBC1:  return "MBC1";
+    case MRP1_GB_MBC1M: return "MBC1M";
+    case MRP1_GB_MBC2:  return "MBC2";
+    case MRP1_GB_MBC3:  return "MBC3";
+    case MRP1_GB_MBC30: return "MBC30";
+    case MRP1_GB_MBC5:  return "MBC5";
+    case MRP1_GB_MBC7:  return "MBC7";
+    case MRP1_GB_TAMA5: return "TAMA5";
+    case MRP1_GB_HUC1:  return "HuC1";
+    case MRP1_GB_HUC3:  return "HuC3";
+    case MRP1_GB_MMM01: return "MMM01";
+    default:            return "不明";
+    }
+}
+
+/* セーブの書き戻しにまだ対応していない基板（ファームウェアも断るが、先にわかりやすく伝える） */
+static int no_restore(uint8_t m) {
+    return m == MRP1_GB_TAMA5 || m == MRP1_GB_HUC1 || m == MRP1_GB_HUC3 || m == MRP1_GB_MMM01;
+}
+
+/* カートの 1 行：タイトル（基板）ROM nnn KB・セーブ nnn バイト */
+static void log_cart(const DumperHost *h, const Mrp1GbInfo *gi) {
+    char m[200]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+    char t[17]; uint8_t n = 0;
+    for (uint8_t i = 0; i < 16; i++) {          /* タイトル：0x0134-0x0143 の見える文字だけ */
+        uint8_t ch = gi->header[0x34 + i];
+        if (ch == 0) break;
+        t[n++] = (ch >= 0x20 && ch < 0x7F) ? (char)ch : '?';
+    }
+    t[n] = 0;
+    cdj_str_s(&b, "カート："); cdj_str_s(&b, n ? t : "（タイトルなし）");
+    cdj_str_s(&b, "（"); cdj_str_s(&b, mapper_name(gi->mapper)); cdj_str_s(&b, "）ROM ");
+    cdj_str_u(&b, gi->romSize / 1024); cdj_str_s(&b, " KB・セーブ ");
+    cdj_str_u(&b, gi->saveSize); cdj_str_s(&b, " バイト");
+    if (gi->flags & MRP1_GBF_RTC) cdj_str_s(&b, "・時計あり");
+    hlog(h, m);
+}
+
 /* GB を選んで、カートの情報を読む */
 static int prepare(Mrp1Client *c, const DumperHost *h, Mrp1GbInfo *gi) {
     int st = mrp1c_select(c, MRP1_SYS_GB);
@@ -59,6 +100,7 @@ static int prepare(Mrp1Client *c, const DumperHost *h, Mrp1GbInfo *gi) {
         hlog(h, m);
         return DUMPER_E_UNSUPPORTED;
     }
+    log_cart(h, gi);
     return 0;
 }
 
@@ -114,6 +156,13 @@ int mr_restore(Mrp1Client *c, const DumperHost *h, const uint8_t *data, uint32_t
     Mrp1GbInfo gi;
     int rc = prepare(c, h, &gi); if (rc) return rc;
     if (gi.saveSize == 0) { hlog(h, "このカートにはセーブがありません"); return DUMPER_E_NO_SAVE; }
+    if (no_restore(gi.mapper)) {
+        char m[200]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+        cdj_str_s(&b, "このカート（"); cdj_str_s(&b, mapper_name(gi.mapper));
+        cdj_str_s(&b, "）のセーブの書き戻しには、まだ対応していません。カートには何も書いていません");
+        hlog(h, m);
+        return DUMPER_E_UNSUPPORTED;
+    }
     uint32_t n = size;
     if (size != gi.saveSize) {
         /* 時計つき .sav（後ろに 48 バイト）や、MBC7 の 512 バイトの .sav は、先頭だけを書く */

@@ -3,7 +3,7 @@ MusashiGB 0.8.3 以降用
 
 ■ 入っているもの
   plugins\cart_mbc7.dll              ジャイロ操作（コロコロカービィ、MBC7）     版 1.0  md5 @MD5_CART@
-#DUMPER#  plugins\dumper_musashi.dll         ムサシダンパー（CheapDumperJP・MusashiRipper） 版 1.5  md5 @MD5_CDJ@
+#DUMPER#  plugins\dumper_musashi.dll         ムサシダンパー（CheapDumperJP・MusashiRipper） 版 2.0  md5 @MD5_CDJ@
   ROM は入っていません。ご自分で持っているカートリッジから吸い出したものを使ってください。
 
 ■ 入れ方
@@ -14,7 +14,7 @@ MusashiGB 0.8.3 以降用
   4. MusashiGB を起動して、「プラグイン」→「プラグイン情報」を開きます。
      次の名前が出ていれば完了です。
        カート      cart_mbc7.dll
-#DUMPER#       吸い出し機  dumper_musashi.dll  MusashiDumper 1.5
+#DUMPER#       吸い出し機  dumper_musashi.dll  MusashiDumper 2.0
      出ていないときは、「読み込まなかったもの」に理由が出ます。
      Windows やウイルス対策ソフトが DLL を止めた場合も、ここに理由が出ます。
 

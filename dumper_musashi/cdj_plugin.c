@@ -17,7 +17,7 @@
 #include "cdj_port.h"
 #include "cdj_mrp1.h"
 
-#define CDJ_PLUGIN_VERSION "1.5"
+#define CDJ_PLUGIN_VERSION "2.0"
 #define BAUD_MRP1   MRP1_BAUD   /* 500,000（1,000,000 は CH340 で落ちた） */
 #define BAUD_LEGACY 500000u
 

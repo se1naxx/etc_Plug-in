@@ -10,7 +10,7 @@ English: [README_EN.md](README_EN.md)
 |---|---|---|---|
 | `cart_mbc7.dll` | ジャイロ操作 | コロコロカービィ（MBC7、カートの種類 `$22`）を、傾きセンサーつきで遊べるようにする。DualShock 4 の傾きで操作できる | 1.0 |
 | `cart_mmm01.dll` | 何本入りカート | 桃太郎コレクション2 など MMM01（カートの種類 `$0B`〜`$0D`）を、メニューから遊べるようにする | 1.0 |
-| `dumper_musashi.dll` | ムサシダンパー（表示名 MusashiDumper。1.4 までの名前は `dumper_cheapdumperjp.dll`） | 吸い出し機 CheapDumperJP・MusashiRipper で、ゲームボーイ / カラーの ROM・セーブ・時計を吸い出す（セーブの書き戻しは、書き戻しに対応したファームウェアが必要。対応ファームウェアで、MBC7 と通常のセーブの書き戻しを実機で確認済み。1.3 から MusashiRipper にも対応。MusashiRipper では、ROM のみ・MBC1M・MBC5・MBC30・MBC7 の吸い出しを 2026-12-07 に実機で確認、書き戻しは実機確認前） | 1.5 |
+| `dumper_musashi.dll` | ムサシダンパー（表示名 MusashiDumper。1.4 までの名前は `dumper_cheapdumperjp.dll`） | 吸い出し機 CheapDumperJP・MusashiRipper で、ゲームボーイ / カラーの ROM・セーブ・時計を吸い出す（セーブの書き戻しは、書き戻しに対応したファームウェアが必要。対応ファームウェアで、MBC7 と通常のセーブの書き戻しを実機で確認済み。1.3 から MusashiRipper にも対応。MusashiRipper 1.0.0 では、ROM のみ・MBC1M・MBC5・MBC30（時計を含む）・MBC7・TAMA5・HuC1・HuC3・MMM01 の吸い出しを 2026-12-07〜11 に実機で確認、書き戻しは実機確認前） | 2.0 |
 | `filter_battery.dll` | リアル電池 | ゲームを進めた時間で電池が減って、最後は画面が薄くなって消え、横線が出る（見た目だけ。早送りすると電池も速く減る）。MusashiGB 0.8.7 以降で電池が減る（古い本体ではそのままの絵） | 1.2 |
 
 `cart_mbc7.dll` と `dumper_musashi.dll` は MusashiGB 0.8.3 以降、`filter_battery.dll` は 0.8.7 以降で使えます。
