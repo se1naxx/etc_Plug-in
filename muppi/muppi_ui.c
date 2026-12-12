@@ -32,7 +32,7 @@ static HWND g_host;   /* 本体の窓。ムッピーの窓はどれもこれが�
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-#define MUPPI_VERSION L"0.3.3"
+#define MUPPI_VERSION L"0.3.4"
 #define MUPPI_VERSION_A "0.3"
 
 /* ------------------------------------------------------------------ 色と文字 */
@@ -771,6 +771,20 @@ static void main_cart_changed(void) {
     if (g_main.log) log_add(g_main.log, L"カートの中身が変わったので、もう一度「更新」で読み直してください（控えとはもう違うはずです）");
     if (g_main.blocks) InvalidateRect(g_main.blocks, 0, 0);
 }
+/* COM ポートの表示：開いたときと「更新」のたびに、本体に聞き直す（本体でポートを変えたときも合わせる） */
+static void main_port_label(void) {
+    Main *M = &g_main;
+    if (!M->port) return;
+    SendMessageW(M->port, CB_RESETCONTENT, 0, 0);
+    if (g_wr.structSize) {
+        char pn[64]; pn[0] = 0;
+        WCHAR t[120], w[64];
+        if (MUPPI_WRITER_HAS(&g_wr, portName) && g_wr.portName(g_wr.user, pn, sizeof pn) && pn[0]) { pn[63] = 0; u8w(pn, w, 64); wsprintfW(t, L"本体の吸い出し機：%s", w); }
+        else wsprintfW(t, L"本体の吸い出し機：ポートが決まっていません（本体の「ROM吸い出し」で選んでください）");
+        SendMessageW(M->port, CB_ADDSTRING, 0, (LPARAM)t);
+    } else SendMessageW(M->port, CB_ADDSTRING, 0, (LPARAM)L"（プレビュー：吸い出し機につながずに、画面だけを見る）");
+    SendMessageW(M->port, CB_SETCURSEL, 0, 0);
+}
 static void main_log_u8(const char *s) { if (!g_main.log) return; static WCHAR w[1200]; u8w(s, w, 1200); log_add(g_main.log, w); }
 
 static void sample_cart(MuppiPlan *p) {   /* プレビューの見本：画面案と同じ 2 本 */
@@ -855,6 +869,7 @@ static void main_read_cart(void) {
     if (!MUPPI_WRITER_HAS(&g_wr, readCart)) { log_add(M->log, L"この本体は、ムッピーからカートを読めません（本体が古い版です）"); return; }
     static char msg[1024]; msg[0] = 0;
     uint32_t size = 0;
+    main_port_label();
     log_add(M->log, L"カートを読んでいます（1 MB）…");
     int st = g_wr.readCart(g_wr.user, g_flash, sizeof g_flash, &size, msg, sizeof msg);
     msg[sizeof msg - 1] = 0;
@@ -954,14 +969,7 @@ static LRESULT CALLBACK main_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
         int x = 16, y = 14, W = 700;
         label(hw, L"COM ポート:", x, y + 4, 90, 20);
         M->port = mk(hw, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, x + 96, y, 480, 200, ID_M_PORT);
-        if (g_wr.structSize) {
-            char pn[64]; pn[0] = 0;
-            WCHAR t[120], w[64];
-            if (MUPPI_WRITER_HAS(&g_wr, portName) && g_wr.portName(g_wr.user, pn, sizeof pn) && pn[0]) { pn[63] = 0; u8w(pn, w, 64); wsprintfW(t, L"本体の吸い出し機：%s", w); }
-            else wsprintfW(t, L"本体の吸い出し機：ポートが決まっていません（本体の「ROM吸い出し」で選んでください）");
-            SendMessageW(M->port, CB_ADDSTRING, 0, (LPARAM)t);
-        } else SendMessageW(M->port, CB_ADDSTRING, 0, (LPARAM)L"（プレビュー：吸い出し機につながずに、画面だけを見る）");
-        SendMessageW(M->port, CB_SETCURSEL, 0, 0);
+        main_port_label();
         button(hw, L"更新", x + 588, y - 1, 112, 28, ID_M_REFRESH);
         y += 40;
         mk(hw, L"BUTTON", L"カート", BS_GROUPBOX, x, y, W, 104, 0);

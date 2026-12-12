@@ -133,6 +133,20 @@ static void t_cart(void) {
     muppi_layout(&p, &L);
     CHECK(L.blockOf[0] == 0 && L.freeBlocks == 0, "直接起動（全部書く）は未登録を気にしない");
     f[0x60000] = 0xFF;
+    /* メニューだけでゲームが 1 本もないカート：ブロック 1〜7 は全部空き、次のゲームはブロック 1 から */
+    {
+        static uint8_t e[0x100000];
+        memset(e, 0xFF, sizeof e); memcpy(e, f, 0x20000);           /* メニューのブロック 0 だけ */
+        memset(e + 0x1C200, 0xFF, 0x200);                            /* 欄 1 も空き */
+        MuppiPlan q;
+        CHECK(muppi_cart_from_flash(e, sizeof e, &q) == 0 && q.count == 0, "メニューだけ：ゲーム 0 本");
+        int nr = 0; for (int b = 0; b < MUPPI_BLOCKS; b++) nr += q.reserved[b];
+        CHECK(nr == 0, "メニューだけ：未登録のブロックはない");
+        muppi_layout(&q, &L);
+        CHECK(L.freeBlocks == 7 && L.usedBlocks == 1, "メニューだけ：空き 7 ブロック（%d）", L.freeBlocks);
+        muppi_plan_add(&q, &t); muppi_layout(&q, &L);
+        CHECK(L.blockOf[0] == 1 && !L.error, "メニューだけ：最初のゲームはブロック 1 から（%d）", L.blockOf[0]);
+    }
     s1[1] = 2;
     CHECK(muppi_cart_from_flash(f, sizeof f, &p) == -2, "すき間のあるディレクトリは -2");
     s1[1] = 1; s1[3] = 9;
