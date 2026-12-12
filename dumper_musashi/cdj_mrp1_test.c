@@ -246,10 +246,31 @@ static void t_restore(void) {
 }
 
 /* 書き戻しにまだ対応していない基板：先に断って、カートには何も書かない */
+/* HuC3：セーブの書き戻し（.sav の後ろの時計 264 バイトは書かない） */
+static void t_huc3_restore(void) {
+    static uint8_t data[32768 + 264];
+    for (int i = 0; i < 32768 + 264; i++) data[i] = (uint8_t)(i * 11 + 7);
+    fk_make_rom(FK_HUC3, 0xFE, 0x05, 0x03, "ROBOPON SUN");
+    uint8_t nib[256]; memcpy(nib, fk.h3Nib, 256);
+    Ctx c; start(&c, 0);
+    DumperCart k = cart("gb", 32768);
+    uint32_t w = 0;
+    int rc = c.api->restoreSave(c.s, &c.h, &k, data, 32768 + 264, &w);
+    CHECK(rc == 0 && w == 32768 && memcmp(fk.ram, data, 32768) == 0, "HuC3：時計つき .sav の先頭 32 KB を書き戻す（%d、%u）%s", rc, w, last_log(&c.r));
+    CHECK(memcmp(nib, fk.h3Nib, 256) == 0 && fk.h3TimeWrites == 0 && fk.irSelects == 0, "HuC3：時計と赤外線には触らない");
+    CHECK(any_log(&c.r, "カートの時計には触っていません"), "HuC3：時計は書かないとログで伝える");
+    uint32_t n = 0;
+    rc = c.api->dumpSave(c.s, &c.h, &k, buf, sizeof buf, &n);
+    CHECK(rc == 0 && memcmp(buf, data, 32768) == 0, "HuC3：吸い出すと書いたとおり");
+    rc = c.api->restoreSave(c.s, &c.h, &k, data, 32768 + 100, &w);
+    CHECK(rc == DUMPER_E_DEVICE && any_log(&c.r, "大きさが合いません"), "HuC3：大きさが違う .sav は断る");
+    end(&c);
+}
+
 static void t_no_restore(void) {
     static uint8_t data[32768];
     static const struct { int kind; uint8_t type; const char *name; } nr[] = {
-        { FK_HUC1, 0xFF, "HuC1" }, { FK_HUC3, 0xFE, "HuC3" }, { FK_MMM01, 0x0D, "MMM01" },
+        { FK_HUC1, 0xFF, "HuC1" }, { FK_MMM01, 0x0D, "MMM01" },
     };
     for (unsigned i = 0; i < sizeof nr / sizeof nr[0]; i++) {
         fk_make_rom(nr[i].kind, nr[i].type, 0x05, 0x03, "NORESTORE");
@@ -344,6 +365,7 @@ int main(void) {
     t_bad_header();
     t_gbmem();
     t_restore();
+    t_huc3_restore();
     t_no_restore();
     t_title();
     t_errors();
