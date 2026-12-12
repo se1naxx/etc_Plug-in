@@ -7,3 +7,4 @@ ReadFile
 CloseHandle
 GetFileSizeEx
 GetModuleFileNameW
+GetLastError

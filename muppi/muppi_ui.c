@@ -681,24 +681,30 @@ static void sample_cart(MuppiPlan *p) {   /* プレビューの見本：画面�
     }
 }
 
-/* 本体の roms\NP M-MENU  MENU.gbc（控え＝今のカートの中身）を読む */
+/* 本体の roms\NP M-MENU  MENU.gbc（控え＝今のカートの中身）を読む。読めなかった理由と、探した場所を残す */
 static uint8_t g_flash[MUPPI_BLOCKS * MUPPI_BLOCK_SIZE];
+static WCHAR g_cartPath[600], g_cartWhy[200];
 static int load_real_cart(MuppiPlan *p) {
-    WCHAR path[600]; DWORD n = GetModuleFileNameW(0, path, 520);
-    if (!n || n >= 520) return 0;
-    int k = (int)n; while (k > 0 && path[k - 1] != '\\' && path[k - 1] != '/') k--;
+    g_cartPath[0] = 0; g_cartWhy[0] = 0;
+    DWORD n = GetModuleFileNameW(0, g_cartPath, 520);
+    if (!n || n >= 520) { wsprintfW(g_cartWhy, L"本体の場所が分かりません（%u）", (unsigned)n); return 0; }
+    int k = (int)n; while (k > 0 && g_cartPath[k - 1] != '\\' && g_cartPath[k - 1] != '/') k--;
     const WCHAR *rest = L"roms\\NP M-MENU  MENU.gbc";
-    for (int i = 0; rest[i]; i++) path[k++] = rest[i];
-    path[k] = 0;
-    HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
-    if (h == INVALID_HANDLE_VALUE) return 0;
+    for (int i = 0; rest[i]; i++) g_cartPath[k++] = rest[i];
+    g_cartPath[k] = 0;
+    HANDLE h = CreateFileW(g_cartPath, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, 0, 0);
+    if (h == INVALID_HANDLE_VALUE) { wsprintfW(g_cartWhy, L"ファイルを開けません（エラー %u）", (unsigned)GetLastError()); return 0; }
     int64_t size = 0; GetFileSizeEx(h, &size);
     uint32_t got = 0;
     if (size == (int64_t)sizeof g_flash)
         while (got < sizeof g_flash) { DWORD r = 0; if (!ReadFile(h, g_flash + got, sizeof g_flash - got, &r, 0) || !r) break; got += r; }
     CloseHandle(h);
-    if (got != sizeof g_flash) return 0;
-    return muppi_cart_from_flash(g_flash, got, p) >= 0;
+    if (size != (int64_t)sizeof g_flash) { wsprintfW(g_cartWhy, L"大きさが 1 MB ではありません（%u バイト）", (unsigned)size); return 0; }
+    if (got != sizeof g_flash) { wsprintfW(g_cartWhy, L"読み切れませんでした（%u バイト）", (unsigned)got); return 0; }
+    int rc = muppi_cart_from_flash(g_flash, got, p);
+    if (rc == -1) { wsprintfW(g_cartWhy, L"GB メモリのメニューではありません"); return 0; }
+    if (rc < 0) { wsprintfW(g_cartWhy, L"ディレクトリがおかしい（%d）", rc); return 0; }
+    return 1;
 }
 
 static void main_refresh(void) {
@@ -749,7 +755,11 @@ static LRESULT CALLBACK main_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
             WCHAR t[120]; wsprintfW(t, L"今のカート：控え（roms\\NP M-MENU  MENU.gbc）から読みました。ゲーム %d 本", M->cart.count);
             log_add(M->log, t);
             SetWindowTextW(M->info, L"種類　　G-MMC1（ニンテンドウパワー GB メモリカートリッジ）\r\nフラッシュ　MX29F008（8 Mbit = 1 MB、128 KB × 8 ブロック）\r\nセーブ　　128 KB\r\n中身　　控え（roms\\NP M-MENU  MENU.gbc）から");
-        } else log_add(M->log, L"見本のカート：G-MMC1、ゲーム 2 本（[ゲーム A] 256 KB、[ゲーム B] 128 KB）。控えがないので見本です");
+        } else {
+            log_add(M->log, L"見本のカート：G-MMC1、ゲーム 2 本（[ゲーム A] 256 KB、[ゲーム B] 128 KB）。控えが読めないので見本です");
+            WCHAR t[900]; wsprintfW(t, L"控えを探した場所：%s　理由：%s", g_cartPath[0] ? g_cartPath : L"（なし）", g_cartWhy[0] ? g_cartWhy : L"（不明）");
+            log_add(M->log, t);
+        }
         main_refresh();
         return 0;
     }
@@ -831,7 +841,8 @@ __declspec(dllexport) void CALLBACK MuppiPreview(HWND parent, HINSTANCE inst, ch
     if (!g_realCart) sample_cart(&g_main.cart);
     g_main.B.plan = &g_main.cart; g_main.B.selected = -1; g_main.B.newFrom = -1;
     g_main.S.plan = &g_main.cart;
-    HWND w = top_window(L"MuppiMain", L"ムッピー（プラグイン） — MusashiGB  [プレビュー " MUPPI_VERSION L"]", 732, 690, parent, 0);
+    HWND w = top_window(L"MuppiMain", g_wr.structSize ? L"ムッピー（プラグイン） — MusashiGB  [" MUPPI_VERSION L"・W1 テスト]"
+                                                      : L"ムッピー（プラグイン） — MusashiGB  [プレビュー " MUPPI_VERSION L"]", 732, 690, parent, 0);
     g_main.B.notify = w;
     ShowWindow(w, SW_SHOW); UpdateWindow(w);
     MSG msg;

@@ -98,6 +98,7 @@ __declspec(dllimport) BOOL WINAPI ReadFile(HANDLE, void *, DWORD, DWORD *, void 
 __declspec(dllimport) BOOL WINAPI CloseHandle(HANDLE);
 __declspec(dllimport) BOOL WINAPI GetFileSizeEx(HANDLE, int64_t *);
 __declspec(dllimport) DWORD WINAPI GetModuleFileNameW(HINSTANCE, WCHAR *, DWORD);
+__declspec(dllimport) DWORD WINAPI GetLastError(void);
 
 #define RGB(r, g, b) ((COLORREF)((r) | ((g) << 8) | ((b) << 16)))
 #define LOWORD(x) ((WORD)((uintptr_t)(x) & 0xFFFF))
@@ -174,6 +175,7 @@ __declspec(dllimport) DWORD WINAPI GetModuleFileNameW(HINSTANCE, WCHAR *, DWORD)
 #define GENERIC_READ 0x80000000u
 #define FILE_SHARE_READ 0x1u
 #define OPEN_EXISTING 3u
+#define FILE_SHARE_WRITE 0x2u
 #define INVALID_HANDLE_VALUE ((HANDLE)(intptr_t)-1)
 #define IDC_ARROW ((const WCHAR *)(uintptr_t)32512)
 #define COLOR_BTNFACE 15
