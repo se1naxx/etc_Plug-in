@@ -14,5 +14,6 @@ int mr_dump_clock(Mrp1Client *c, const DumperHost *h, uint8_t *buf, uint32_t cap
 int mr_restore(Mrp1Client *c, const DumperHost *h, const uint8_t *data, uint32_t size, uint32_t *written);
 int mr_dump_map(Mrp1Client *c, const DumperHost *h, uint8_t *buf, uint32_t cap, uint32_t *size);
 int mr_write_flash(Mrp1Client *c, const DumperHost *h, uint32_t start, const uint8_t *data, uint32_t size, uint32_t *written);
+int mr_write_map(Mrp1Client *c, const DumperHost *h, const uint8_t *data, uint32_t size, uint32_t *written);
 
 #endif

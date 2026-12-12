@@ -369,6 +369,55 @@ int mr_write_flash(Mrp1Client *c, const DumperHost *h, uint32_t start, const uin
     return fail(c, h, st, "フラッシュに書けませんでした");
 }
 
+/* W2：隠れた地図の前半 128 バイトを書く。DLL でも先に今の地図を読み、違ってよいのは「今は FF の項目」だけかを確かめる
+   （ファームも同じことを確かめる。二重の壁） */
+int mr_write_map(Mrp1Client *c, const DumperHost *h, const uint8_t *data, uint32_t size, uint32_t *written) {
+    *written = 0;
+    if (!data || size != MRP1_MAPW_LEN) { hlog(h, "地図のデータの大きさが違います（128 バイト）。カートには何も書いていません"); return DUMPER_E_UNSUPPORTED; }
+    Mrp1GbInfo gi;
+    int rc = prepare(c, h, &gi); if (rc) return rc;
+    if (gi.mapper != MRP1_GB_GBMEM) { hlog(h, "隠れた地図があるのは GB メモリカートリッジだけです。カートには何も書いていません"); return DUMPER_E_UNSUPPORTED; }
+    uint8_t cur[256];
+    int st = mrp1c_read(c, MRP1_SPACE_MAP, 0, 256, cur, 0);
+    if (st != MRP1_OK) return fail(c, h, st, "今の地図を読めませんでした。カートには何も書いていません");
+    int change = 0;
+    if (cur[0x7F] != 0x00) { hlog(h, "今の地図の形がおかしい（0x7F が 00 ではない）ので、書きません"); return DUMPER_E_UNSUPPORTED; }
+    for (int i = 0; i < (int)MRP1_MAPW_LEN; i++) {
+        if (data[i] == cur[i]) continue;
+        int e = i / 3;
+        if (i < 3 || i >= 24 || cur[e * 3] != 0xFF || cur[e * 3 + 1] != 0xFF || cur[e * 3 + 2] != 0xFF) {
+            hlog(h, "地図で変えてよいのは、今は FF の項目（1〜7）だけです。ほかが違うので書きません。カートには何も書いていません");
+            return DUMPER_E_UNSUPPORTED;
+        }
+        change = 1;
+    }
+    if (!change) { hlog(h, "地図はもう同じです。書かずに済ませました"); *written = MRP1_MAPW_LEN; return 0; }
+    uint32_t bad = 0;
+    st = mrp1c_write_map(c, data, &bad);
+    if (st == MRP1_OK) {
+        char m[200]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+        cdj_str_s(&b, "地図に書きました（128 バイト、読み戻しの照合も一致）");
+        if (c->flash.valid && c->flash.late) cdj_str_s(&b, "。読み戻しを待ち直して合いました");
+        hlog(h, m); *written = MRP1_MAPW_LEN; return 0;
+    }
+    if (c->flash.valid) {
+        static const char hx[] = "0123456789ABCDEF";
+        char m[200]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+        cdj_str_s(&b, "読み戻した地図の頭 8 バイト（読めた値）：");
+        for (int i = 0; i < 8; i++) { char t2[4] = { hx[c->flash.head[i] >> 4], hx[c->flash.head[i] & 15], ' ', 0 }; cdj_str_s(&b, t2); }
+        hlog(h, m);
+    }
+    if (st == MRP1_E_VERIFY) {
+        char m[200]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+        cdj_str_s(&b, "地図の読み戻しが合いませんでした（違ったバイト "); cdj_str_u(&b, bad); cdj_str_s(&b, "）。そこで止めました");
+        hlog(h, m); return DUMPER_E_DEVICE;
+    }
+    if (st == MRP1_E_RANGE) { hlog(h, "ファームが「地図のその場所は変えられない」と断りました。カートには何も書いていません"); return DUMPER_E_UNSUPPORTED; }
+    if (st == MRP1_E_UNSUPPORTED) { hlog(h, "ファームが「地図に書いてよいカートではない」と断りました（古いファーム・チビでも断ります）。カートには何も書いていません"); return DUMPER_E_UNSUPPORTED; }
+    if (st == MRP1_E_FORMAT) { hlog(h, "このファームは地図の書き込みを知りません（古いファーム）。カートには何も書いていません"); return DUMPER_E_UNSUPPORTED; }
+    return fail(c, h, st, "地図に書けませんでした");
+}
+
 /* GB メモリの隠れた地図（256 バイト）を読んで返す（読むだけ）。ROM の吸い出しのあとのログとは別に、本体へバイトで渡す */
 int mr_dump_map(Mrp1Client *c, const DumperHost *h, uint8_t *buf, uint32_t cap, uint32_t *size) {
     *size = 0;

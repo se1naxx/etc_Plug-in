@@ -277,6 +277,49 @@ static void t_write_flash(void) {
     end(&c);
 }
 
+/* GB メモリ：地図の FF の項目に足す（W2、仮想空間）。DLL とファームの二重の確認 */
+static void t_write_map(void) {
+    static const uint8_t ten[10] = { 0x01, 0x00, 0x30, 0x40, 0x00, 0x03, 0x24, 0x09, 0x10, 0x58 };
+    uint8_t want[128], before[256]; uint32_t w = 0; int rc;
+    fk_make_rom(FK_GBMEM, 0x19, 0x05, 0x00, "NP M-MENU  MENU");
+    fk.gbTrigAny = 1;
+    memset(fk.gbMap, 0xFF, 256);
+    fk.gbMap[0] = 0xA8; fk.gbMap[3] = 0x2C; fk.gbMap[4] = 0x04; fk.gbMap[1] = fk.gbMap[2] = fk.gbMap[5] = 0;
+    memcpy(fk.gbMap + 0x6E, ten, 10); fk.gbMap[0x7E] = fk.gbMap[0x7F] = 0;
+    memcpy(want, fk.gbMap, 128); want[6] = 0x00; want[7] = 0x0C; want[8] = 0x00;
+    Ctx c; start(&c, 0);
+    DumperCart k = cart("gbc", 0);
+    CHECK(DUMPER_HAS(c.api, writeMap) && (dumper_info()->caps & DUMPER_CAP_MAPW), "口に writeMap がある");
+    rc = c.api->writeMap(c.s, &c.h, &k, want, 128, &w);
+    CHECK(rc == 0 && w == 128 && memcmp(fk.gbMap, want, 128) == 0 && any_log(&c.r, "地図に書きました（128 バイト、読み戻しの照合も一致）"), "項目 2 を足す（%d）%s", rc, last_log(&c.r));
+    CHECK(fk.gbMapErase == 0 && fk.gbUnprot == 0 && fk.gbBadCmds == 0 && fk.gbTriggers == 0, "消す・保護を外す・本体を書く命令は出さない");
+    rc = c.api->writeMap(c.s, &c.h, &k, want, 128, &w);
+    CHECK(rc == 0 && w == 128 && fk.gbMapWrites == 1 && any_log(&c.r, "地図はもう同じです"), "同じ地図なら書かずに済む（%d）", rc);
+    /* DLL が断る（ファームまで届かない） */
+    int g60 = fk.gb60;
+    { uint8_t bad1[128]; memcpy(bad1, want, 128); bad1[4] = 0x08; memcpy(before, fk.gbMap, 256);
+      rc = c.api->writeMap(c.s, &c.h, &k, bad1, 128, &w);
+      CHECK(rc == DUMPER_E_UNSUPPORTED && w == 0 && fk.gb60 == g60 && memcmp(before, fk.gbMap, 256) == 0 && any_log(&c.r, "今は FF の項目（1〜7）だけ"), "カービィの項目を変えるなら DLL が断る（%d）", rc); }
+    { uint8_t bad2[128]; memcpy(bad2, want, 128); bad2[0x70] = 0x20;
+      rc = c.api->writeMap(c.s, &c.h, &k, bad2, 128, &w);
+      CHECK(rc == DUMPER_E_UNSUPPORTED && fk.gb60 == g60, "10 バイトを変えるなら DLL が断る"); }
+    rc = c.api->writeMap(c.s, &c.h, &k, want, 64, &w);
+    CHECK(rc == DUMPER_E_UNSUPPORTED && fk.gb60 == g60, "128 バイトでなければ断る");
+    /* 照合が合わない：止める */
+    { uint8_t w3[128]; memcpy(w3, want, 128); w3[9] = 0x2C; w3[10] = 0x10; w3[11] = 0x00;
+      fk.gbMapFail = 1; memcpy(before, fk.gbMap, 256);
+      rc = c.api->writeMap(c.s, &c.h, &k, w3, 128, &w);
+      CHECK(rc == DUMPER_E_DEVICE && w == 0 && memcmp(before, fk.gbMap, 256) == 0 && any_log(&c.r, "地図の読み戻しが合いませんでした"), "照合が合わなければ止める（%d）", rc);
+      fk.gbMapFail = 0; }
+    end(&c);
+    /* 市販のカート：DLL が断る */
+    fk_make_rom(FK_MBC1, 0x01, 0x00, 0x00, "TETRIS");
+    start(&c, 0); k = cart("gb", 0);
+    rc = c.api->writeMap(c.s, &c.h, &k, want, 128, &w);
+    CHECK(rc == DUMPER_E_UNSUPPORTED && w == 0 && any_log(&c.r, "隠れた地図があるのは GB メモリカートリッジだけ"), "市販のカートには書かない（%d）", rc);
+    end(&c);
+}
+
 static void t_restore(void) {
     static uint8_t data[65536 + 48];
     fk_make_rom(FK_MBC30, 0x10, 0x06, 0x05, "CRYSTAL");
@@ -431,6 +474,7 @@ int main(void) {
     t_bad_header();
     t_gbmem();
     t_write_flash();
+    t_write_map();
     t_restore();
     t_huc3_restore();
     t_no_restore();
