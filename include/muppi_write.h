@@ -77,7 +77,13 @@ typedef struct MuppiWriter {
                  読むだけ。本体は進み具合を出してよい。 */
     int (*portName)(void *user, char *out, uint32_t cap);
     int (*readCart)(void *user, uint8_t *buf, uint32_t cap, uint32_t *size, char *message, uint32_t messageCap);
+
+    /* ↓ 2026-12-12 追加（リコ承認）：ムッピーの「全部を保存（バックアップ）」から呼ぶ。控えを取るための読み出し。
+       kind：MUPPI_BK_ROM（フラッシュ全部、1 MB）・MUPPI_BK_SAVE（セーブ 128 KB）・MUPPI_BK_MAP（隠れた地図 256 バイト）。
+       0 = 読めた（*size に大きさ）、負 = 読めない（message に理由）。読むだけ。保存先と名前はムッピーが決める */
+    int (*readBackup)(void *user, uint32_t kind, uint8_t *buf, uint32_t cap, uint32_t *size, char *message, uint32_t messageCap);
 } MuppiWriter;
+enum { MUPPI_BK_ROM = 0, MUPPI_BK_SAVE = 1, MUPPI_BK_MAP = 2 };
 #define MUPPI_WRITER_HAS(w, field) \
     ((w)->structSize >= offsetof(MuppiWriter, field) + sizeof((w)->field) && (w)->field != NULL)
 

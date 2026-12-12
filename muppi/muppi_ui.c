@@ -751,6 +751,40 @@ static void main_refresh(void) {
 }
 
 /* 「更新」：本体に頼んで実カートを読み、ディレクトリから中身を出す。控えと照らし合わせる */
+/* 読んだ 1 MB（g_flash）から中身を出し、控えと照らし合わせる */
+static void main_show_cart(uint32_t size) {
+    Main *M = &g_main;
+    MuppiPlan p;
+    int rc = muppi_cart_from_flash(g_flash, size, &p);
+    if (rc < 0) {
+        log_add(M->log, rc == -1 ? L"差しているカートは、GB メモリのメニューではありません" : L"カートのディレクトリがおかしいので、中身を出せません");
+        main_refresh(); return;
+    }
+    M->cart = p; g_realCart = 1; M->B.unknown = 0;
+    WCHAR t[200]; wsprintfW(t, L"カートを読みました：ゲーム %d 本", p.count); log_add(M->log, t);
+    {   /* ディレクトリにないブロックでも、FF でなければ「書きかけ」と出す（空きと言わない） */
+        MuppiLayout L; muppi_layout(&p, &L);
+        uint8_t used[MUPPI_BLOCKS] = { 0 }; used[0] = 1;
+        for (int g = 0; g < p.count; g++) for (int k = 0; k < p.games[g].blocks; k++) if (L.blockOf[g] + k < MUPPI_BLOCKS) used[L.blockOf[g] + k] = 1;
+        int nPartial = 0;
+        for (int b = 0; b < MUPPI_BLOCKS; b++) {
+            M->B.partial[b] = 0;
+            if (used[b]) continue;
+            for (uint32_t i = 0; i < MUPPI_BLOCK_SIZE; i++) if (g_flash[(uint32_t)b * MUPPI_BLOCK_SIZE + i] != 0xFF) { M->B.partial[b] = 1; nPartial++; break; }
+        }
+        if (nPartial) { wsprintfW(t, L"ディレクトリにないのに FF ではないブロックが %d 個あります（書きかけ。メニューには出ません）", nPartial); log_add(M->log, t); }
+    }
+    if (!g_ctrlOk) log_add(M->log, L"控え（roms\\NP M-MENU  MENU.gbc）がないので、書き込みはできません。「全部を保存（バックアップ）」で控えを取ってください");
+    else {
+        int same = 1; for (uint32_t i = 0; i < sizeof g_flash; i++) if (g_flash[i] != g_ctrl[i]) { same = 0; break; }
+        g_ctrlMatch = same;
+        log_add(M->log, same ? L"控えと照らし合わせました：1 バイトも違いません" : L"控えと違います。「全部を保存（バックアップ）」で控えを取り直してから書いてください（書き込みはできません）");
+    }
+    SetWindowTextW(M->info, g_ctrlMatch ? L"種類　　G-MMC1（ニンテンドウパワー GB メモリカートリッジ）\r\nフラッシュ　1 MB（128 KB × 8 ブロック）　セーブ　128 KB\r\n中身　　差しているカートから読みました（控えと同じ）"
+                                        : L"種類　　G-MMC1（ニンテンドウパワー GB メモリカートリッジ）\r\nフラッシュ　1 MB（128 KB × 8 ブロック）　セーブ　128 KB\r\n中身　　差しているカートから読みました（控えとは照らし合わせられていません）");
+    main_refresh();
+}
+
 static void main_read_cart(void) {
     Main *M = &g_main;
     if (!g_wr.structSize) { log_add(M->log, L"プレビュー：本体の書き込みの口がないので、カートは読めません"); return; }
@@ -762,35 +796,87 @@ static void main_read_cart(void) {
     msg[sizeof msg - 1] = 0;
     g_realCart = 0; g_ctrlMatch = 0; M->B.unknown = 1;
     if (st != 0) { static WCHAR t[1200], m[1100]; u8w(msg, m, 1100); wsprintfW(t, L"カートを読めませんでした：%s", m[0] ? m : L"（理由なし）"); log_add(M->log, t); main_refresh(); return; }
-    MuppiPlan p;
-    int rc = muppi_cart_from_flash(g_flash, size, &p);
-    if (rc < 0) {
-        log_add(M->log, rc == -1 ? L"差しているカートは、GB メモリのメニューではありません" : L"カートのディレクトリがおかしいので、中身を出せません");
-        main_refresh(); return;
-    }
-    M->cart = p; g_realCart = 1; M->B.unknown = 0;
-    {   /* ディレクトリにないブロックでも、FF でなければ「書きかけ」と出す（空きと言わない） */
-        MuppiLayout L; muppi_layout(&p, &L);
-        uint8_t used[MUPPI_BLOCKS] = { 0 }; used[0] = 1;
-        for (int g = 0; g < p.count; g++) for (int k = 0; k < p.games[g].blocks; k++) if (L.blockOf[g] + k < MUPPI_BLOCKS) used[L.blockOf[g] + k] = 1;
-        int nPartial = 0;
-        for (int b = 0; b < MUPPI_BLOCKS; b++) {
-            M->B.partial[b] = 0;
-            if (used[b]) continue;
-            for (uint32_t i = 0; i < MUPPI_BLOCK_SIZE; i++) if (g_flash[(uint32_t)b * MUPPI_BLOCK_SIZE + i] != 0xFF) { M->B.partial[b] = 1; nPartial++; break; }
+    main_show_cart(size);
+}
+
+/* 「全部を保存（バックアップ）」：本体に頼んで ROM・セーブ・地図を読み、roms の控えにする。
+   1. 3 つとも読めたときだけ進む（1 つでも読めなければ、何も変えない）
+   2. まず「控えの名前.new」に書く。書けなければ .new を消して、何も変えない
+   3. 今の控えは、日付つきの名前（例 NP M-MENU  MENU_20261212-1652.gbc）に変えて残す。上書きはしない
+   4. .new を控えの名前にする
+   「めっちゃ超大事なやつ」など、roms の外には触らない */
+static uint8_t g_bkSave[0x20000], g_bkMap[256];
+static int write_file(const WCHAR *path, const uint8_t *d, uint32_t n) {
+    HANDLE h = CreateFileW(path, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    uint32_t done = 0;
+    while (done < n) { DWORD w = 0; if (!WriteFile(h, d + done, n - done, &w, 0) || !w) break; done += w; }
+    int ok = done == n && FlushFileBuffers(h);
+    CloseHandle(h);
+    return ok;
+}
+static void control_path(WCHAR *out, const WCHAR *suffix) {   /* <本体>\roms\NP M-MENU  MENU<suffix> */
+    DWORD n = GetModuleFileNameW(0, out, 520);
+    int k = (int)n; while (k > 0 && out[k - 1] != '\\' && out[k - 1] != '/') k--;
+    const WCHAR *rest = L"roms\\NP M-MENU  MENU";
+    for (int i = 0; rest[i]; i++) out[k++] = rest[i];
+    for (int i = 0; suffix[i]; i++) out[k++] = suffix[i];
+    out[k] = 0;
+}
+static void main_backup(void) {
+    Main *M = &g_main;
+    if (!g_wr.structSize) { log_add(M->log, L"プレビュー：本体の書き込みの口がないので、控えは取れません"); return; }
+    if (!MUPPI_WRITER_HAS(&g_wr, readBackup)) { log_add(M->log, L"この本体は、ムッピーから控えを取れません（本体が古い版です）"); return; }
+    static const struct { uint32_t kind, size; const WCHAR *ext, *name; } K[3] = {
+        { MUPPI_BK_ROM, MUPPI_BLOCKS * MUPPI_BLOCK_SIZE, L".gbc", L"ROM（1 MB）" },
+        { MUPPI_BK_SAVE, 0x20000, L".sav", L"セーブ（128 KB）" },
+        { MUPPI_BK_MAP, 256, L".map", L"地図（256 バイト）" },
+    };
+    uint8_t *buf[3] = { g_flash, g_bkSave, g_bkMap };
+    static char msg[1024];
+    static WCHAR t[1300], m[1100];
+    for (int i = 0; i < 3; i++) {
+        wsprintfW(t, L"控えを取っています：%s…", K[i].name); log_add(M->log, t);
+        uint32_t size = 0; msg[0] = 0;
+        int st = g_wr.readBackup(g_wr.user, K[i].kind, buf[i], K[i].size, &size, msg, sizeof msg);
+        msg[sizeof msg - 1] = 0;
+        if (st != 0 || size != K[i].size) {
+            u8w(msg, m, 1100);
+            wsprintfW(t, L"控えを取れませんでした（%s）：%s　控えは何も変えていません", K[i].name, st != 0 ? (m[0] ? m : L"（理由なし）") : L"大きさが合いません");
+            log_add(M->log, t);
+            g_realCart = 0; g_ctrlMatch = 0; M->B.unknown = 1; main_refresh();
+            return;
         }
-        if (nPartial) { WCHAR t[160]; wsprintfW(t, L"ディレクトリにないのに FF ではないブロックが %d 個あります（書きかけ。メニューには出ません）", nPartial); log_add(M->log, t); }
     }
-    WCHAR t[200]; wsprintfW(t, L"カートを読みました：ゲーム %d 本", p.count); log_add(M->log, t);
-    if (!g_ctrlOk) log_add(M->log, L"控え（roms\\NP M-MENU  MENU.gbc）がないので、書き込みはできません。先に控えを取ってください");
-    else {
-        int same = 1; for (uint32_t i = 0; i < sizeof g_flash; i++) if (g_flash[i] != g_ctrl[i]) { same = 0; break; }
-        g_ctrlMatch = same;
-        log_add(M->log, same ? L"控えと照らし合わせました：1 バイトも違いません" : L"控えと違います。このカートの控えを取り直してから書いてください（書き込みはできません）");
+    WCHAR path[600], tmp[620], dated[640];
+    for (int i = 0; i < 3; i++) {          /* 2. まず .new に書く */
+        control_path(path, K[i].ext); wsprintfW(tmp, L"%s.new", path);
+        if (!write_file(tmp, buf[i], K[i].size)) {
+            for (int j = 0; j <= i; j++) { control_path(path, K[j].ext); wsprintfW(tmp, L"%s.new", path); DeleteFileW(tmp); }
+            wsprintfW(t, L"控えのファイルを書けませんでした（%s、エラー %u）。控えは何も変えていません", K[i].name, (unsigned)GetLastError());
+            log_add(M->log, t); return;
+        }
     }
-    SetWindowTextW(M->info, g_ctrlMatch ? L"種類　　G-MMC1（ニンテンドウパワー GB メモリカートリッジ）\r\nフラッシュ　1 MB（128 KB × 8 ブロック）　セーブ　128 KB\r\n中身　　差しているカートから読みました（控えと同じ）"
-                                        : L"種類　　G-MMC1（ニンテンドウパワー GB メモリカートリッジ）\r\nフラッシュ　1 MB（128 KB × 8 ブロック）　セーブ　128 KB\r\n中身　　差しているカートから読みました（控えとは照らし合わせられていません）");
-    main_refresh();
+    SYSTEMTIME st; GetLocalTime(&st);
+    int kept = 0;
+    for (int i = 0; i < 3; i++) {          /* 3. 今の控えは日付つきで残す → 4. .new を控えに */
+        control_path(path, K[i].ext); wsprintfW(tmp, L"%s.new", path);
+        if (GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES) {
+            WCHAR base[600]; control_path(base, L"");
+            wsprintfW(dated, L"%s_%04u%02u%02u-%02u%02u%02u%s", base, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, K[i].ext);
+            if (!MoveFileW(path, dated)) {
+                wsprintfW(t, L"今の控え（%s）の名前を変えられませんでした（エラー %u）。新しい控えは %s.new に残しています", K[i].name, (unsigned)GetLastError(), path);
+                log_add(M->log, t); continue;
+            }
+            kept++;
+        }
+        if (!MoveFileW(tmp, path)) { wsprintfW(t, L"新しい控え（%s）を置けませんでした（エラー %u）", K[i].name, (unsigned)GetLastError()); log_add(M->log, t); }
+    }
+    wsprintfW(t, L"控えを取りました：ROM・セーブ・地図（roms\\NP M-MENU  MENU.*）。前の控え %d 個は、日付つきの名前で残しました", kept);
+    log_add(M->log, t);
+    for (uint32_t i = 0; i < sizeof g_ctrl; i++) g_ctrl[i] = g_flash[i];
+    g_ctrlOk = 1;
+    main_show_cart(sizeof g_flash);   /* 読んだ中身を出し、新しい控えと照らし合わせる（同じになる） */
 }
 
 static LRESULT CALLBACK main_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
@@ -866,7 +952,11 @@ static LRESULT CALLBACK main_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
     case WM_COMMAND:
         switch (LOWORD(w)) {
         case ID_M_REFRESH: main_read_cart(); break;
-        case ID_M_BACKUP: log_add(M->log, L"プレビュー：ROM 1 MB・セーブ 128 KB・メニューの情報を、1 つのファイルに保存するところです"); break;
+        case ID_M_BACKUP:
+            if (!g_wr.structSize) { log_add(M->log, L"プレビュー：ROM 1 MB・セーブ 128 KB・メニューの情報を保存するところです"); break; }
+            if (MessageBoxW(hw, L"差しているカートの ROM（1 MB）・セーブ（128 KB）・地図（256 バイト）を読んで、本体の roms に控えとして保存します。\r\n\r\n今ある控えは上書きせず、日付つきの名前に変えて残します。カートには何も書きません。",
+                            L"控えを取る — ムッピー", MB_OKCANCEL) == IDOK) main_backup();
+            break;
         case ID_M_RESTORE: log_add(M->log, L"プレビュー：保存したファイルを選んで、カートを元に戻すところです"); break;
         case ID_M_PLAN:
             if (g_wr.structSize && !g_realCart) { log_add(M->log, L"先に「更新」で、差しているカートを読んでください（読むまで計画は作れません）"); break; }
