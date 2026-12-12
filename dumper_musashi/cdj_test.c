@@ -264,11 +264,11 @@ static void test_exports(void) {
     CHECK(dumper_api_version() == 1, "api version");
     CHECK(i->apiVersion == 1 && i->structSize == sizeof(DumperInfo), "info header");
     CHECK(strcmp(i->name, "MusashiDumper") == 0, "name %s", i->name);
-    CHECK(i->caps == (DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_CLOCK | DUMPER_CAP_RESTORE | DUMPER_CAP_PORT), "caps %x", i->caps);
+    CHECK(i->caps == (DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_CLOCK | DUMPER_CAP_RESTORE | DUMPER_CAP_PORT | DUMPER_CAP_FLASH), "caps %x", i->caps);
     CHECK(a->apiVersion == 1 && a->structSize == sizeof(DumperApi), "api header");
     CHECK(DUMPER_INFO_HAS(i, systems) && strcmp(i->systems, "gb,gbc") == 0, "systems");
     CHECK(DUMPER_HAS(a, open) && DUMPER_HAS(a, close) && DUMPER_HAS(a, dumpRom) && DUMPER_HAS(a, dumpSave) &&
-          DUMPER_HAS(a, dumpClock) && DUMPER_HAS(a, restoreSave), "all functions present");
+          DUMPER_HAS(a, dumpClock) && DUMPER_HAS(a, restoreSave) && DUMPER_HAS(a, writeFlash), "all functions present");
 }
 
 static void test_open_rules(void) {
@@ -621,7 +621,10 @@ static void test_host_restore_flow(int mbc7) {
     int rc1 = c.api->dumpSave(c.s, &c.h, &ct, bak, sizeof bak, &nb);
     int rc2 = c.api->restoreSave(c.s, &c.h, &ct, sav, expected, &w);
     int rc3 = c.api->dumpSave(c.s, &c.h, &ct, ver, sizeof ver, &nv);
+    uint32_t wf = 1;
+    int rc4 = c.api->writeFlash(c.s, &c.h, &ct, 0x60000, sav, 0x80, &wf);
     ctx_end(&c);
+    CHECK(rc4 == DUMPER_E_UNSUPPORTED && wf == 0, "mbc7=%d 古いファームではフラッシュに書かない rc=%d", mbc7, rc4);
     CHECK(rc1 == 0 && nb == cartSize && bak[0] == 0x11, "mbc7=%d backup rc=%d n=%u", mbc7, rc1, nb);
     CHECK(rc2 == 0 && w == cartSize, "mbc7=%d restore rc=%d written=%u %s", mbc7, rc2, w, last_log(&c.r));
     CHECK(rc3 == 0 && nv == w && memcmp(ver, sav, w) == 0, "mbc7=%d verify rc=%d n=%u", mbc7, rc3, nv);

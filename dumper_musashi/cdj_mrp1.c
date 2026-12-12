@@ -294,3 +294,40 @@ int mr_restore(Mrp1Client *c, const DumperHost *h, const uint8_t *data, uint32_t
     if (gi.flags & MRP1_GBF_RTC) hlog(h, "セーブを書き戻しました。カートの時計には触っていません（時計の書き戻しはまだしません）");
     return 0;
 }
+
+/* GB メモリ：フラッシュの空きブロックに書く（W1）。ファームと同じ確認をここでもする（二重の確認）。
+   範囲の数字は mrp1_defs.h の定数だけを使う（ファームと食い違わないように）。 */
+int mr_write_flash(Mrp1Client *c, const DumperHost *h, uint32_t start, const uint8_t *data, uint32_t size, uint32_t *written) {
+    *written = 0;
+    if (!data || size == 0) { hlog(h, "書くデータが空です。カートには何も書いていません"); return DUMPER_E_DEVICE; }
+    Mrp1GbInfo gi;
+    int rc = prepare(c, h, &gi); if (rc) return rc;
+    if (gi.mapper != MRP1_GB_GBMEM) {
+        hlog(h, "このカートの ROM には書けません（書けるのは GB メモリカートリッジだけ）。カートには何も書いていません");
+        return DUMPER_E_UNSUPPORTED;
+    }
+    if ((start % MRP1_FLASH_PAGE) || (size % MRP1_FLASH_PAGE) || start < MRP1_FLASH_MIN || start >= MRP1_FLASH_END
+        || size > MRP1_FLASH_END - start) {
+        hlog(h, "書く場所が、空きブロック（ブロック 3〜7、128 バイト単位）の外です。カートには何も書いていません");
+        return DUMPER_E_UNSUPPORTED;
+    }
+    Mrp1Hooks k = hooks(h);
+    uint32_t bad = 0;
+    int st = mrp1c_write_flash(c, start, data, size, written, &bad, &k);
+    if (st == MRP1_OK) {
+        char m[200]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+        cdj_str_s(&b, "フラッシュに書きました（"); cdj_str_u(&b, *written); cdj_str_s(&b, " バイト、読み戻しの照合も一致）");
+        hlog(h, m);
+        return 0;
+    }
+    if (st == MRP1C_E_CANCELLED) return fail(c, h, st, "書くのをやめました");
+    char m[240]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+    if (st == MRP1_E_VERIFY) {
+        cdj_str_s(&b, "読み戻しが合いませんでした（違ったバイト "); cdj_str_u(&b, bad);
+        cdj_str_s(&b, "）。そこで止めました。照合が合ったのは先頭から "); cdj_str_u(&b, *written); cdj_str_s(&b, " バイト");
+        hlog(h, m); return DUMPER_E_DEVICE;
+    }
+    if (st == MRP1_E_RANGE) { hlog(h, "書く場所が空き（全部 FF）ではありませんでした。そこには書いていません"); return DUMPER_E_DEVICE; }
+    if (st == MRP1_E_UNSUPPORTED) { hlog(h, "ファームが「書いてよいカートではない」と断りました。カートには何も書いていません"); return DUMPER_E_UNSUPPORTED; }
+    return fail(c, h, st, "フラッシュに書けませんでした");
+}

@@ -211,6 +211,58 @@ static void t_gbmem(void) {
     end(&c);
 }
 
+/* GB メモリ：空きブロックに書く（W1）。DLL とファームの二重の確認 */
+static void t_write_flash(void) {
+    static uint8_t data[0x8000], img[0x100000];
+    for (int i = 0; i < 0x8000; i++) data[i] = (uint8_t)(i * 5 + 3);
+    uint32_t w = 0; int rc;
+
+    fk_make_rom(FK_GBMEM, 0x19, 0x05, 0x00, "NP M-MENU  MENU");
+    memset(fk.rom + 0x60000, 0xFF, 0xA0000);
+    memcpy(img, fk.rom, 0x100000);
+    Ctx c; start(&c, 0);
+    DumperCart k = cart("gbc", 0);
+    CHECK(DUMPER_HAS(c.api, writeFlash) && (dumper_info()->caps & DUMPER_CAP_FLASH), "口に writeFlash がある");
+    rc = c.api->writeFlash(c.s, &c.h, &k, 0x60000, data, 0x8000, &w);
+    CHECK(rc == 0 && w == 0x8000 && memcmp(fk.rom + 0x60000, data, 0x8000) == 0, "32 KB を書く（%d、%u）%s", rc, w, last_log(&c.r));
+    memcpy(img + 0x60000, data, 0x8000);
+    CHECK(memcmp(img, fk.rom, 0x100000) == 0, "ほかの場所は変わらない");
+    CHECK(any_log(&c.r, "フラッシュに書きました（32768 バイト、読み戻しの照合も一致）"), "書けたことをログに出す");
+    CHECK(c.r.lastDone == 0x8000 && c.r.lastTotal == 0x8000, "進み具合が 100%% に届く");
+
+    /* DLL が範囲の外を断る（ファームまで届かない） */
+    uint32_t trig = fk.gbTriggers;
+    rc = c.api->writeFlash(c.s, &c.h, &k, 0x40000, data, 0x80, &w);
+    CHECK(rc == DUMPER_E_UNSUPPORTED && w == 0 && fk.gbTriggers == trig && any_log(&c.r, "空きブロック（ブロック 3〜7、128 バイト単位）の外"), "ブロック 2 は DLL が断る");
+    rc = c.api->writeFlash(c.s, &c.h, &k, 0x70001, data, 0x80, &w);
+    CHECK(rc == DUMPER_E_UNSUPPORTED && fk.gbTriggers == trig, "128 の倍数でない番地は DLL が断る");
+    rc = c.api->writeFlash(c.s, &c.h, &k, 0xFFF80, data, 0x100, &w);
+    CHECK(rc == DUMPER_E_UNSUPPORTED && fk.gbTriggers == trig, "1 MB を超えるのは DLL が断る");
+    /* 空きでないところ：ファームが断る */
+    rc = c.api->writeFlash(c.s, &c.h, &k, 0x60000, data, 0x80, &w);
+    CHECK(rc == DUMPER_E_DEVICE && w == 0 && any_log(&c.r, "空き（全部 FF）ではありませんでした"), "空きでないところには書かない（%d）", rc);
+    /* 読み戻しが合わない：その場で止める */
+    fk.gbProgFail = 1;
+    rc = c.api->writeFlash(c.s, &c.h, &k, 0x70000, data, 0x8000, &w);
+    CHECK(rc == DUMPER_E_DEVICE && w == 0 && fk.gbTriggers == trig + 1 && any_log(&c.r, "読み戻しが合いませんでした"), "照合が合わなければ止める（%d、%u）", rc, fk.gbTriggers - trig);
+    fk.gbProgFail = 0;
+    CHECK(fk.gbBadCmds == 0 && fk.gbFlashBad == 0 && fk.gbProgLow == 0 && fk.gbProtHit == 0, "保護を外す・消す命令は出さず、ブロック 3 より前には書かない");
+    /* 窓のしるしがない：ファームが断る */
+    fk.gbNoSig = 1;
+    rc = c.api->writeFlash(c.s, &c.h, &k, 0x80000, data, 0x80, &w);
+    CHECK(rc == DUMPER_E_UNSUPPORTED && any_log(&c.r, "ファームが「書いてよいカートではない」と断りました"), "しるしがなければファームが断る（%d）", rc);
+    fk.gbNoSig = 0;
+    end(&c);
+
+    /* 市販のカート：DLL が断る */
+    fk_make_rom(FK_MBC1, 0x01, 0x00, 0x00, "TETRIS");
+    memcpy(img, fk.rom, fk.romSize);
+    start(&c, 0); k = cart("gb", 0);
+    rc = c.api->writeFlash(c.s, &c.h, &k, 0x60000, data, 0x80, &w);
+    CHECK(rc == DUMPER_E_UNSUPPORTED && w == 0 && memcmp(img, fk.rom, fk.romSize) == 0 && any_log(&c.r, "書けるのは GB メモリカートリッジだけ"), "市販のカートには書かない（%d）", rc);
+    end(&c);
+}
+
 static void t_restore(void) {
     static uint8_t data[65536 + 48];
     fk_make_rom(FK_MBC30, 0x10, 0x06, 0x05, "CRYSTAL");
@@ -364,6 +416,7 @@ int main(void) {
     t_tama5_clock();
     t_bad_header();
     t_gbmem();
+    t_write_flash();
     t_restore();
     t_huc3_restore();
     t_no_restore();
