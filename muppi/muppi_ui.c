@@ -32,7 +32,7 @@ static HWND g_host;   /* 本体の窓。ムッピーの窓はどれもこれが�
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-#define MUPPI_VERSION L"0.3.5"
+#define MUPPI_VERSION L"0.3.6"
 #define MUPPI_VERSION_A "0.3"
 
 /* ------------------------------------------------------------------ 色と文字 */
@@ -199,7 +199,11 @@ static void blk_paint(HWND hw, Blocks *B) {
             else if (B->newFrom >= 0 && g >= B->newFrom) frame(dc, &r, over ? C_WARN : RGB(0x0B, 0x4D, 0x31), 0, over ? 3 : 2);
             WCHAR a[64], c[100];
             wsprintfW(a, L"ブロック %d ・ タイトル %d", b, g + 1);
-            if (n > 1) wsprintfW(c, L"%d/%d ・ %s", k + 1, n, base); else wsprintfW(c, L"%s", base);
+            if (n == 1) wsprintfW(c, L"%s", base);
+            else if (B->newFrom >= 0 && g >= B->newFrom && over) wsprintfW(c, k == 0 ? L"%d/%d ・ 未登録のデータあり" : L"%d/%d ・ ROM %s", k + 1, n, sz);
+            else if (k == 0 && B->newFrom >= 0) wsprintfW(c, L"%d/%d ・ %s", k + 1, n, g >= B->newFrom ? L"新しく書く" : L"今のまま");
+            else if (k == (B->newFrom >= 0 ? 1 : 0)) wsprintfW(c, L"%d/%d ・ ROM %s", k + 1, n, sz);   /* メイン：1 枚目／計画：2 枚目 */
+            else wsprintfW(c, L"%d/%d ・ セーブ %s", k + 1, n, sv);   /* そのあと：セーブ */
             tile_text(dc, r, a, name, c, text_dark(g) ? C_TEXT : RGB(255, 255, 255));
         }
     }
