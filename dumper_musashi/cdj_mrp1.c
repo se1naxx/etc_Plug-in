@@ -135,6 +135,39 @@ static int too_small(const DumperHost *h, uint32_t cap, uint32_t need, uint32_t 
     return DUMPER_E_TOO_SMALL;
 }
 
+/* GB メモリのフラッシュの ID とセクター保護（読むだけ）をログに出す。読めた値と、その読み方を分けて書く。 */
+static void log_gbmem_flashid(Mrp1Client *c, const DumperHost *h) {
+    static const char hx[] = "0123456789ABCDEF";
+    uint8_t d[MRP1_FLASHID_LEN];
+    int st = mrp1c_read(c, MRP1_SPACE_FLASHID, 0, MRP1_FLASHID_LEN, d, 0);
+    if (st != MRP1_OK) {
+        char e[200]; CdjStr b; cdj_str_init(&b, e, sizeof e);
+        cdj_str_s(&b, st == MRP1_E_VERIFY ? "フラッシュの ID：Macronix ではなかったので、保護は読みませんでした" : "フラッシュの ID を読めませんでした：");
+        if (st != MRP1_E_VERIFY) cdj_str_s(&b, mrp1c_status_text(st));
+        hlog(h, e); return;
+    }
+    char line[160]; CdjStr b; char t[4] = { 0, 0, ' ', 0 };
+    cdj_str_init(&b, line, sizeof line);
+    cdj_str_s(&b, "フラッシュの ID（読めた値）：メーカー ");
+    t[0] = hx[d[0] >> 4]; t[1] = hx[d[0] & 15]; cdj_str_s(&b, t);
+    cdj_str_s(&b, "品番 "); t[0] = hx[d[1] >> 4]; t[1] = hx[d[1] & 15]; cdj_str_s(&b, t);
+    hlog(h, line);
+    cdj_str_init(&b, line, sizeof line);
+    cdj_str_s(&b, "セクター保護（読めた値、ブロック 0〜7 の 前半/後半）：");
+    for (int n = 0; n < 8; n++) {
+        char u[8] = { (char)('0' + n), ':', hx[d[2 + 2 * n] >> 4], hx[d[2 + 2 * n] & 15], '/', hx[d[3 + 2 * n] >> 4], hx[d[3 + 2 * n] & 15], 0 };
+        cdj_str_s(&b, u); if (n < 7) cdj_str_s(&b, " ");
+    }
+    hlog(h, line);
+    int std = 1, ee = 0, b0 = d[2] == 1 && d[3] == 1;
+    for (int i = 2; i < MRP1_FLASHID_LEN; i++) { if (d[i] == 0xEE) ee = 1; else if (d[i] > 1) std = 0; }
+    if (ee) hlog(h, "読み方：EE のところは、そのブロックで ID 読みに入れなかった（保護は分からない）。標準品の応答とは違う");
+    if (!std) hlog(h, "読み方：保護の値に 00・01・EE 以外がある。標準品の応答とは違う（解釈しない）");
+    else if (d[2] > 1 || d[3] > 1) hlog(h, "読み方：ブロック 0（メニュー）の保護は分からない");
+    else if (b0) hlog(h, "読み方（標準品のデータシートどおりなら）：ブロック 0（メニュー）は保護されている");
+    else hlog(h, "読み方（標準品のデータシートどおりなら）：ブロック 0（メニュー）は保護されていない");
+}
+
 /* GB メモリ（G-MMC1）の隠れた地図（256 バイト）を読んで、ログに 16 進で出す（.map は今は本体が作らないので、
    ログから写して使う）。先頭 8 項目（メニュー＋7 本）を読みやすく添える。 */
 static void log_gbmem_map(Mrp1Client *c, const DumperHost *h) {
@@ -166,7 +199,7 @@ int mr_dump_rom(Mrp1Client *c, const DumperHost *h, uint8_t *buf, uint32_t cap, 
     int st = mrp1c_read(c, MRP1_SPACE_ROM, 0, gi.romSize, buf, &k);
     if (st != MRP1_OK) { if (st > 0 || st == MRP1C_E_CANCELLED) mrp1c_abort(c); return fail(c, h, st, "ROM を吸い出せませんでした"); }
     *size = gi.romSize;
-    if (gi.mapper == MRP1_GB_GBMEM) log_gbmem_map(c, h);   /* 失敗しても ROM の吸い出しはそのまま成功 */
+    if (gi.mapper == MRP1_GB_GBMEM) { log_gbmem_map(c, h); log_gbmem_flashid(c, h); }   /* 失敗しても ROM の吸い出しはそのまま成功 */
     return 0;
 }
 
