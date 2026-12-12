@@ -32,7 +32,7 @@ static HWND g_host;   /* 本体の窓。ムッピーの窓はどれもこれが�
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-#define MUPPI_VERSION L"0.3"
+#define MUPPI_VERSION L"0.3.1"
 #define MUPPI_VERSION_A "0.3"
 
 /* ------------------------------------------------------------------ 色と文字 */
@@ -103,7 +103,7 @@ typedef struct Blocks {
     int newFrom;           /* この番号から後ろは「新しく書く」（計画の画面）。-1 = 使わない */
     HWND notify;           /* クリックを知らせる先 */
     int unknown;           /* 1：まだカートを読んでいない（全部「未確認」と出す） */
-    uint8_t partial[MUPPI_BLOCKS];   /* 1：ディレクトリにはないが FF ではない（書きかけ。メニューには出ない） */
+    uint8_t partial[MUPPI_BLOCKS];   /* 1：ディレクトリにはないが FF ではない（書いてあるがメニューに未登録。メニューには出ない） */
 } Blocks;
 
 #define BLK_COLS 4
@@ -172,7 +172,7 @@ static void blk_paint(HWND hw, Blocks *B) {
         } else if (owner[b] < 0) {
             fill(dc, &r, C_EMPTY); frame(dc, &r, RGB(0x9A, 0xA1, 0xAA), 1, 1);
             WCHAR a[32]; wsprintfW(a, L"ブロック %d", b);
-            if (B->partial[b]) { frame(dc, &r, C_WARN, 0, 2); tile_text(dc, r, a, L"書きかけ", L"FF ではない・メニューには出ない", C_WARN); }
+            if (B->partial[b]) { frame(dc, &r, C_WARN, 0, 2); tile_text(dc, r, a, L"メニューに未登録", L"書いてある・メニューには出ない", C_WARN); }
             else tile_text(dc, r, a, L"空き", L"", C_SUB);
         }
     }
@@ -507,6 +507,7 @@ static int pick_rom_file(HWND owner, WCHAR *file) {
 
 /* W1：計画を作って本体に渡す。新しく足したゲームを 1 本だけ。本体が控えのチェック・確認画面・書き込みをする */
 static uint8_t g_romBuf[7 * MUPPI_BLOCK_SIZE], g_planBuf[7 * MUPPI_BLOCK_SIZE];
+static uint8_t g_flash[MUPPI_BLOCKS * MUPPI_BLOCK_SIZE];   /* 読んだカート（定義はうしろ） */
 static void main_log_u8(const char *s);
 static void main_cart_changed(void);
 static void submit_w1(HWND hw) {
@@ -537,6 +538,27 @@ static void submit_w1(HWND hw) {
         static const WCHAR *r[] = { L"", L"計画の形がおかしい", L"W2・W3 はまだ書けません", L"書く場所が空きブロック（3〜7）の外です", L"ブロック番号が合いません" };
         MessageBoxW(hw, rc < 5 ? r[rc] : L"計画を作れませんでした", L"書き込めません — ムッピー", MB_OK | MB_ICONWARNING);
         return;
+    }
+    {   /* 書く前に、読んだカートと比べる（ファームと同じ決まりを、上の層でも守る） */
+        uint32_t at = 0; WCHAR t2[300];
+        int pre = muppi_write_precheck(g_flash, sizeof g_flash, &plan, &at);
+        if (pre == MUPPI_PRE_SAME) {
+            wsprintfW(t2, L"同じロムが、もうブロック %u に入っています（番地 0x%05X、%u バイト）。書く必要はありません。\r\n"
+                          L"メニューに出すには、地図とディレクトリの書き込み（W2・W3）が要ります（まだできません）", plan.firstBlock, plan.flashStart, plan.flashLen);
+            SetWindowTextW(P->msg, t2); P->msgIsError = 0;
+            MessageBoxW(hw, t2, L"書かずに済みます — ムッピー", MB_OK | MB_ICONINFORMATION);
+            static char u0[1200]; wu8(t2, u0, sizeof u0); main_log_u8(u0);
+            return;
+        }
+        if (pre == MUPPI_PRE_CONFLICT) {
+            wsprintfW(t2, L"ブロック %u には、ほかのデータが入っています（番地 0x%05X のページが、空きでも同じ中身でもありません）。\r\n"
+                          L"消す命令はないので、ここには書けません", plan.firstBlock, at);
+            SetWindowTextW(P->msg, t2); P->msgIsError = 1;
+            MessageBoxW(hw, t2, L"書き込めません — ムッピー", MB_OK | MB_ICONWARNING);
+            static char u1[1200]; wu8(t2, u1, sizeof u1); main_log_u8(u1);
+            return;
+        }
+        if (pre == MUPPI_PRE_RESUME) main_log_u8("書いてあるページは飛ばして、続きから書きます");
     }
     static char msg[1024]; msg[0] = 0;
     int st = g_wr.submit(g_wr.user, &plan, msg, sizeof msg);
@@ -719,7 +741,7 @@ static void sample_cart(MuppiPlan *p) {   /* プレビューの見本：画面�
 }
 
 /* 控え（本体の roms\NP M-MENU  MENU.gbc）を読む。控えは「実カートと照らし合わせる相手」で、カートの中身としては出さない */
-static uint8_t g_ctrl[MUPPI_BLOCKS * MUPPI_BLOCK_SIZE], g_flash[MUPPI_BLOCKS * MUPPI_BLOCK_SIZE];
+static uint8_t g_ctrl[MUPPI_BLOCKS * MUPPI_BLOCK_SIZE];
 static WCHAR g_cartPath[600], g_cartWhy[200];
 static int load_control(void) {
     g_cartPath[0] = 0; g_cartWhy[0] = 0;
@@ -763,7 +785,7 @@ static void main_show_cart(uint32_t size) {
     }
     M->cart = p; g_realCart = 1; M->B.unknown = 0;
     WCHAR t[200]; wsprintfW(t, L"カートを読みました：ゲーム %d 本", p.count); log_add(M->log, t);
-    {   /* ディレクトリにないブロックでも、FF でなければ「書きかけ」と出す（空きと言わない） */
+    {   /* ディレクトリにないブロックでも、FF でなければ「メニューに未登録」と出す（空きと言わない） */
         MuppiLayout L; muppi_layout(&p, &L);
         uint8_t used[MUPPI_BLOCKS] = { 0 }; used[0] = 1;
         for (int g = 0; g < p.count; g++) for (int k = 0; k < p.games[g].blocks; k++) if (L.blockOf[g] + k < MUPPI_BLOCKS) used[L.blockOf[g] + k] = 1;
@@ -773,7 +795,7 @@ static void main_show_cart(uint32_t size) {
             if (used[b]) continue;
             for (uint32_t i = 0; i < MUPPI_BLOCK_SIZE; i++) if (g_flash[(uint32_t)b * MUPPI_BLOCK_SIZE + i] != 0xFF) { M->B.partial[b] = 1; nPartial++; break; }
         }
-        if (nPartial) { wsprintfW(t, L"ディレクトリにないのに FF ではないブロックが %d 個あります（書きかけ。メニューには出ません）", nPartial); log_add(M->log, t); }
+        if (nPartial) { wsprintfW(t, L"書いてあるのにメニューに未登録のブロックが %d 個あります（ディレクトリにないので、メニューには出ません）", nPartial); log_add(M->log, t); }
     }
     if (!g_ctrlOk) log_add(M->log, L"控え（roms\\NP M-MENU  MENU.gbc）がないので、書き込みはできません。「全部を保存（バックアップ）」で控えを取ってください");
     else {

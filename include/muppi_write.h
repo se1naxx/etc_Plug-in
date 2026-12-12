@@ -96,6 +96,13 @@ enum {
 };
 /* rom・romSize：ゲームの ROM。block：置くブロック（3〜7）。buf：データを置く場所（全部なら romSize を 128 にそろえた大きさが要る）。
    できたら MUPPI_WE_OK を返し、out を埋める（out->data は buf を指す）。 */
+/* 書く前に、読んだカート（1 MB）と計画を 128 バイトずつ比べる（ファームと同じ決まり。上の層でも止めるため）。
+   答え：MUPPI_PRE_NEW（全部 FF）・MUPPI_PRE_RESUME（書いたページと FF だけ。続きから）・
+   MUPPI_PRE_SAME（もう全部同じ。書く必要なし）・MUPPI_PRE_CONFLICT（FF でも同じでもないページがある。書かない）
+   CONFLICT のとき *where に最初のページの番地 */
+enum { MUPPI_PRE_NEW = 0, MUPPI_PRE_RESUME = 1, MUPPI_PRE_SAME = 2, MUPPI_PRE_CONFLICT = 3 };
+int muppi_write_precheck(const uint8_t *flash, uint32_t flashSize, const MuppiWritePlan *p, uint32_t *where);
+
 int muppi_write_build_w1(const uint8_t *rom, uint32_t romSize, uint32_t block, int stage, const char *title,
                          uint8_t *buf, uint32_t bufCap, MuppiWritePlan *out);
 

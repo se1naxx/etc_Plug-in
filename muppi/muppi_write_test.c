@@ -53,6 +53,24 @@ int main(void) {
     CHECK(muppi_write_build_w1(rom, 0x40000, 7, MUPPI_STAGE_FULL, "X", b, sizeof b, &w) == MUPPI_WE_RANGE, "1 MB からはみ出すのは作らない");
     CHECK(muppi_write_build_w1(rom, 0x8000, 3, MUPPI_STAGE_FULL, "X", b, 0x100, &w) == MUPPI_WE_FORMAT, "置き場所が足りなければ作らない");
     CHECK(muppi_write_build_w1(rom, 0x8000, 3, 9, "X", b, sizeof b, &w) == MUPPI_WE_FORMAT, "知らない段は作らない");
+
+    /* 書く前の比べ方（読んだカートと計画） */
+    {
+        static uint8_t fl[0x100000]; uint32_t at;
+        for (int i = 0; i < 0x100000; i++) fl[i] = 0xFF;
+        CHECK(muppi_write_build_w1(rom, 0x8000, 3, MUPPI_STAGE_FULL, "TETRIS", b, sizeof b, &w) == 0, "比べる計画");
+        CHECK(muppi_write_precheck(fl, sizeof fl, &w, &at) == MUPPI_PRE_NEW, "全部 FF：新しく書く");
+        for (int i = 0; i < 0x100; i++) fl[0x60000 + i] = rom[i];
+        CHECK(muppi_write_precheck(fl, sizeof fl, &w, &at) == MUPPI_PRE_RESUME, "書いたページと FF だけ：続きから");
+        for (int i = 0; i < 0x8000; i++) fl[0x60000 + i] = rom[i];
+        CHECK(muppi_write_precheck(fl, sizeof fl, &w, &at) == MUPPI_PRE_SAME, "もう全部同じ：書く必要なし");
+        fl[0x63000 + 5] ^= 0x01;
+        CHECK(muppi_write_precheck(fl, sizeof fl, &w, &at) == MUPPI_PRE_CONFLICT && at == 0x63000, "違うページ：書かない、番地が分かる");
+        for (int i = 0; i < 0x8000; i++) fl[0x60000 + i] = (uint8_t)~rom[i];
+        CHECK(muppi_write_precheck(fl, sizeof fl, &w, &at) == MUPPI_PRE_CONFLICT && at == 0x60000, "ほかのゲームが入っている：書かない");
+        CHECK(muppi_write_precheck(fl, 0x60000, &w, &at) == MUPPI_PRE_CONFLICT, "読んだ大きさが足りなければ書かない");
+        CHECK(muppi_write_precheck(0, sizeof fl, &w, &at) == MUPPI_PRE_CONFLICT, "NULL は書かない");
+    }
     printf("muppi_write_test: %d OK, %d NG\n", npass, nfail);
     return nfail ? 1 : 0;
 }

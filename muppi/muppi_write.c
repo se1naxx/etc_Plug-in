@@ -39,3 +39,22 @@ int muppi_write_build_w1(const uint8_t *rom, uint32_t romSize, uint32_t block, i
     out->blockCount = (out->flashStart + len - 1) / MUPPI_W_BLOCK - out->firstBlock + 1;
     return muppi_write_check_w1(out);
 }
+
+int muppi_write_precheck(const uint8_t *flash, uint32_t flashSize, const MuppiWritePlan *p, uint32_t *where) {
+    if (where) *where = 0;
+    if (!flash || !p || !p->data || p->flashLen > flashSize || p->flashStart > flashSize - p->flashLen) return MUPPI_PRE_CONFLICT;
+    uint32_t nSame = 0, nBlank = 0;
+    for (uint32_t o = 0; o < p->flashLen; o += MUPPI_W_PAGE) {
+        int blank = 1, same = 1;
+        for (uint32_t i = 0; i < MUPPI_W_PAGE && o + i < p->flashLen; i++) {
+            uint8_t v = flash[p->flashStart + o + i];
+            if (v != 0xFF) blank = 0;
+            if (v != p->data[o + i]) same = 0;
+        }
+        if (same) nSame++;
+        else if (blank) nBlank++;
+        else { if (where) *where = p->flashStart + o; return MUPPI_PRE_CONFLICT; }
+    }
+    if (!nBlank) return MUPPI_PRE_SAME;
+    return nSame ? MUPPI_PRE_RESUME : MUPPI_PRE_NEW;
+}
