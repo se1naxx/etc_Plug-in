@@ -315,10 +315,20 @@ int mr_write_flash(Mrp1Client *c, const DumperHost *h, uint32_t start, const uin
     uint32_t bad = 0;
     int st = mrp1c_write_flash(c, start, data, size, written, &bad, &k);
     if (st == MRP1_OK) {
-        char m[200]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+        char m[240]; CdjStr b; cdj_str_init(&b, m, sizeof m);
         cdj_str_s(&b, "フラッシュに書きました（"); cdj_str_u(&b, *written); cdj_str_s(&b, " バイト、読み戻しの照合も一致）");
+        if (c->flash.valid && c->flash.late) { cdj_str_s(&b, "。読み戻しを待ち直して合ったページ "); cdj_str_u(&b, c->flash.late); }
         hlog(h, m);
         return 0;
+    }
+    if (c->flash.valid && c->flash.failAddr != 0xFFFFFFFFu) {   /* 止まったページの手がかり */
+        static const char hx[] = "0123456789ABCDEF";
+        char m[240]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+        cdj_str_s(&b, "止まったページ：0x");
+        for (int sh = 16; sh >= 0; sh -= 4) { char t2[2] = { hx[(c->flash.failAddr >> sh) & 15], 0 }; cdj_str_s(&b, t2); }
+        cdj_str_s(&b, "　そのページの頭 8 バイト（読めた値）：");
+        for (int i = 0; i < 8; i++) { char t2[4] = { hx[c->flash.head[i] >> 4], hx[c->flash.head[i] & 15], ' ', 0 }; cdj_str_s(&b, t2); }
+        hlog(h, m);
     }
     if (st == MRP1C_E_CANCELLED) return fail(c, h, st, "書くのをやめました");
     char m[240]; CdjStr b; cdj_str_init(&b, m, sizeof m);

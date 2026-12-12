@@ -256,6 +256,7 @@ static void t_write_flash(void) {
     rc = c.api->writeFlash(c.s, &c.h, &k, 0x70000, data, 0x8000, &w);
     CHECK(rc == DUMPER_E_DEVICE && w == 0 && fk.gbTriggers == trig + 1 && any_log(&c.r, "読み戻しが合いませんでした"), "照合が合わなければ止める（%d、%u）", rc, fk.gbTriggers - trig);
     fk.gbProgFail = 0;
+    CHECK(any_log(&c.r, "止まったページ：0x70000"), "止まったページの番地をログに出す：%s", last_log(&c.r));
     CHECK(fk.gbBadCmds == 0 && fk.gbFlashBad == 0 && fk.gbProgLow == 0 && fk.gbProtHit == 0, "保護を外す・消す命令は出さず、ブロック 3 より前には書かない");
     /* 窓のしるしがない：ファームが断る */
     fk.gbNoSig = 1;
