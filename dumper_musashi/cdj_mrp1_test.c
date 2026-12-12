@@ -201,6 +201,8 @@ static void t_gbmem(void) {
     CHECK(any_log(&c.r, "隠れた地図（256 バイト、0x7F = 00 で正しい形）") && any_log(&c.r, "00: A8 00 00 "), "GB メモリ：ROM のあとに隠れた地図をログに出す");
     CHECK(fk.gbFlashBad == 0, "GB メモリ：書く・消す命令は出さない");
     CHECK(any_log(&c.r, "フラッシュの ID（読めた値）：メーカー C2 品番 89") && any_log(&c.r, "0:01/01 1:00/00") && any_log(&c.r, "ブロック 0（メニュー）は保護されている"), "GB メモリ：ID と保護をログに出す（値と読み方を分ける）");
+    CHECK(any_log(&c.r, "保護の読み比べ（読むだけ") && any_log(&c.r, "00000: C2 89 01") && any_log(&c.r, "24000: C2 89 00"),
+          "GB メモリ：保護の読み比べを 16 か所、場所ごとにログに出す");
     CHECK(!any_log(&c.r, "EE のところは"), "GB メモリ：ふつうのチップでは EE は出ない");
     {
         uint8_t mp[300]; uint32_t mn = 0;

@@ -168,6 +168,33 @@ static void log_gbmem_flashid(Mrp1Client *c, const DumperHost *h) {
     else hlog(h, "読み方（標準品のデータシートどおりなら）：ブロック 0（メニュー）は保護されていない");
 }
 
+/* 保護の読み比べ（読むだけ、16 か所）をログに出す。古いファームは「範囲の外」と答えるので、そのときは黙って飛ばす */
+static void log_gbmem_probe(Mrp1Client *c, const DumperHost *h) {
+    static const char hx[] = "0123456789ABCDEF";
+    static const uint32_t at[MRP1_PROBE_COUNT] = MRP1_PROBE_ADDRS;
+    uint8_t d[MRP1_FLASHPROBE_LEN];
+    int st = mrp1c_read(c, MRP1_SPACE_FLASHID, 1, MRP1_FLASHPROBE_LEN, d, 0);
+    if (st == MRP1_E_RANGE) return;
+    if (st != MRP1_OK) {
+        char e[200]; CdjStr b; cdj_str_init(&b, e, sizeof e);
+        cdj_str_s(&b, "保護の読み比べができませんでした："); cdj_str_s(&b, mrp1c_status_text(st)); hlog(h, e); return;
+    }
+    hlog(h, "保護の読み比べ（読むだけ、読めた値。番地：+0 +1 +2 +3。+0 が C2 でなければ ID 読みに入れなかった場所）：");
+    for (int row = 0; row < MRP1_PROBE_COUNT; row += 4) {
+        char line[200]; CdjStr b; cdj_str_init(&b, line, sizeof line);
+        cdj_str_s(&b, "  ");
+        for (int n = row; n < row + 4; n++) {
+            char u[24]; int k = 0; uint32_t a = at[n];
+            u[k++] = hx[(a >> 16) & 15]; u[k++] = hx[(a >> 12) & 15]; u[k++] = hx[(a >> 8) & 15]; u[k++] = hx[(a >> 4) & 15]; u[k++] = hx[a & 15];
+            u[k++] = ':';
+            for (int i = 0; i < 4; i++) { u[k++] = ' '; u[k++] = hx[d[n * 4 + i] >> 4]; u[k++] = hx[d[n * 4 + i] & 15]; }
+            u[k] = 0;
+            cdj_str_s(&b, u); if (n < row + 3) cdj_str_s(&b, "  ");
+        }
+        hlog(h, line);
+    }
+}
+
 /* GB メモリ（G-MMC1）の隠れた地図（256 バイト）を読んで、ログに 16 進で出す（.map は今は本体が作らないので、
    ログから写して使う）。先頭 8 項目（メニュー＋7 本）を読みやすく添える。 */
 static void log_gbmem_map(Mrp1Client *c, const DumperHost *h) {
@@ -199,7 +226,7 @@ int mr_dump_rom(Mrp1Client *c, const DumperHost *h, uint8_t *buf, uint32_t cap, 
     int st = mrp1c_read(c, MRP1_SPACE_ROM, 0, gi.romSize, buf, &k);
     if (st != MRP1_OK) { if (st > 0 || st == MRP1C_E_CANCELLED) mrp1c_abort(c); return fail(c, h, st, "ROM を吸い出せませんでした"); }
     *size = gi.romSize;
-    if (gi.mapper == MRP1_GB_GBMEM) { log_gbmem_map(c, h); log_gbmem_flashid(c, h); }   /* 失敗しても ROM の吸い出しはそのまま成功 */
+    if (gi.mapper == MRP1_GB_GBMEM) { log_gbmem_map(c, h); log_gbmem_flashid(c, h); log_gbmem_probe(c, h); }   /* 失敗しても ROM の吸い出しはそのまま成功 */
     return 0;
 }
 
