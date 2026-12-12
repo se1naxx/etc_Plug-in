@@ -45,6 +45,10 @@ sh tools/make_release.sh 1.2       # dist/etc_Plug-in-v1.2.zip を作る
 
 同じソースからは、毎回まったく同じ DLL ができます（`/Brepro`）。
 
+## 開発について
+
+etc_Plug-in のプラグインは、作者が AI アシスタント（Claude、Muse など）と一緒に開発しています。実機での確認は作者が行い、採用する変更は作者が決めています。
+
 ## ライセンスとお願い
 
 - **ライセンス：** MIT（[LICENSE](LICENSE)）。Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
