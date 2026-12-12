@@ -159,9 +159,11 @@ static void log_gbmem_flashid(Mrp1Client *c, const DumperHost *h) {
         cdj_str_s(&b, u); if (n < 7) cdj_str_s(&b, " ");
     }
     hlog(h, line);
-    int std = 1, b0 = d[2] == 1 && d[3] == 1;
-    for (int i = 2; i < MRP1_FLASHID_LEN; i++) if (d[i] > 1) std = 0;
-    if (!std) hlog(h, "読み方：保護の値に 00・01 以外がある。標準品の応答とは違う（解釈しない）");
+    int std = 1, ee = 0, b0 = d[2] == 1 && d[3] == 1;
+    for (int i = 2; i < MRP1_FLASHID_LEN; i++) { if (d[i] == 0xEE) ee = 1; else if (d[i] > 1) std = 0; }
+    if (ee) hlog(h, "読み方：EE のところは、そのブロックで ID 読みに入れなかった（保護は分からない）。標準品の応答とは違う");
+    if (!std) hlog(h, "読み方：保護の値に 00・01・EE 以外がある。標準品の応答とは違う（解釈しない）");
+    else if (d[2] > 1 || d[3] > 1) hlog(h, "読み方：ブロック 0（メニュー）の保護は分からない");
     else if (b0) hlog(h, "読み方（標準品のデータシートどおりなら）：ブロック 0（メニュー）は保護されている");
     else hlog(h, "読み方（標準品のデータシートどおりなら）：ブロック 0（メニュー）は保護されていない");
 }
