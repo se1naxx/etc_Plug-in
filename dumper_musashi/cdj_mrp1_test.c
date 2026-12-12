@@ -200,6 +200,7 @@ static void t_gbmem(void) {
     CHECK(any_log(&c.r, "（GB メモリ・G-MMC1）ROM 1024 KB・セーブ 131072 バイト"), "GB メモリ：カートの 1 行");
     CHECK(any_log(&c.r, "隠れた地図（256 バイト、0x7F = 00 で正しい形）") && any_log(&c.r, "00: A8 00 00 "), "GB メモリ：ROM のあとに隠れた地図をログに出す");
     CHECK(fk.gbFlashBad == 0, "GB メモリ：書く・消す命令は出さない");
+    CHECK(any_log(&c.r, "フラッシュの ID（読めた値）：メーカー C2 品番 89") && any_log(&c.r, "0:01/01 1:00/00") && any_log(&c.r, "ブロック 0（メニュー）は保護されている"), "GB メモリ：ID と保護をログに出す（値と読み方を分ける）");
     rc = c.api->dumpSave(c.s, &c.h, &k, buf, sizeof buf, &n);
     CHECK(rc == 0 && n == 0x20000 && memcmp(buf, fk.ram, n) == 0, "GB メモリ：セーブ 128 KB（%d、%u）", rc, n);
     uint32_t w = 0;
