@@ -33,7 +33,7 @@ static HWND g_host;   /* 本体の窓。ムッピーの窓はどれもこれが�
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-#define MUPPI_VERSION L"0.3.7"
+#define MUPPI_VERSION L"0.3.8"
 #define MUPPI_VERSION_A "0.3"
 
 /* ------------------------------------------------------------------ 色と文字 */
@@ -430,7 +430,7 @@ static void plan_refresh(void) {
         if (!same) SetWindowTextW(P->name, nm);
         size_text(r->romSize, sz);
         uint32_t padded = (uint32_t)r->blocks * MUPPI_BLOCK_SIZE - r->romSize;
-        if (padded) wsprintfW(t, L"%s → %d ブロック使用（残りの %u KB は 0xFF で埋める）", sz, r->blocks, padded / 1024);
+        if (padded) wsprintfW(t, L"%s → %d ブロック（残り %u KB は FF）", sz, r->blocks, padded / 1024);
         else wsprintfW(t, L"%s → %d ブロック使用", sz, r->blocks);
         SetWindowTextW(P->size, t);
         wsprintfW(t, L"%s（$%02X）・ %s", mp, r->type,
@@ -632,7 +632,16 @@ static void submit_w1(HWND hw) {
     static char u[3000]; wu8(t, u, sizeof u); main_log_u8(u);
 }
 
-/* メニューに出す名前の見本（美咲フォント、8×8 × 7 を 3 倍で） */
+static void title_draw(HDC dc, const uint8_t *bm, int top, HBRUSH ink) {
+    for (int t = 0; t < MUPPI_TITLE_CHARS; t++) for (int y = 0; y < 8; y++) {
+        uint8_t v = bm[t * 16 + y * 2];
+        for (int x = 0; x < 8; x++) if (v >> (7 - x) & 1) {
+            RECT r = { 4 + (t * 8 + x) * 3, top + y * 3, 4 + (t * 8 + x) * 3 + 3, top + y * 3 + 3 };
+            FillRect(dc, &r, ink);
+        }
+    }
+}
+/* メニューに出す名前の見本（8×8 × 7 を 3 倍で）。上：書く名前（美咲フォント）、下：カートに入っている本物の絵（今のカートのゲームだけ） */
 static LRESULT CALLBACK title_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_ERASEBKGND) return 1;
     if (m != WM_PAINT) return DefWindowProcW(hw, m, w, l);
@@ -646,15 +655,17 @@ static LRESULT CALLBACK title_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
         uint16_t u[8]; int n = 0; for (; n < 8 && nm[n]; n++) u[n] = (uint16_t)nm[n];
         uint8_t bm[MUPPI_TITLE_BYTES]; int used = 0;
         muppi_title_bitmap(u, n, bm, &used);
-        HBRUSH ink = CreateSolidBrush(RGB(0x20, 0x28, 0x18));
-        for (int t = 0; t < MUPPI_TITLE_CHARS; t++) for (int y = 0; y < 8; y++) {
-            uint8_t v = bm[t * 16 + y * 2];
-            for (int x = 0; x < 8; x++) if (v >> (7 - x) & 1) {
-                RECT r = { 4 + (t * 8 + x) * 3, 4 + y * 3, 4 + (t * 8 + x) * 3 + 3, 4 + y * 3 + 3 };
-                FillRect(dc, &r, ink);
+        HBRUSH ink = CreateSolidBrush(RGB(0x20, 0x28, 0x18)), old = CreateSolidBrush(RGB(0x70, 0x78, 0x68));
+        title_draw(dc, bm, 4, ink);   /* 上：書く名前（美咲フォント） */
+        /* 下：今のカートのゲームなら、カートに入っている本物の名前の絵（比べるため。書き直さない） */
+        if (sel < P->currentCount && g_realCart) {
+            int blk = P->B.layout.blockOf[sel];
+            for (int nn = 1; nn <= MUPPI_MAX_TITLES; nn++) {
+                const uint8_t *slot = g_flash + 0x1C000 + 0x200 * nn;
+                if (slot[0] == nn && slot[1] == blk) { title_draw(dc, slot + 0x3F, 4 + 24 + 4, old); break; }
             }
         }
-        DeleteObject(ink);
+        DeleteObject(ink); DeleteObject(old);
     }
     frame(dc, &all, RGB(0x9A, 0xA1, 0xAA), 0, 1);
     EndPaint(hw, &ps);
@@ -685,10 +696,10 @@ static LRESULT CALLBACK planner_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
         P->detailTitle = label(hw, L"", x + 12, y + 14, W - 24, 20); SendMessageW(P->detailTitle, WM_SETFONT, (WPARAM)g_bold, 1);
         label(hw, L"メニューに出す名前", x + 12, y + 42, 140, 20);
         P->name = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, x + 156, y + 39, 300, 24, hw, (HMENU)(uintptr_t)ID_P_NAME, g_inst, 0);
-        SendMessageW(P->name, WM_SETFONT, (WPARAM)g_font, 1); SendMessageW(P->name, EM_LIMITTEXT, 16, 0);
-        P->titlePrev = CreateWindowExW(0, L"MuppiTitle", L"", WS_CHILD | WS_VISIBLE, x + 470, y + 36, 56 * 3 + 8, 8 * 3 + 8, hw, 0, g_inst, 0);
-        label(hw, L"大きさ", x + 12, y + 70, 140, 20); P->size = label(hw, L"", x + 156, y + 70, W - 170, 20);
-        label(hw, L"カートの種類", x + 12, y + 94, 140, 20); P->type = label(hw, L"", x + 156, y + 94, W - 170, 20);
+        SendMessageW(P->name, WM_SETFONT, (WPARAM)g_font, 1); SendMessageW(P->name, EM_LIMITTEXT, MUPPI_TITLE_CHARS, 0);   /* メニューの名前の絵は 7 字（実機のメニューで確かめた） */
+        P->titlePrev = CreateWindowExW(0, L"MuppiTitle", L"", WS_CHILD | WS_VISIBLE, x + 470, y + 36, 56 * 3 + 8, 8 * 3 * 2 + 12, hw, 0, g_inst, 0);
+        label(hw, L"大きさ", x + 12, y + 70, 140, 20); P->size = label(hw, L"", x + 156, y + 70, 306, 20);
+        label(hw, L"カートの種類", x + 12, y + 94, 140, 20); P->type = label(hw, L"", x + 156, y + 94, 306, 20);
         label(hw, L"ヘッダー", x + 12, y + 118, 140, 20); P->header = label(hw, L"", x + 156, y + 118, 220, 20);
         P->fixsum = mk(hw, L"BUTTON", L"書くときに直す", BS_AUTOCHECKBOX | WS_TABSTOP, x + 380, y + 116, 200, 22, ID_P_FIXSUM);
         y += 160;
