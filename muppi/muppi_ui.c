@@ -154,7 +154,7 @@ static void blk_paint(HWND hw, Blocks *B) {
         RECT r; blk_rect(&all, b, &r);
         if (b == 0 && first) {
             fill(dc, &r, C_MENU);
-            tile_text(dc, r, L"ブロック 0", L"メニュー", B->newFrom >= 0 ? L"タイトルの一覧を書き直す" : L"書き換えない", RGB(255, 255, 255));
+            tile_text(dc, r, L"ブロック 0", L"メニュー", g_wr.structSize ? L"W1 では書き換えない" : B->newFrom >= 0 ? L"タイトルの一覧を書き直す" : L"書き換えない", RGB(255, 255, 255));
         } else if (owner[b] < 0) {
             fill(dc, &r, C_EMPTY); frame(dc, &r, RGB(0x9A, 0xA1, 0xAA), 1, 1);
             WCHAR a[32]; wsprintfW(a, L"ブロック %d", b);
@@ -418,6 +418,8 @@ static void plan_refresh(void) {
     WCHAR msg[200];
     if (ng) { WCHAR wy[160]; u8w(why, wy, 160); wsprintfW(msg, L"書けません：%s", wy); }
     else if (P->B.layout.warning) { WCHAR wy[160]; u8w(P->B.layout.warning, wy, 160); wsprintfW(msg, L"注意：%s", wy); }
+    else if (g_wr.structSize && P->plan.count == P->currentCount) wsprintfW(msg, L"新しいゲームを 1 本足してください（W1 では 1 本ずつ書きます）");
+    else if (g_wr.structSize && P->plan.count > P->currentCount + 1) { wsprintfW(msg, L"W1 では 1 本ずつ書きます。新しいゲームを 1 本だけにしてください"); ng = 1; }
     else wsprintfW(msg, L"書けます。");
     int shown = ng;
     if (P->notice[0]) { wsprintfW(msg, L"%s", P->notice); P->notice[0] = 0; shown = 1; }   /* ドロップを断った理由を先に出す */
@@ -518,14 +520,23 @@ static void submit_w1(HWND hw) {
         MessageBoxW(hw, rc < 5 ? r[rc] : L"計画を作れませんでした", L"書き込めません — ムッピー", MB_OK | MB_ICONWARNING);
         return;
     }
-    char msg[256]; msg[0] = 0;
+    static char msg[1024]; msg[0] = 0;
     int st = g_wr.submit(g_wr.user, &plan, msg, sizeof msg);
-    WCHAR t[300], m[256]; u8w(msg[0] ? msg : "", m, 256);
+    msg[sizeof msg - 1] = 0;
+    {   /* 本体が長い文を途中で切っても、文字の途中では切らない（UTF-8 の続きのバイトを捨てる） */
+        int n = 0; while (msg[n]) n++;
+        int k = n; while (k > 0 && ((uint8_t)msg[k - 1] & 0xC0) == 0x80) k--;
+        if (k > 0) {
+            uint8_t lead = (uint8_t)msg[k - 1]; int need = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
+            if (n - (k - 1) < need) msg[k - 1] = 0;
+        }
+    }
+    static WCHAR t[1200], m[1100]; u8w(msg[0] ? msg : "", m, 1100);
     static const WCHAR *stName[] = { L"", L"試し書き 1", L"試し書き 2", L"全部" };
     if (st == 0) wsprintfW(t, L"本体に頼みました：%s（番地 0x%05X、%u バイト）", stName[P->stage], plan.flashStart, plan.flashLen);
-    else wsprintfW(t, L"本体が受け取りませんでした：%s", m[0] ? m : L"（理由なし）");
+    else wsprintfW(t, L"本体からの返事：%s", m[0] ? m : L"（理由なし）");
     SetWindowTextW(P->msg, t); P->msgIsError = st != 0;
-    char u[600]; wu8(t, u, sizeof u); main_log_u8(u);
+    static char u[3000]; wu8(t, u, sizeof u); main_log_u8(u);
 }
 
 static LRESULT CALLBACK planner_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
@@ -664,7 +675,7 @@ typedef struct Main {
     SaveBar S;
 } Main;
 static Main g_main;
-static void main_log_u8(const char *s) { if (!g_main.log) return; WCHAR w[600]; u8w(s, w, 600); log_add(g_main.log, w); }
+static void main_log_u8(const char *s) { if (!g_main.log) return; static WCHAR w[1200]; u8w(s, w, 1200); log_add(g_main.log, w); }
 
 static void sample_cart(MuppiPlan *p) {   /* プレビューの見本：画面案と同じ 2 本 */
     static uint8_t h[0x8000];
