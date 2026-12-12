@@ -32,7 +32,7 @@ static HWND g_host;   /* 本体の窓。ムッピーの窓はどれもこれが�
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-#define MUPPI_VERSION L"0.3.2"
+#define MUPPI_VERSION L"0.3.3"
 #define MUPPI_VERSION_A "0.3"
 
 /* ------------------------------------------------------------------ 色と文字 */
@@ -483,10 +483,41 @@ static int same_path(const WCHAR *a, const WCHAR *b) {
     }
 }
 
+/* 同じロムが、メニューに未登録のブロックにもう入っているか（入っていればそのブロック番号、なければ -1） */
+static uint8_t g_romBuf[7 * MUPPI_BLOCK_SIZE];               /* 定義はうしろ */
+static uint8_t g_flash[MUPPI_BLOCKS * MUPPI_BLOCK_SIZE];     /* 読んだカート（定義はうしろ） */
+static int plan_same_reserved(const MuppiPlan *pl, const WCHAR *path) {
+    int any = 0; for (int b = 0; b < MUPPI_BLOCKS; b++) any |= pl->reserved[b];
+    if (!any) return -1;
+    HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
+    if (h == INVALID_HANDLE_VALUE) return -1;
+    int64_t size = 0; GetFileSizeEx(h, &size);
+    uint32_t got = 0;
+    if (size > 0 && size <= (int64_t)sizeof g_romBuf)
+        while (got < (uint32_t)size) { DWORD n = 0; if (!ReadFile(h, g_romBuf + got, (DWORD)((uint32_t)size - got), &n, 0) || !n) break; got += n; }
+    CloseHandle(h);
+    if (got == 0 || got != (uint32_t)size) return -1;
+    for (int b = 1; b < MUPPI_BLOCKS; b++) {
+        if (!pl->reserved[b] || (uint32_t)b * MUPPI_BLOCK_SIZE + got > sizeof g_flash) continue;
+        const uint8_t *f = g_flash + (uint32_t)b * MUPPI_BLOCK_SIZE;
+        uint32_t i = 0; while (i < got && f[i] == g_romBuf[i]) i++;
+        if (i == got) return b;
+    }
+    return -1;
+}
+
 /* 計画に足す。足せなければ理由を *why に（容量オーバー・すでに計画済み・7 本いっぱい・書けない種類） */
 static int plan_try_add(const MuppiRom *r, const WCHAR *path, const WCHAR **why) {
     Planner *P = &g_plan;
     if (P->plan.count >= MUPPI_MAX_TITLES) { *why = L"メニューに入るのは 7 本までです"; return 0; }
+    {
+        int sb = plan_same_reserved(&P->plan, path);
+        if (sb >= 0) {
+            static WCHAR m[200];
+            wsprintfW(m, L"同じロムが、もうブロック %d に入っています（メニューに未登録）。書く必要はありません", sb);
+            *why = m; return 0;
+        }
+    }
     for (int g = 0; g < P->plan.count; g++) if (P->paths[g][0] && same_path(P->paths[g], path)) { *why = L"このゲームは、もう計画に入っています"; return 0; }
     if (r->compat == MUPPI_NG) { *why = L"このカートの種類は、G-MMC1 に書けません"; return 0; }
     muppi_plan_add(&P->plan, r);
@@ -524,7 +555,6 @@ static int pick_rom_file(HWND owner, WCHAR *file) {
 
 /* W1：計画を作って本体に渡す。新しく足したゲームを 1 本だけ。本体が控えのチェック・確認画面・書き込みをする */
 static uint8_t g_romBuf[7 * MUPPI_BLOCK_SIZE], g_planBuf[7 * MUPPI_BLOCK_SIZE];
-static uint8_t g_flash[MUPPI_BLOCKS * MUPPI_BLOCK_SIZE];   /* 読んだカート（定義はうしろ） */
 static void main_log_u8(const char *s);
 static void main_cart_changed(void);
 static void submit_w1(HWND hw) {
@@ -803,16 +833,9 @@ static void main_show_cart(uint32_t size) {
     }
     M->cart = p; g_realCart = 1; M->B.unknown = 0;
     WCHAR t[200]; wsprintfW(t, L"カートを読みました：ゲーム %d 本", p.count); log_add(M->log, t);
-    {   /* ディレクトリにないブロックでも、FF でなければ「メニューに未登録」と出す（空きと言わない） */
-        MuppiLayout L; muppi_layout(&p, &L);
-        uint8_t used[MUPPI_BLOCKS] = { 0 }; used[0] = 1;
-        for (int g = 0; g < p.count; g++) for (int k = 0; k < p.games[g].blocks; k++) if (L.blockOf[g] + k < MUPPI_BLOCKS) used[L.blockOf[g] + k] = 1;
+    {   /* ディレクトリにないブロックでも、FF でなければ「メニューに未登録」と出す（空きと言わない。計画でも使わない） */
         int nPartial = 0;
-        for (int b = 0; b < MUPPI_BLOCKS; b++) {
-            M->B.partial[b] = 0;
-            if (used[b]) continue;
-            for (uint32_t i = 0; i < MUPPI_BLOCK_SIZE; i++) if (g_flash[(uint32_t)b * MUPPI_BLOCK_SIZE + i] != 0xFF) { M->B.partial[b] = 1; nPartial++; break; }
-        }
+        for (int b = 0; b < MUPPI_BLOCKS; b++) { M->B.partial[b] = p.reserved[b]; nPartial += p.reserved[b]; }
         if (nPartial) { wsprintfW(t, L"書いてあるのにメニューに未登録のブロックが %d 個あります（ディレクトリにないので、メニューには出ません）", nPartial); log_add(M->log, t); }
     }
     if (!g_ctrlOk) log_add(M->log, L"控え（roms\\NP M-MENU  MENU.gbc）がないので、書き込みはできません。「全部を保存（バックアップ）」で控えを取ってください");

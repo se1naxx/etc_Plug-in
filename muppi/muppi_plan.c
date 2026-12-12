@@ -109,13 +109,20 @@ void muppi_layout(const MuppiPlan *p, MuppiLayout *o) {
     for (unsigned i = 0; i < sizeof *o; i++) ((uint8_t *)o)[i] = 0;
     int first = p->mode == MUPPI_MODE_MENU ? 1 : 0;
     int b = first, s = 0;
+    int useRes = p->mode == MUPPI_MODE_MENU;   /* メニューに未登録のブロックは飛ばす（消す命令がないので上に書けない） */
     for (int g = 0; g < p->count; g++) {
+        for (;;) {   /* g が入る、未登録を含まない続いたブロックを探す */
+            int ok = 1;
+            for (int k = 0; k < p->games[g].blocks && b + k < MUPPI_BLOCKS; k++) if (useRes && p->reserved[b + k]) { ok = 0; b = b + k + 1; break; }
+            if (ok) break;
+        }
         o->blockOf[g] = (uint8_t)b;
         b += p->games[g].blocks;
         s += p->games[g].saveUnits;
     }
     o->usedBlocks = b;
     o->freeBlocks = MUPPI_BLOCKS - b;
+    if (useRes) for (int k = b; k < MUPPI_BLOCKS; k++) if (p->reserved[k]) o->freeBlocks--;
     o->usedSaveUnits = s;
     o->freeSaveUnits = MUPPI_SAVE_UNITS - s;
     for (int g = 0; g < p->count; g++)
@@ -157,5 +164,7 @@ int muppi_cart_from_flash(const uint8_t *f, uint32_t size, MuppiPlan *p) {
         p->count++;
         next = blk + cnt;
     }
+    for (int b = next; b < MUPPI_BLOCKS; b++)   /* ディレクトリにないのに FF ではないブロック */
+        for (uint32_t i = 0; i < MUPPI_BLOCK_SIZE; i++) if (f[(uint32_t)b * MUPPI_BLOCK_SIZE + i] != 0xFF) { p->reserved[b] = 1; break; }
     return p->count;
 }

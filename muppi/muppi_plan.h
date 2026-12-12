@@ -48,6 +48,7 @@ typedef struct MuppiPlan {
     int       count;                      /* ゲームの数 */
     MuppiRom  games[MUPPI_MAX_TITLES];
     char      names[MUPPI_MAX_TITLES][33]; /* メニューに出す名前（UTF-8） */
+    uint8_t   reserved[MUPPI_BLOCKS];      /* 1：ディレクトリにないが FF ではない（メニューに未登録）。計画では使わない */
 } MuppiPlan;
 
 /* 計画の数え。blockOf[g] = ゲーム g の最初のブロック（メニューつきなら 1 から） */

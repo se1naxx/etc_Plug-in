@@ -120,6 +120,19 @@ static void t_cart(void) {
     MuppiRom t = make("TETRIS", 0x00, 32768, 0, 0, 1);
     muppi_plan_add(&p, &t); muppi_layout(&p, &L);
     CHECK(L.blockOf[1] == 3, "次に足すゲームはブロック 3 から");
+    /* ブロック 3 にメニューに未登録のデータ（W1 で書いたあと）：次のゲームはブロック 4 から */
+    f[0x60000] = 0x12;
+    CHECK(muppi_cart_from_flash(f, sizeof f, &p) == 1 && p.reserved[3] == 1 && p.reserved[4] == 0 && p.reserved[1] == 0, "未登録のブロックが分かる");
+    muppi_layout(&p, &L);
+    CHECK(L.freeBlocks == 4, "未登録のブロックは空きに数えない（%d）", L.freeBlocks);
+    muppi_plan_add(&p, &t); muppi_layout(&p, &L);
+    CHECK(L.blockOf[1] == 4 && !L.error, "次に足すゲームはブロック 4 から（%d）", L.blockOf[1]);
+    { MuppiRom big = make("BIG", 0x19, 0x80000, 0, 0, 1); muppi_plan_add(&p, &big); muppi_layout(&p, &L);
+      CHECK(L.error && L.freeBlocks < 0, "未登録をよけると入らない大きさは断る（%d）", L.freeBlocks); }
+    p.mode = MUPPI_MODE_DIRECT; p.count = 0; { MuppiRom e = make("E", 0x19, 0x100000, 0, 0, 1); muppi_plan_add(&p, &e); }
+    muppi_layout(&p, &L);
+    CHECK(L.blockOf[0] == 0 && L.freeBlocks == 0, "直接起動（全部書く）は未登録を気にしない");
+    f[0x60000] = 0xFF;
     s1[1] = 2;
     CHECK(muppi_cart_from_flash(f, sizeof f, &p) == -2, "すき間のあるディレクトリは -2");
     s1[1] = 1; s1[3] = 9;
