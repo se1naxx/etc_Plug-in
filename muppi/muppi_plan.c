@@ -135,3 +135,27 @@ void muppi_layout(const MuppiPlan *p, MuppiLayout *o) {
         if (p->games[g].compat == MUPPI_WARN) { o->warning = p->games[g].note; break; }
     }
 }
+
+int muppi_cart_from_flash(const uint8_t *f, uint32_t size, MuppiPlan *p) {
+    static const char menu[] = "NP M-MENU";
+    for (unsigned i = 0; i < sizeof *p; i++) ((uint8_t *)p)[i] = 0;
+    p->mode = MUPPI_MODE_MENU;
+    if (!f || size != MUPPI_BLOCKS * MUPPI_BLOCK_SIZE) return -1;
+    for (int i = 0; menu[i]; i++) if (f[0x134 + i] != (uint8_t)menu[i]) return -1;
+    int next = 1;
+    for (int n = 1; n <= MUPPI_MAX_TITLES; n++) {
+        const uint8_t *slot = f + 0x1C000 + 0x200 * n;
+        if (slot[0] != n) continue;                      /* 空き（FF）の欄 */
+        int blk = slot[1], cnt = slot[3];
+        if (blk != next || cnt < 1 || blk + cnt > MUPPI_BLOCKS) return -2;
+        MuppiRom r;
+        if (!muppi_rom_info(f + (uint32_t)blk * MUPPI_BLOCK_SIZE, (uint32_t)cnt * MUPPI_BLOCK_SIZE, &r)) return -2;
+        int g = p->count;
+        p->games[g] = r;
+        int k = 0; for (; r.title[k] && k < 32; k++) p->names[g][k] = r.title[k];
+        p->names[g][k] = 0;
+        p->count++;
+        next = blk + cnt;
+    }
+    return p->count;
+}

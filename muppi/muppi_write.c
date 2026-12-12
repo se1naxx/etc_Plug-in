@@ -17,3 +17,25 @@ int muppi_write_check_w1(const MuppiWritePlan *p) {
     if (p->firstBlock != first || p->blockCount != last - first + 1) return MUPPI_WE_MISMATCH;
     return MUPPI_WE_OK;
 }
+
+int muppi_write_build_w1(const uint8_t *rom, uint32_t romSize, uint32_t block, int stage, const char *title,
+                         uint8_t *buf, uint32_t bufCap, MuppiWritePlan *out) {
+    if (!rom || !buf || !out || !title || romSize < 0x8000) return MUPPI_WE_FORMAT;
+    if (block < MUPPI_W_MIN / MUPPI_W_BLOCK || block >= MUPPI_W_END / MUPPI_W_BLOCK) return MUPPI_WE_RANGE;
+    uint32_t base = block * MUPPI_W_BLOCK;
+    if (romSize > MUPPI_W_END - base) return MUPPI_WE_RANGE;
+    uint32_t off, len;
+    if (stage == MUPPI_STAGE_TEST1) { off = 0x4000; len = MUPPI_W_PAGE; }
+    else if (stage == MUPPI_STAGE_TEST2) { off = 0; len = MUPPI_W_PAGE; }
+    else if (stage == MUPPI_STAGE_FULL) { off = 0; len = (romSize + MUPPI_W_PAGE - 1) / MUPPI_W_PAGE * MUPPI_W_PAGE; }
+    else return MUPPI_WE_FORMAT;
+    if (len > bufCap) return MUPPI_WE_FORMAT;
+    for (uint32_t i = 0; i < len; i++) buf[i] = off + i < romSize ? rom[off + i] : 0xFF;
+    uint8_t *z = (uint8_t *)out;
+    for (uint32_t i = 0; i < sizeof *out; i++) z[i] = 0;
+    out->version = MUPPI_WRITE_VERSION; out->structSize = sizeof *out; out->flags = 0;
+    out->flashStart = base + off; out->flashLen = len; out->data = buf; out->title = title;
+    out->firstBlock = out->flashStart / MUPPI_W_BLOCK;
+    out->blockCount = (out->flashStart + len - 1) / MUPPI_W_BLOCK - out->firstBlock + 1;
+    return muppi_write_check_w1(out);
+}

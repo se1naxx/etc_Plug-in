@@ -60,4 +60,27 @@ enum {
 };
 int muppi_write_check_w1(const MuppiWritePlan *p);
 
+/* ---- 本体の口（Muppi が呼ぶ） ----
+   本体は MuppiPreview を呼ぶ前に、muppi.dll の muppi_set_writer(&writer) を呼んで登録する（登録しなければ、Muppi は書けないプレビューのまま）。
+   submit は Muppi の画面（本体と同じスレッド）から呼ばれる。本体は呼ばれているあいだに plan->data を写し、
+   控えのチェック・確認画面・writeFlash を受け持つ。戻ったあと、Muppi は plan のデータを使い回してよい。
+   戻り値：0 = 受け取った。負 = 受け取らない（message に理由を UTF-8 で入れてよい。長さは messageCap まで、0 で終える）。 */
+typedef struct MuppiWriter {
+    uint32_t structSize;   /* = sizeof(MuppiWriter) */
+    void *user;
+    int (*submit)(void *user, const MuppiWritePlan *plan, char *message, uint32_t messageCap);
+} MuppiWriter;
+
+/* ---- W1 の計画を作る（Muppi が使う） ----
+   段：実機で 1 段ずつ確かめるため。ファームは同じ中身のページを飛ばすので、試し書きのあとに「全部」を書ける。 */
+enum {
+    MUPPI_STAGE_TEST1 = 1,   /* 試し書き 1：奇数のバンクに 128 バイト（ゲームの 0x4000〜0x407F）。バンクを切り替えない道 */
+    MUPPI_STAGE_TEST2 = 2,   /* 試し書き 2：偶数のバンクに 128 バイト（ゲームの 0x0000〜0x007F） */
+    MUPPI_STAGE_FULL  = 3    /* 全部（長さは 128 の倍数に FF でそろえる） */
+};
+/* rom・romSize：ゲームの ROM。block：置くブロック（3〜7）。buf：データを置く場所（全部なら romSize を 128 にそろえた大きさが要る）。
+   できたら MUPPI_WE_OK を返し、out を埋める（out->data は buf を指す）。 */
+int muppi_write_build_w1(const uint8_t *rom, uint32_t romSize, uint32_t block, int stage, const char *title,
+                         uint8_t *buf, uint32_t bufCap, MuppiWritePlan *out);
+
 #endif

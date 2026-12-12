@@ -6,3 +6,4 @@ CreateFileW
 ReadFile
 CloseHandle
 GetFileSizeEx
+GetModuleFileNameW

@@ -30,6 +30,29 @@ int main(void) {
     p = good(); p.flashStart = 0x7FF80; p.flashLen = 0x100; p.firstBlock = 3; p.blockCount = 2; CHECK(muppi_write_check_w1(&p) == MUPPI_WE_OK, "ブロックをまたぐときは 2");
     p = good(); p.flashLen = 0xA0000; p.blockCount = 5; CHECK(muppi_write_check_w1(&p) == MUPPI_WE_OK, "ブロック 3〜7 全部");
     CHECK(muppi_write_check_w1(0) == MUPPI_WE_FORMAT, "NULL は断る");
+
+    /* W1 の計画を作る：テトリス（32 KB）をブロック 3 に */
+    static uint8_t rom[0x8000], b[0x20000];
+    for (int i = 0; i < 0x8000; i++) rom[i] = (uint8_t)(i * 3 + 1);
+    MuppiWritePlan w;
+    CHECK(muppi_write_build_w1(rom, 0x8000, 3, MUPPI_STAGE_TEST1, "TETRIS", b, sizeof b, &w) == 0
+          && w.flashStart == 0x64000 && w.flashLen == 128 && w.firstBlock == 3 && w.blockCount == 1 && b[0] == rom[0x4000] && b[127] == rom[0x407F],
+          "試し書き 1：0x64000 に、ゲームの 0x4000〜 の 128 バイト");
+    CHECK(((w.flashStart >> 14) & 1) == 1, "試し書き 1 は奇数のバンク");
+    CHECK(muppi_write_build_w1(rom, 0x8000, 3, MUPPI_STAGE_TEST2, "TETRIS", b, sizeof b, &w) == 0
+          && w.flashStart == 0x60000 && w.flashLen == 128 && b[0] == rom[0] && ((w.flashStart >> 14) & 1) == 0,
+          "試し書き 2：0x60000（偶数のバンク）に、ゲームの先頭 128 バイト");
+    CHECK(muppi_write_build_w1(rom, 0x8000, 3, MUPPI_STAGE_FULL, "TETRIS", b, sizeof b, &w) == 0
+          && w.flashStart == 0x60000 && w.flashLen == 0x8000 && w.flags == 0 && b[0x7FFF] == rom[0x7FFF],
+          "全部：0x60000 から 32 KB、W2・W3 の印は立てない");
+    CHECK(muppi_write_build_w1(rom, 0x8000 + 5, 3, MUPPI_STAGE_FULL, "X", b, sizeof b, &w) == 0 && w.flashLen == 0x8080 && b[0x8005] == 0xFF,
+          "長さは 128 の倍数に FF でそろえる");
+    CHECK(muppi_write_build_w1(rom, 0x8000, 2, MUPPI_STAGE_FULL, "X", b, sizeof b, &w) == MUPPI_WE_RANGE, "ブロック 2 には作らない");
+    CHECK(muppi_write_build_w1(rom, 0x8000, 0, MUPPI_STAGE_TEST2, "X", b, sizeof b, &w) == MUPPI_WE_RANGE, "ブロック 0 には作らない");
+    CHECK(muppi_write_build_w1(rom, 0x8000, 8, MUPPI_STAGE_FULL, "X", b, sizeof b, &w) == MUPPI_WE_RANGE, "ブロック 8 はない");
+    CHECK(muppi_write_build_w1(rom, 0x40000, 7, MUPPI_STAGE_FULL, "X", b, sizeof b, &w) == MUPPI_WE_RANGE, "1 MB からはみ出すのは作らない");
+    CHECK(muppi_write_build_w1(rom, 0x8000, 3, MUPPI_STAGE_FULL, "X", b, 0x100, &w) == MUPPI_WE_FORMAT, "置き場所が足りなければ作らない");
+    CHECK(muppi_write_build_w1(rom, 0x8000, 3, 9, "X", b, sizeof b, &w) == MUPPI_WE_FORMAT, "知らない段は作らない");
     printf("muppi_write_test: %d OK, %d NG\n", npass, nfail);
     return nfail ? 1 : 0;
 }

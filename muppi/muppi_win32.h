@@ -97,6 +97,7 @@ __declspec(dllimport) HANDLE WINAPI CreateFileW(const WCHAR *, DWORD, DWORD, voi
 __declspec(dllimport) BOOL WINAPI ReadFile(HANDLE, void *, DWORD, DWORD *, void *);
 __declspec(dllimport) BOOL WINAPI CloseHandle(HANDLE);
 __declspec(dllimport) BOOL WINAPI GetFileSizeEx(HANDLE, int64_t *);
+__declspec(dllimport) DWORD WINAPI GetModuleFileNameW(HINSTANCE, WCHAR *, DWORD);
 
 #define RGB(r, g, b) ((COLORREF)((r) | ((g) << 8) | ((b) << 16)))
 #define LOWORD(x) ((WORD)((uintptr_t)(x) & 0xFFFF))
@@ -146,6 +147,7 @@ __declspec(dllimport) BOOL WINAPI GetFileSizeEx(HANDLE, int64_t *);
 #define CW_USEDEFAULT ((int)0x80000000)
 #define SW_SHOW 5
 #define GWLP_USERDATA (-21)
+#define MB_OK 0x0u
 #define MB_OKCANCEL 0x1u
 #define MB_ICONWARNING 0x30u
 #define MB_ICONINFORMATION 0x40u
