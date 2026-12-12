@@ -61,7 +61,7 @@ enum {
 int muppi_write_check_w1(const MuppiWritePlan *p);
 
 /* ---- 本体の口（Muppi が呼ぶ） ----
-   本体は MuppiPreview を呼ぶ前に、muppi.dll の muppi_set_writer(&writer) を呼んで登録する（登録しなければ、Muppi は書けないプレビューのまま）。
+   本体は MuppiPreview を呼ぶ前に、muppi.dll の muppi_set_write_callback(&writer) を呼んで登録する（登録しなければ、Muppi は書けないプレビューのまま）。
    submit は Muppi の画面（本体と同じスレッド）から呼ばれる。本体は呼ばれているあいだに plan->data を写し、
    控えのチェック・確認画面・writeFlash を受け持つ。戻ったあと、Muppi は plan のデータを使い回してよい。
    戻り値：0 = 受け取った。負 = 受け取らない（message に理由を UTF-8 で入れてよい。長さは messageCap まで、0 で終える）。 */
