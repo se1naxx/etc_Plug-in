@@ -11,10 +11,11 @@ TMP=$(mktemp -d)
 for d in user32 gdi32 comdlg32 kernel32; do llvm-dlltool -m i386:x86-64 -d ${d}_min.def -l "$TMP/${d}_min.lib"; done
 clang --target=x86_64-pc-windows-msvc -O2 -ffreestanding -fno-builtin -nostdlib -fuse-ld=lld -shared \
       -mno-stack-arg-probe -Wall -Wextra -Werror -Wl,/entry:_DllMainCRTStartup -Wl,/Brepro -Wl,/subsystem:windows \
-      -o "$OUT/muppi.dll" muppi_ui.c muppi_plan.c \
+      -o "$OUT/muppi.dll" muppi_ui.c muppi_plan.c muppi_write.c \
       "$TMP/user32_min.lib" "$TMP/gdi32_min.lib" "$TMP/comdlg32_min.lib" "$TMP/kernel32_min.lib"
 rm -rf "$TMP" "$OUT/muppi.lib"
 # テスト（Linux / macOS）：計画の決まり。画面は Windows で見る。
 if command -v cc >/dev/null 2>&1; then
   cc -std=c11 -O1 -Wall -Wextra -Werror -o /tmp/muppi_plan_test muppi_plan_test.c muppi_plan.c && /tmp/muppi_plan_test
+  cc -std=c11 -O1 -Wall -Wextra -Werror -o /tmp/muppi_write_test muppi_write_test.c muppi_write.c && /tmp/muppi_write_test
 fi
