@@ -108,21 +108,33 @@ int muppi_dir_record(uint32_t index, uint32_t block, uint32_t count, const char 
                      uint32_t year, uint32_t month, uint32_t day, uint32_t hour, uint32_t minute, uint32_t second,
                      const char mark[8], uint8_t out[512]);
 
-/* W2：地図に足すだけの計画を作る（本体はもう書いてあるゲーム）。項目は muppi_map_entry で作る */
-int muppi_write_build_w2(uint8_t cartType, uint32_t romSize, uint32_t ramSize, uint32_t block, uint32_t index,
-                         const char *title, MuppiWritePlan *out);
+/* W2：地図に足すだけの計画を作る（本体はもう書いてあるゲーム）。項目は muppi_map_entry で作る。
+   ramCode はヘッダーの 0x149、ramBlock はセーブの場所（8 KB 単位、muppi_map_sram_alloc で決める。セーブなしなら 0） */
+int muppi_write_build_w2(uint8_t cartType, uint32_t romSize, uint8_t ramCode, uint32_t block, uint32_t ramBlock,
+                         uint32_t index, const char *title, MuppiWritePlan *out);
 /* W2 の計画を確かめる（本体が使う）。flags は MUPPI_W_HAS_MAP だけ、flashLen = 0、項目番号 1〜7、
-   項目の 3 バイトが firstBlock・blockCount と合うこと。0 = 受け付けてよい */
+   作れる形の項目で、firstBlock・blockCount と合うこと。セーブは 128 KB（8 KB × 16）の中。0 = 受け付けてよい。
+   ほかの項目とのセーブの重なりは、地図を見て muppi_map_apply が確かめる */
 int muppi_write_check_w2(const MuppiWritePlan *p);
 
-/* W2：地図の項目（3 バイト）を作る。形は、リコのカートの地図・ミューズのシミュレーション・nocash の報告で合った読み方：
-     [0] = カートの種類（ビット 7〜5）・ROM の大きさ（ビット 4〜2、32 KB << n）・セーブの大きさ（ビット 1〜0）
-     [1] = 先頭の場所（32 KB 単位）  [2] = セーブの場所
-   今は実機と資料で見えた形だけ作る：セーブなしの ROM のみ（$00）・MBC1（$01）・MBC5（$19）。ほかは MUPPI_WE_FUTURE。
-   block はゲームの先頭ブロック（1〜7） */
-int muppi_map_entry(uint8_t cartType, uint32_t romSize, uint32_t ramSize, uint32_t block, uint8_t out[3]);
-/* W2：今の地図の前半 128 バイトに、項目 index（1〜7）を足した 128 バイトを作る。その項目が今 FF でなければ
-   MUPPI_WE_RANGE（上書きしない）。地図の形がおかしい（7F が 00 でない）なら MUPPI_WE_FORMAT */
+/* W2：地図の項目（3 バイト）。形は、リコのカートの地図・ミューズのシミュレーション・nesdev の報告
+   （nocash 2016-01-22・skaman 2016-01-14 #162532、実機で確かめる前の仮説）で合った読み方：
+     [0] = カートの種類（ビット 7〜5：なし 0・MBC1 1・MBC2 2・MBC3 3・MBC5 5）・ROM の大きさ（ビット 4〜2、32 KB << n）・
+           セーブの大きさの上 2 ビット（ビット 1〜0）
+     [1] = セーブの大きさの下 1 ビット（ビット 7）・先頭の場所（ビット 6〜0、32 KB 単位）
+     [2] = セーブの場所（8 KB 単位 × 4）
+   セーブの大きさ（3 ビット）：000 なし・001 MBC2 のセーブ・010 8 KB・011 32 KB
+   作るのは：ROM のみ（$00）・MBC1（$01〜$03）・MBC2（$05・$06）・MBC3（$11〜$13、時計なし）・MBC5（$19〜$1B、振動なし）。
+   セーブは 2 KB・8 KB（8 KB の枠）、32 KB、MBC2 のセーブだけ。時計つき・振動つき・64/128 KB のセーブは MUPPI_WE_FUTURE */
+int muppi_map_entry(uint8_t cartType, uint32_t romSize, uint8_t ramCode, uint32_t block, uint32_t ramBlock, uint8_t out[3]);
+/* ヘッダーの種類と RAM の大きさから、セーブの大きさの印（3 ビット）と使う枠の数（8 KB 単位）を出す。セーブなしは 0・0 */
+int muppi_save_code(uint8_t cartType, uint8_t ramCode, uint8_t *code, uint32_t *units);
+/* 地図の項目 0〜7 が使っているセーブの枠（8 KB × 16）に印をつける。項目どうしが重なる・はみ出すなら MUPPI_WE_FORMAT */
+int muppi_map_sram_used(const uint8_t map[128], uint8_t used[16]);
+/* units 個の空いた続いた枠を探す（32 KB は 4 の倍数の位置から）。空きがなければ MUPPI_WE_RANGE（容量の超過） */
+int muppi_map_sram_alloc(const uint8_t map[128], uint32_t units, uint32_t *ramBlock);
+/* W2：今の地図の前半 128 バイトに、項目 index（1〜7）を足した 128 バイトを作る。その項目が今 FF でない・
+   セーブがほかの項目と重なる・はみ出すなら MUPPI_WE_RANGE（上書きしない）。地図の形がおかしい（7F が 00 でない）なら MUPPI_WE_FORMAT */
 int muppi_map_apply(const uint8_t cur[128], uint32_t index, const uint8_t entry[3], uint8_t out[128]);
 
 /* 書く前に、読んだカート（1 MB）と計画を 128 バイトずつ比べる（ファームと同じ決まり。上の層でも止めるため）。

@@ -33,7 +33,7 @@ static HWND g_host;   /* 本体の窓。ムッピーの窓はどれもこれが�
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-#define MUPPI_VERSION L"0.4.0"
+#define MUPPI_VERSION L"0.4.1"
 #define MUPPI_VERSION_A "0.3"
 
 /* ------------------------------------------------------------------ 色と文字 */
@@ -965,7 +965,18 @@ static void main_submit_w2(HWND hw, int b) {
     const uint8_t *h = g_flash + (uint32_t)b * MUPPI_BLOCK_SIZE + 0x100;
     uint8_t type = h[0x47], romCode = h[0x48], ramCode = h[0x49];
     uint32_t romSize = romCode <= 5 ? (0x8000u << romCode) : 0;
-    uint32_t ramSize = ramCode ? 1 : 0;
+    /* セーブ：ヘッダーの種類と RAM の大きさから枠の数を出し、地図の項目が使っていない枠を割り当てる */
+    uint8_t scode = 0; uint32_t units = 0, ramBlock = 0;
+    {
+        int sr = muppi_save_code(type, ramCode, &scode, &units);
+        if (sr == MUPPI_WE_OK && units) sr = muppi_map_sram_alloc(g_map, units, &ramBlock);
+        if (sr != MUPPI_WE_OK) {
+            const WCHAR *m = sr == MUPPI_WE_RANGE ? L"セーブの空きが足りません（128 KB = 8 KB × 16 の枠が、ほかのゲームでうまっています）"
+                           : sr == MUPPI_WE_FORMAT ? L"今の地図で、ゲームどうしのセーブの場所が重なっています。地図がおかしいので登録しません"
+                           : L"この種類のセーブは、まだ地図の項目を作れません（時計つき・振動つき・64 KB 以上のセーブ）";
+            MessageBoxW(hw, m, L"地図に登録できません — ムッピー", MB_OK | MB_ICONWARNING); return;
+        }
+    }
     /* 項目番号：地図の項目が FF で、ディレクトリの欄も空いている、いちばん小さい番号（メニューの番号と地図の番号をそろえる） */
     int idx = 0;
     for (int i = 1; i <= 7 && !idx; i++) {
@@ -976,15 +987,19 @@ static void main_submit_w2(HWND hw, int b) {
     if (!idx) { MessageBoxW(hw, L"地図とディレクトリの両方が空いている番号がありません", L"地図に登録できません — ムッピー", MB_OK | MB_ICONWARNING); return; }
     static char title[17]; int k = 0; for (; k < 16 && M->B.ptitle[b][k]; k++) title[k] = M->B.ptitle[b][k]; title[k] = 0;
     MuppiWritePlan plan;
-    int rc = romSize ? muppi_write_build_w2(type, romSize, ramSize, (uint32_t)b, (uint32_t)idx, title[0] ? title : "GAME", &plan) : MUPPI_WE_FORMAT;
+    int rc = romSize ? muppi_write_build_w2(type, romSize, ramCode, (uint32_t)b, ramBlock, (uint32_t)idx, title[0] ? title : "GAME", &plan) : MUPPI_WE_FORMAT;
     if (rc != MUPPI_WE_OK) {
-        static const WCHAR *r[] = { L"", L"ゲームのヘッダーの形が分かりません", L"この種類のゲームは、まだ地図の項目を作れません（セーブあり・MBC3 などは、形を確かめてから）", L"範囲の外です", L"ブロックが合いません" };
+        static const WCHAR *r[] = { L"", L"ゲームのヘッダーの形が分かりません", L"この種類のゲームは、まだ地図の項目を作れません（時計つき・振動つきなど）", L"範囲の外です", L"ブロックが合いません" };
         MessageBoxW(hw, rc < 5 ? r[rc] : L"計画を作れませんでした", L"地図に登録できません — ムッピー", MB_OK | MB_ICONWARNING);
         return;
     }
     { WCHAR t[200], nm[20]; u8w(title, nm, 20);
-      wsprintfW(t, L"地図の項目 %d に「%s」（ブロック %d、%d ブロック）を登録する計画を本体に渡します（項目 %02X %02X %02X）",
-                idx, nm, b, (int)plan.blockCount, plan.mapEntry[0], plan.mapEntry[1], plan.mapEntry[2]);
+      WCHAR sv[60];
+      if (scode == 1) wsprintfW(sv, L"MBC2 のセーブを %d 番の枠に", (int)ramBlock);
+      else if (units) wsprintfW(sv, L"セーブ %d KB を %d 番の枠から", (int)(units * 8), (int)ramBlock);
+      else wsprintfW(sv, L"セーブなし");
+      wsprintfW(t, L"地図の項目 %d に「%s」（ブロック %d、%d ブロック、%s）を登録する計画を本体に渡します（項目 %02X %02X %02X）",
+                idx, nm, b, (int)plan.blockCount, sv, plan.mapEntry[0], plan.mapEntry[1], plan.mapEntry[2]);
       log_add(M->log, t); }
     static char msg[1024]; msg[0] = 0;
     int st = g_wr.submit(g_wr.user, &plan, msg, sizeof msg);
