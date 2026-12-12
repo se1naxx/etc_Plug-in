@@ -327,7 +327,7 @@ int mr_write_flash(Mrp1Client *c, const DumperHost *h, uint32_t start, const uin
         cdj_str_s(&b, "）。そこで止めました。照合が合ったのは先頭から "); cdj_str_u(&b, *written); cdj_str_s(&b, " バイト");
         hlog(h, m); return DUMPER_E_DEVICE;
     }
-    if (st == MRP1_E_RANGE) { hlog(h, "書く場所が空き（全部 FF）ではありませんでした。そこには書いていません"); return DUMPER_E_DEVICE; }
+    if (st == MRP1_E_RANGE) { hlog(h, "書く場所が、空き（全部 FF）でも、書こうとした中身と同じでもありませんでした。そこには書いていません"); return DUMPER_E_DEVICE; }
     if (st == MRP1_E_UNSUPPORTED) { hlog(h, "ファームが「書いてよいカートではない」と断りました。カートには何も書いていません"); return DUMPER_E_UNSUPPORTED; }
     return fail(c, h, st, "フラッシュに書けませんでした");
 }

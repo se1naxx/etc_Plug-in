@@ -238,9 +238,13 @@ static void t_write_flash(void) {
     CHECK(rc == DUMPER_E_UNSUPPORTED && fk.gbTriggers == trig, "128 の倍数でない番地は DLL が断る");
     rc = c.api->writeFlash(c.s, &c.h, &k, 0xFFF80, data, 0x100, &w);
     CHECK(rc == DUMPER_E_UNSUPPORTED && fk.gbTriggers == trig, "1 MB を超えるのは DLL が断る");
-    /* 空きでないところ：ファームが断る */
+    /* 同じ中身：書かずに成功 */
     rc = c.api->writeFlash(c.s, &c.h, &k, 0x60000, data, 0x80, &w);
-    CHECK(rc == DUMPER_E_DEVICE && w == 0 && any_log(&c.r, "空き（全部 FF）ではありませんでした"), "空きでないところには書かない（%d）", rc);
+    CHECK(rc == 0 && w == 0x80 && fk.gbTriggers == trig, "同じ中身なら書かずに済む（%d）", rc);
+    /* 空きでも同じでもないところ：ファームが断る */
+    static uint8_t other[0x80]; memset(other, 0x5A, sizeof other);
+    rc = c.api->writeFlash(c.s, &c.h, &k, 0x60000, other, 0x80, &w);
+    CHECK(rc == DUMPER_E_DEVICE && w == 0 && any_log(&c.r, "書こうとした中身と同じでもありませんでした"), "空きでないところには書かない（%d）", rc);
     /* 読み戻しが合わない：その場で止める */
     fk.gbProgFail = 1;
     rc = c.api->writeFlash(c.s, &c.h, &k, 0x70000, data, 0x8000, &w);
