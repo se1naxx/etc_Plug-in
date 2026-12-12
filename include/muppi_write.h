@@ -66,10 +66,20 @@ int muppi_write_check_w1(const MuppiWritePlan *p);
    控えのチェック・確認画面・writeFlash を受け持つ。戻ったあと、Muppi は plan のデータを使い回してよい。
    戻り値：0 = 受け取った。負 = 受け取らない（message に理由を UTF-8 で入れてよい。長さは messageCap まで、0 で終える）。 */
 typedef struct MuppiWriter {
-    uint32_t structSize;   /* = sizeof(MuppiWriter) */
+    uint32_t structSize;   /* = sizeof(MuppiWriter)。後ろに足した欄はこれで確かめる */
     void *user;
     int (*submit)(void *user, const MuppiWritePlan *plan, char *message, uint32_t messageCap);
+
+    /* ↓ 2026-12-12 追加（リコの指摘：開いただけで中身を出さない。「更新」で実カートを読んでから出す）
+       portName：本体の吸い出し機のポート名を out に UTF-8 で入れる（例 "COM5"）。決まっていなければ 0 を返す。
+       readCart：本体が吸い出し機で実カートのフラッシュ全部（GB メモリなら 1 MB）を読んで buf に入れる。
+                 Muppi の「更新」から呼ばれる。0 = 読めた（*size に大きさ）、負 = 読めない（message に理由）。
+                 読むだけ。本体は進み具合を出してよい。 */
+    int (*portName)(void *user, char *out, uint32_t cap);
+    int (*readCart)(void *user, uint8_t *buf, uint32_t cap, uint32_t *size, char *message, uint32_t messageCap);
 } MuppiWriter;
+#define MUPPI_WRITER_HAS(w, field) \
+    ((w)->structSize >= offsetof(MuppiWriter, field) + sizeof((w)->field) && (w)->field != NULL)
 
 /* ---- W1 の計画を作る（Muppi が使う） ----
    段：実機で 1 段ずつ確かめるため。ファームは同じ中身のページを飛ばすので、試し書きのあとに「全部」を書ける。 */
