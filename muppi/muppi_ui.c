@@ -33,7 +33,7 @@ static HWND g_host;   /* 本体の窓。ムッピーの窓はどれもこれが�
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-#define MUPPI_VERSION L"0.4.2"
+#define MUPPI_VERSION L"0.4.3"
 #define MUPPI_VERSION_A "0.3"
 
 /* ------------------------------------------------------------------ 色と文字 */
@@ -185,8 +185,9 @@ static void blk_paint(HWND hw, Blocks *B) {
     /* ゲーム：1 ブロックに 1 枚（8 枚の形を保つ）。2 ブロック以上のゲームは、どの枚にも名前と「1/2」を出す */
     for (int g = 0; g < p->count; g++) {
         int b0 = L->blockOf[g], n = p->games[g].blocks;
-        WCHAR name[40], sz[24], sv[24], base[80];
+        WCHAR name[48], sz[24], sv[24], base[80];
         u8w(p->names[g], name, 40);
+        if (p->muppi[g]) { int k = 0; while (name[k]) k++; const WCHAR *mk = L"（Muppi）"; for (int i = 0; mk[i] && k < 47; i++) name[k++] = mk[i]; name[k] = 0; }
         size_text(p->games[g].romSize, sz);
         if (p->games[g].ramSize) size_text(p->games[g].ramSize, sv); else wsprintfW(sv, L"なし");
         int over = 0; for (int k = 0; k < n && b0 + k < MUPPI_BLOCKS; k++) if (B->partial[b0 + k]) over = 1;
@@ -906,8 +907,12 @@ static void main_show_cart(uint32_t size) {
         int nm = 0;
         for (int n = 1; n <= MUPPI_MAX_TITLES; n++) {
             const uint8_t *slot = g_flash + 0x1C000 + 0x200 * n;
-            if (slot[0] == n && muppi_dir_has_mark(slot)) nm++;
+            if (slot[0] == n && muppi_dir_has_mark(slot)) {
+                nm++;
+                for (int g = 0; g < p.count; g++) if (p.at[g] == slot[1]) p.muppi[g] = 1;   /* その欄のゲーム */
+            }
         }
+        M->cart = p;
         if (nm) { wsprintfW(t, L"そのうちムッピーで書いたゲーム（印 " L"MUPPI" L"）：%d 本", nm); log_add(M->log, t); }
     }
     {   /* ディレクトリにないブロックでも、FF でなければ「メニューに未登録」と出す（空きと言わない。計画でも使わない） */

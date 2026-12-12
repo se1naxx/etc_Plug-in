@@ -77,7 +77,7 @@ static void name_from_title(char *dst, const char *title) {
 
 int muppi_plan_add(MuppiPlan *p, const MuppiRom *r) {
     if (p->count >= MUPPI_MAX_TITLES) return 0;
-    p->games[p->count] = *r; p->at[p->count] = 0;
+    p->games[p->count] = *r; p->at[p->count] = 0; p->muppi[p->count] = 0;
     name_from_title(p->names[p->count], r->title[0] ? r->title : "GAME");
     p->count++;
     return 1;
@@ -86,23 +86,23 @@ int muppi_plan_add(MuppiPlan *p, const MuppiRom *r) {
 void muppi_plan_remove(MuppiPlan *p, int i) {
     if (i < 0 || i >= p->count) return;
     for (int k = i; k + 1 < p->count; k++) {
-        p->games[k] = p->games[k + 1]; p->at[k] = p->at[k + 1];
+        p->games[k] = p->games[k + 1]; p->at[k] = p->at[k + 1]; p->muppi[k] = p->muppi[k + 1];
         for (int c = 0; c < 33; c++) p->names[k][c] = p->names[k + 1][c];
     }
     p->count--;
-    p->at[p->count] = 0;
+    p->at[p->count] = 0; p->muppi[p->count] = 0;
 }
 
 void muppi_plan_move(MuppiPlan *p, int i, int to) {
     if (i < 0 || i >= p->count || to < 0 || to >= p->count || i == to) return;
-    MuppiRom g = p->games[i]; char nm[33];
+    MuppiRom g = p->games[i]; char nm[33]; uint8_t mu = p->muppi[i];
     for (int c = 0; c < 33; c++) nm[c] = p->names[i][c];
     int step = to > i ? 1 : -1;
     for (int k = i; k != to; k += step) {
-        p->games[k] = p->games[k + step];
+        p->games[k] = p->games[k + step]; p->muppi[k] = p->muppi[k + step];
         for (int c = 0; c < 33; c++) p->names[k][c] = p->names[k + step][c];
     }
-    p->games[to] = g;
+    p->games[to] = g; p->muppi[to] = mu;
     for (int c = 0; c < 33; c++) p->names[to][c] = nm[c];
     for (int k = 0; k < MUPPI_MAX_TITLES; k++) p->at[k] = 0;   /* 並べ替えたら全部を置き直す（書き直す） */
 }

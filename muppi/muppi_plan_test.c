@@ -168,6 +168,19 @@ int main(void) {
     printf("ムッピーの計画のテスト\n");
     t_rom();
     t_layout();
+    /* ムッピーの印の目じるしは、並べ替え・外すでもゲームについていく */
+    {
+        MuppiPlan q; memset(&q, 0, sizeof q); q.mode = MUPPI_MODE_MENU;
+        MuppiRom a = make("A", 0x01, 0x20000, 0, 0, 1), b2 = make("B", 0x01, 0x20000, 0, 0, 1), c2 = make("C", 0x01, 0x20000, 0, 0, 1);
+        muppi_plan_add(&q, &a); muppi_plan_add(&q, &b2); muppi_plan_add(&q, &c2);
+        q.muppi[1] = 1;
+        muppi_plan_move(&q, 1, 2);
+        CHECK(q.muppi[2] == 1 && q.muppi[1] == 0 && q.names[2][0] == 'B', "並べ替えても印の目じるしはゲームについていく");
+        muppi_plan_remove(&q, 0);
+        CHECK(q.muppi[1] == 1 && q.muppi[2] == 0 && q.count == 2, "外しても印の目じるしはゲームについていく");
+        muppi_plan_add(&q, &a);
+        CHECK(q.muppi[2] == 0, "新しく足したゲームには印の目じるしはない");
+    }
     printf("%d 項目 OK、%d 項目 NG\n", npass, nfail);
     return nfail ? 1 : 0;
 }
