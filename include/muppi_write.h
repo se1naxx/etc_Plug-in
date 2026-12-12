@@ -1,0 +1,109 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
+ * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
+/* muppi_write.h — ムッピーが本体に渡す「書き込みの計画」（★下書き v1、2026-12-12 Claude、ミューズと合意した形）
+ *
+ * 流れ：Muppi が計画を作る → 本体が確かめる（控え・確認画面）→ ダンパーの writeFlash → ファーム（MusashiRipper）。
+ * 三層の境界：
+ *   - Muppi は計画するだけ。「書いていいカートだ」という主張は持たない（カートの見分けは本体とダンパーとファームがする）
+ *   - 本体は、控え（.gbc・.sav・.map）があるかを確かめ、確認画面を出してから writeFlash を呼ぶ
+ *   - ダンパーとファームは、範囲と書いてよいカートかを、それぞれもう一度確かめる
+ * 版と大きさ：version と structSize を先頭に置き、伸ばすときは末尾に足す（ダンパーの口と同じ流儀）。
+ * W1 の本体は、W2・W3 の印（flags）が立っていたら断る。将来の欄を黙って無視しないため。
+ * libc を使わない。 */
+#ifndef MUPPI_WRITE_H
+#define MUPPI_WRITE_H
+#include <stdint.h>
+#include <stddef.h>
+
+#define MUPPI_WRITE_VERSION 1
+
+#define MUPPI_W_HAS_MAP 0x01u   /* W2：地図の項目を足す（W1 の本体は、立っていたら断る） */
+#define MUPPI_W_HAS_DIR 0x02u   /* W3：ディレクトリの欄を書く（W1 の本体は、立っていたら断る） */
+
+#define MUPPI_W_BLOCK   0x20000u   /* 128 KB */
+#define MUPPI_W_PAGE    128u
+#define MUPPI_W_MIN     0x60000u   /* ブロック 3。W1 で書けるのはここから（MusashiRipper の MRP1_FLASH_MIN と同じ） */
+#define MUPPI_W_END     0x100000u
+
+typedef struct MuppiWritePlan {
+    uint32_t version;      /* = MUPPI_WRITE_VERSION */
+    uint32_t structSize;   /* = sizeof(MuppiWritePlan)。後ろに足した欄はこれで確かめる */
+    uint32_t flags;        /* MUPPI_W_HAS_*。W1 だけなら 0 */
+
+    /* W1：本体（ゲームのデータ）を空きブロックに書く */
+    uint32_t flashStart;   /* フラッシュの番地（128 の倍数、MUPPI_W_MIN 以上） */
+    uint32_t flashLen;     /* 長さ（128 の倍数） */
+    const uint8_t *data;   /* flashLen バイト */
+    uint32_t firstBlock;   /* 確認画面用。flashStart から出した値と違えば本体が断る */
+    uint32_t blockCount;   /* 確認画面用。flashStart・flashLen から出した値と違えば本体が断る */
+    const char *title;     /* 確認画面に出すゲームの名前（UTF-8） */
+
+    /* W2（今は使わない。flags に MUPPI_W_HAS_MAP がなければ見ない） */
+    uint32_t mapIndex;     /* 項目番号（1〜7） */
+    uint8_t  mapEntry[3];  /* 項目の 3 バイト */
+    uint8_t  reserved0;
+
+    /* W3（今は使わない。flags に MUPPI_W_HAS_DIR がなければ見ない） */
+    uint32_t dirSlot;      /* 欄の番号（1〜7） */
+    const uint8_t *dirRecord;   /* 512 バイト。+0x1BF〜の 26 バイトに日時と MUPPI001 の印 */
+} MuppiWritePlan;
+
+/* 計画の形と W1 の範囲を確かめる（本体が使う。ダンパー・ファームの確認とは別に、本体の段で断るため）。
+   0 = W1 として受け付けてよい。それ以外は断る理由（下の MUPPI_WE_*）。 */
+enum {
+    MUPPI_WE_OK = 0,
+    MUPPI_WE_FORMAT,      /* 版・大きさ・NULL がおかしい */
+    MUPPI_WE_FUTURE,      /* W2・W3 の印が立っている（この本体はまだ書けない） */
+    MUPPI_WE_RANGE,       /* 範囲の外・128 の倍数でない */
+    MUPPI_WE_MISMATCH     /* firstBlock・blockCount が番地と合わない */
+};
+int muppi_write_check_w1(const MuppiWritePlan *p);
+
+/* ---- 本体の口（Muppi が呼ぶ） ----
+   本体は MuppiPreview を呼ぶ前に、muppi.dll の muppi_set_write_callback(&writer) を呼んで登録する（登録しなければ、Muppi は書けないプレビューのまま）。
+   submit は Muppi の画面（本体と同じスレッド）から呼ばれる。本体は呼ばれているあいだに plan->data を写し、
+   控えのチェック・確認画面・writeFlash を受け持つ。戻ったあと、Muppi は plan のデータを使い回してよい。
+   戻り値：0 = 受け取った。負 = 受け取らない（message に理由を UTF-8 で入れてよい。長さは messageCap まで、0 で終える）。 */
+typedef struct MuppiWriter {
+    uint32_t structSize;   /* = sizeof(MuppiWriter)。後ろに足した欄はこれで確かめる */
+    void *user;
+    int (*submit)(void *user, const MuppiWritePlan *plan, char *message, uint32_t messageCap);
+
+    /* ↓ 2026-12-12 追加（リコの指摘：開いただけで中身を出さない。「更新」で実カートを読んでから出す）
+       portName：本体の吸い出し機のポート名を out に UTF-8 で入れる（例 "COM5"）。決まっていなければ 0 を返す。
+       readCart：本体が吸い出し機で実カートのフラッシュ全部（GB メモリなら 1 MB）を読んで buf に入れる。
+                 Muppi の「更新」から呼ばれる。0 = 読めた（*size に大きさ）、負 = 読めない（message に理由）。
+                 読むだけ。本体は進み具合を出してよい。 */
+    int (*portName)(void *user, char *out, uint32_t cap);
+    int (*readCart)(void *user, uint8_t *buf, uint32_t cap, uint32_t *size, char *message, uint32_t messageCap);
+
+    /* ↓ 2026-12-12 追加（リコ承認）：ムッピーの「全部を保存（バックアップ）」から呼ぶ。控えを取るための読み出し。
+       kind：MUPPI_BK_ROM（フラッシュ全部、1 MB）・MUPPI_BK_SAVE（セーブ 128 KB）・MUPPI_BK_MAP（隠れた地図 256 バイト）。
+       0 = 読めた（*size に大きさ）、負 = 読めない（message に理由）。読むだけ。保存先と名前はムッピーが決める */
+    int (*readBackup)(void *user, uint32_t kind, uint8_t *buf, uint32_t cap, uint32_t *size, char *message, uint32_t messageCap);
+} MuppiWriter;
+enum { MUPPI_BK_ROM = 0, MUPPI_BK_SAVE = 1, MUPPI_BK_MAP = 2 };
+#define MUPPI_WRITER_HAS(w, field) \
+    ((w)->structSize >= offsetof(MuppiWriter, field) + sizeof((w)->field) && (w)->field != NULL)
+
+/* ---- W1 の計画を作る（Muppi が使う） ----
+   段：実機で 1 段ずつ確かめるため。ファームは同じ中身のページを飛ばすので、試し書きのあとに「全部」を書ける。 */
+enum {
+    MUPPI_STAGE_TEST1 = 1,   /* 試し書き 1：奇数のバンクに 128 バイト（ゲームの 0x4000〜0x407F）。バンクを切り替えない道 */
+    MUPPI_STAGE_TEST2 = 2,   /* 試し書き 2：偶数のバンクに 128 バイト（ゲームの 0x0000〜0x007F） */
+    MUPPI_STAGE_FULL  = 3    /* 全部（長さは 128 の倍数に FF でそろえる） */
+};
+/* rom・romSize：ゲームの ROM。block：置くブロック（3〜7）。buf：データを置く場所（全部なら romSize を 128 にそろえた大きさが要る）。
+   できたら MUPPI_WE_OK を返し、out を埋める（out->data は buf を指す）。 */
+/* 書く前に、読んだカート（1 MB）と計画を 128 バイトずつ比べる（ファームと同じ決まり。上の層でも止めるため）。
+   答え：MUPPI_PRE_NEW（全部 FF）・MUPPI_PRE_RESUME（書いたページと FF だけ。続きから）・
+   MUPPI_PRE_SAME（もう全部同じ。書く必要なし）・MUPPI_PRE_CONFLICT（FF でも同じでもないページがある。書かない）
+   CONFLICT のとき *where に最初のページの番地 */
+enum { MUPPI_PRE_NEW = 0, MUPPI_PRE_RESUME = 1, MUPPI_PRE_SAME = 2, MUPPI_PRE_CONFLICT = 3 };
+int muppi_write_precheck(const uint8_t *flash, uint32_t flashSize, const MuppiWritePlan *p, uint32_t *where);
+
+int muppi_write_build_w1(const uint8_t *rom, uint32_t romSize, uint32_t block, int stage, const char *title,
+                         uint8_t *buf, uint32_t bufCap, MuppiWritePlan *out);
+
+#endif

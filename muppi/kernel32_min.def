@@ -6,3 +6,11 @@ CreateFileW
 ReadFile
 CloseHandle
 GetFileSizeEx
+GetModuleFileNameW
+GetLastError
+WriteFile
+FlushFileBuffers
+MoveFileW
+DeleteFileW
+GetLocalTime
+GetFileAttributesW

@@ -48,6 +48,8 @@ typedef struct MuppiPlan {
     int       count;                      /* ゲームの数 */
     MuppiRom  games[MUPPI_MAX_TITLES];
     char      names[MUPPI_MAX_TITLES][33]; /* メニューに出す名前（UTF-8） */
+    uint8_t   reserved[MUPPI_BLOCKS];      /* 1：ディレクトリにないが FF ではない（メニューに未登録）。計画では使わない */
+    uint8_t   at[MUPPI_MAX_TITLES];        /* カートで読んだゲームの本当の先頭ブロック（0 = 計画で決める）。すき間があってもずらさない */
 } MuppiPlan;
 
 /* 計画の数え。blockOf[g] = ゲーム g の最初のブロック（メニューつきなら 1 から） */
@@ -63,5 +65,11 @@ void muppi_layout(const MuppiPlan *p, MuppiLayout *out);
 int  muppi_plan_add(MuppiPlan *p, const MuppiRom *r);   /* 足せたら 1（数はまだ確かめない。muppi_layout が判定） */
 void muppi_plan_remove(MuppiPlan *p, int i);
 void muppi_plan_move(MuppiPlan *p, int i, int to);
+
+/* 本当のカート（吸い出した 1 MB）から、今の中身を読む。メニュー（タイトル「NP M-MENU」）のディレクトリ
+   （0x1C000 + 0x200 × n の欄 1〜7：[0] 欄番号、[1] 最初のブロック、[3] ブロック数）とゲームのヘッダーを見る。
+   戻り値：ゲームの数（0〜7）。-1 = GB メモリのメニューではない、-2 = ディレクトリがおかしい（すき間・はみ出し）。
+   名前はヘッダーの英数字のタイトル（メニューの絵の名前は使わない）。 */
+int muppi_cart_from_flash(const uint8_t *flash, uint32_t size, MuppiPlan *p);
 
 #endif

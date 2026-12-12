@@ -97,6 +97,15 @@ __declspec(dllimport) HANDLE WINAPI CreateFileW(const WCHAR *, DWORD, DWORD, voi
 __declspec(dllimport) BOOL WINAPI ReadFile(HANDLE, void *, DWORD, DWORD *, void *);
 __declspec(dllimport) BOOL WINAPI CloseHandle(HANDLE);
 __declspec(dllimport) BOOL WINAPI GetFileSizeEx(HANDLE, int64_t *);
+__declspec(dllimport) DWORD WINAPI GetModuleFileNameW(HINSTANCE, WCHAR *, DWORD);
+__declspec(dllimport) DWORD WINAPI GetLastError(void);
+__declspec(dllimport) BOOL WINAPI WriteFile(HANDLE, const void *, DWORD, DWORD *, void *);
+__declspec(dllimport) BOOL WINAPI FlushFileBuffers(HANDLE);
+__declspec(dllimport) BOOL WINAPI MoveFileW(const WCHAR *, const WCHAR *);
+__declspec(dllimport) BOOL WINAPI DeleteFileW(const WCHAR *);
+typedef struct { WORD wYear, wMonth, wDayOfWeek, wDay, wHour, wMinute, wSecond, wMilliseconds; } SYSTEMTIME;
+__declspec(dllimport) void WINAPI GetLocalTime(SYSTEMTIME *);
+__declspec(dllimport) DWORD WINAPI GetFileAttributesW(const WCHAR *);
 
 #define RGB(r, g, b) ((COLORREF)((r) | ((g) << 8) | ((b) << 16)))
 #define LOWORD(x) ((WORD)((uintptr_t)(x) & 0xFFFF))
@@ -146,6 +155,7 @@ __declspec(dllimport) BOOL WINAPI GetFileSizeEx(HANDLE, int64_t *);
 #define CW_USEDEFAULT ((int)0x80000000)
 #define SW_SHOW 5
 #define GWLP_USERDATA (-21)
+#define MB_OK 0x0u
 #define MB_OKCANCEL 0x1u
 #define MB_ICONWARNING 0x30u
 #define MB_ICONINFORMATION 0x40u
@@ -172,6 +182,10 @@ __declspec(dllimport) BOOL WINAPI GetFileSizeEx(HANDLE, int64_t *);
 #define GENERIC_READ 0x80000000u
 #define FILE_SHARE_READ 0x1u
 #define OPEN_EXISTING 3u
+#define FILE_SHARE_WRITE 0x2u
+#define GENERIC_WRITE 0x40000000u
+#define CREATE_ALWAYS 2u
+#define INVALID_FILE_ATTRIBUTES 0xFFFFFFFFu
 #define INVALID_HANDLE_VALUE ((HANDLE)(intptr_t)-1)
 #define IDC_ARROW ((const WCHAR *)(uintptr_t)32512)
 #define COLOR_BTNFACE 15

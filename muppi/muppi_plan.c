@@ -77,7 +77,7 @@ static void name_from_title(char *dst, const char *title) {
 
 int muppi_plan_add(MuppiPlan *p, const MuppiRom *r) {
     if (p->count >= MUPPI_MAX_TITLES) return 0;
-    p->games[p->count] = *r;
+    p->games[p->count] = *r; p->at[p->count] = 0;
     name_from_title(p->names[p->count], r->title[0] ? r->title : "GAME");
     p->count++;
     return 1;
@@ -86,10 +86,11 @@ int muppi_plan_add(MuppiPlan *p, const MuppiRom *r) {
 void muppi_plan_remove(MuppiPlan *p, int i) {
     if (i < 0 || i >= p->count) return;
     for (int k = i; k + 1 < p->count; k++) {
-        p->games[k] = p->games[k + 1];
+        p->games[k] = p->games[k + 1]; p->at[k] = p->at[k + 1];
         for (int c = 0; c < 33; c++) p->names[k][c] = p->names[k + 1][c];
     }
     p->count--;
+    p->at[p->count] = 0;
 }
 
 void muppi_plan_move(MuppiPlan *p, int i, int to) {
@@ -103,19 +104,29 @@ void muppi_plan_move(MuppiPlan *p, int i, int to) {
     }
     p->games[to] = g;
     for (int c = 0; c < 33; c++) p->names[to][c] = nm[c];
+    for (int k = 0; k < MUPPI_MAX_TITLES; k++) p->at[k] = 0;   /* 並べ替えたら全部を置き直す（書き直す） */
 }
 
 void muppi_layout(const MuppiPlan *p, MuppiLayout *o) {
     for (unsigned i = 0; i < sizeof *o; i++) ((uint8_t *)o)[i] = 0;
     int first = p->mode == MUPPI_MODE_MENU ? 1 : 0;
     int b = first, s = 0;
+    int useRes = p->mode == MUPPI_MODE_MENU;   /* メニューに未登録のブロックは飛ばす（消す命令がないので上に書けない） */
     for (int g = 0; g < p->count; g++) {
+        if (useRes && p->at[g] && p->at[g] >= b) { b = p->at[g]; goto placed; }   /* カートで読んだゲーム：本当の場所 */
+        for (;;) {   /* g が入る、未登録を含まない続いたブロックを探す */
+            int ok = 1;
+            for (int k = 0; k < p->games[g].blocks && b + k < MUPPI_BLOCKS; k++) if (useRes && p->reserved[b + k]) { ok = 0; b = b + k + 1; break; }
+            if (ok) break;
+        }
+    placed:
         o->blockOf[g] = (uint8_t)b;
         b += p->games[g].blocks;
         s += p->games[g].saveUnits;
     }
     o->usedBlocks = b;
     o->freeBlocks = MUPPI_BLOCKS - b;
+    if (useRes) for (int k = b; k < MUPPI_BLOCKS; k++) if (p->reserved[k]) o->freeBlocks--;
     o->usedSaveUnits = s;
     o->freeSaveUnits = MUPPI_SAVE_UNITS - s;
     for (int g = 0; g < p->count; g++)
@@ -134,4 +145,41 @@ void muppi_layout(const MuppiPlan *p, MuppiLayout *o) {
         if (!p->games[g].headerOk) { o->warning = "ヘッダーのチェックサムが合わないゲームがあります（書くときに直せます）"; break; }
         if (p->games[g].compat == MUPPI_WARN) { o->warning = p->games[g].note; break; }
     }
+}
+
+int muppi_cart_from_flash(const uint8_t *f, uint32_t size, MuppiPlan *p) {
+    static const char menu[] = "NP M-MENU";
+    for (unsigned i = 0; i < sizeof *p; i++) ((uint8_t *)p)[i] = 0;
+    p->mode = MUPPI_MODE_MENU;
+    if (!f || size != MUPPI_BLOCKS * MUPPI_BLOCK_SIZE) return -1;
+    for (int i = 0; menu[i]; i++) if (f[0x134 + i] != (uint8_t)menu[i]) return -1;
+    int next = 1;
+    for (int n = 1; n <= MUPPI_MAX_TITLES; n++) {
+        const uint8_t *slot = f + 0x1C000 + 0x200 * n;
+        if (slot[0] != n) continue;                      /* 空き（FF）の欄 */
+        int blk = slot[1], cnt = slot[3];
+        /* すき間（前のゲームのあとを飛ばす）はメニューが受け付ける（2026-12-12 ミューズのシミュレーション）。重なり・逆戻りは断る */
+        if (blk < next || cnt < 1 || blk + cnt > MUPPI_BLOCKS) return -2;
+        MuppiRom r;
+        if (!muppi_rom_info(f + (uint32_t)blk * MUPPI_BLOCK_SIZE, (uint32_t)cnt * MUPPI_BLOCK_SIZE, &r)) return -2;
+        int g = p->count;
+        p->games[g] = r; p->at[g] = (uint8_t)blk;
+        int k = 0; for (; r.title[k] && k < 32; k++) p->names[g][k] = r.title[k];
+        p->names[g][k] = 0;
+        p->count++;
+        next = blk + cnt;
+    }
+    {   /* ディレクトリにないのに FF ではないブロック（すき間も、最後のゲームのあとも） */
+        uint8_t used[MUPPI_BLOCKS] = { 1 };
+        for (int n = 1; n <= MUPPI_MAX_TITLES; n++) {
+            const uint8_t *slot = f + 0x1C000 + 0x200 * n;
+            if (slot[0] != n) continue;
+            for (int k = 0; k < slot[3]; k++) used[slot[1] + k] = 1;
+        }
+        for (int b = 1; b < MUPPI_BLOCKS; b++) {
+            if (used[b]) continue;
+            for (uint32_t i = 0; i < MUPPI_BLOCK_SIZE; i++) if (f[(uint32_t)b * MUPPI_BLOCK_SIZE + i] != 0xFF) { p->reserved[b] = 1; break; }
+        }
+    }
+    return p->count;
 }

@@ -101,7 +101,70 @@ static void t_layout(void) {
     CHECK(L.error && strstr(L.error, "セーブ"), "セーブ 20 > 16 は書けない");
 }
 
+
+/* 本当のカート（1 MB）から今の中身を読む */
+static void t_cart(void) {
+    static uint8_t f[0x100000];
+    memset(f, 0xFF, sizeof f);
+    memcpy(f + 0x134, "NP M-MENU  MENU", 15);
+    f[0x1C000] = 0;
+    uint8_t *s1 = f + 0x1C200; s1[0] = 1; s1[1] = 1; s1[2] = 0; s1[3] = 2;
+    memset(f + 0x20000, 0, 0x8000);
+    uint8_t *h = f + 0x20100; memcpy(h + 0x34, "HOSHINOKA-BI", 12); h[0x47] = 0x01; h[0x48] = 0x03; h[0x49] = 0;
+    muppi_fix_header(f + 0x20000);
+    MuppiPlan p;
+    CHECK(muppi_cart_from_flash(f, sizeof f, &p) == 1 && p.count == 1 && strcmp(p.names[0], "HOSHINOKA-BI") == 0 && p.games[0].blocks == 2,
+          "メニュー＋カービィ（2 ブロック）");
+    MuppiLayout L; muppi_layout(&p, &L);
+    CHECK(L.usedBlocks == 3 && L.freeBlocks == 5, "空きは 5 ブロック（あきメモリの画面と同じ）");
+    MuppiRom t = make("TETRIS", 0x00, 32768, 0, 0, 1);
+    muppi_plan_add(&p, &t); muppi_layout(&p, &L);
+    CHECK(L.blockOf[1] == 3, "次に足すゲームはブロック 3 から");
+    /* ブロック 3 にメニューに未登録のデータ（W1 で書いたあと）：次のゲームはブロック 4 から */
+    f[0x60000] = 0x12;
+    CHECK(muppi_cart_from_flash(f, sizeof f, &p) == 1 && p.reserved[3] == 1 && p.reserved[4] == 0 && p.reserved[1] == 0, "未登録のブロックが分かる");
+    muppi_layout(&p, &L);
+    CHECK(L.freeBlocks == 4, "未登録のブロックは空きに数えない（%d）", L.freeBlocks);
+    muppi_plan_add(&p, &t); muppi_layout(&p, &L);
+    CHECK(L.blockOf[1] == 4 && !L.error, "次に足すゲームはブロック 4 から（%d）", L.blockOf[1]);
+    { MuppiRom big = make("BIG", 0x19, 0x80000, 0, 0, 1); muppi_plan_add(&p, &big); muppi_layout(&p, &L);
+      CHECK(L.error && L.freeBlocks < 0, "未登録をよけると入らない大きさは断る（%d）", L.freeBlocks); }
+    p.mode = MUPPI_MODE_DIRECT; p.count = 0; { MuppiRom e = make("E", 0x19, 0x100000, 0, 0, 1); muppi_plan_add(&p, &e); }
+    muppi_layout(&p, &L);
+    CHECK(L.blockOf[0] == 0 && L.freeBlocks == 0, "直接起動（全部書く）は未登録を気にしない");
+    f[0x60000] = 0xFF;
+    /* メニューだけでゲームが 1 本もないカート：ブロック 1〜7 は全部空き、次のゲームはブロック 1 から */
+    {
+        static uint8_t e[0x100000];
+        memset(e, 0xFF, sizeof e); memcpy(e, f, 0x20000);           /* メニューのブロック 0 だけ */
+        memset(e + 0x1C200, 0xFF, 0x200);                            /* 欄 1 も空き */
+        MuppiPlan q;
+        CHECK(muppi_cart_from_flash(e, sizeof e, &q) == 0 && q.count == 0, "メニューだけ：ゲーム 0 本");
+        int nr = 0; for (int b = 0; b < MUPPI_BLOCKS; b++) nr += q.reserved[b];
+        CHECK(nr == 0, "メニューだけ：未登録のブロックはない");
+        muppi_layout(&q, &L);
+        CHECK(L.freeBlocks == 7 && L.usedBlocks == 1, "メニューだけ：空き 7 ブロック（%d）", L.freeBlocks);
+        muppi_plan_add(&q, &t); muppi_layout(&q, &L);
+        CHECK(L.blockOf[0] == 1 && !L.error, "メニューだけ：最初のゲームはブロック 1 から（%d）", L.blockOf[0]);
+    }
+    s1[1] = 2;   /* すき間：ブロック 1 を飛ばして、ブロック 2 から（メニューは受け付ける。2026-12-12 ミューズのシミュレーション） */
+    CHECK(muppi_cart_from_flash(f, sizeof f, &p) == 1 && p.reserved[1] == 1 && p.reserved[2] == 0,
+          "すき間のあるディレクトリも読める。飛ばしたブロックに中身があれば未登録");
+    muppi_layout(&p, &L);
+    CHECK(L.blockOf[0] == 2 && L.freeBlocks == 4, "すき間があっても、ゲームは本当の場所に出す（%d、空き %d）", L.blockOf[0], L.freeBlocks);
+    muppi_plan_add(&p, &t); muppi_layout(&p, &L);
+    CHECK(L.blockOf[1] == 4, "次に足すゲームは、そのあと（%d）", L.blockOf[1]);
+    s1[1] = 0;
+    CHECK(muppi_cart_from_flash(f, sizeof f, &p) == -2, "メニューのブロック 0 に重なる欄は -2");
+    s1[1] = 1; s1[3] = 9;
+    CHECK(muppi_cart_from_flash(f, sizeof f, &p) == -2, "はみ出すディレクトリは -2");
+    s1[3] = 2; f[0x134] = 'X';
+    CHECK(muppi_cart_from_flash(f, sizeof f, &p) == -1, "GB メモリのメニューでなければ -1");
+    CHECK(muppi_cart_from_flash(f, 0x80000, &p) == -1, "1 MB でなければ -1");
+}
+
 int main(void) {
+    t_cart();
     printf("ムッピーの計画のテスト\n");
     t_rom();
     t_layout();
