@@ -555,6 +555,7 @@ static void submit_w1(HWND hw) {
     else if (st == 0) wsprintfW(t, L"本体に頼みました：%s（番地 0x%05X、%u バイト）", stName[P->stage], plan.flashStart, plan.flashLen);
     else wsprintfW(t, L"本体からの返事：%s", m[0] ? m : L"（理由なし）");
     SetWindowTextW(P->msg, t); P->msgIsError = st != 0;
+    MessageBoxW(hw, t, st == 0 ? L"書き込みの結果 — ムッピー" : L"書き込めませんでした — ムッピー", MB_OK | (st == 0 ? MB_ICONINFORMATION : MB_ICONWARNING));
     if (st == 0) main_cart_changed();   /* カートの中身が変わったので、読み直すまでは書けない */
     static char u[3000]; wu8(t, u, sizeof u); main_log_u8(u);
 }
@@ -877,6 +878,9 @@ static void main_backup(void) {
     for (uint32_t i = 0; i < sizeof g_ctrl; i++) g_ctrl[i] = g_flash[i];
     g_ctrlOk = 1;
     main_show_cart(sizeof g_flash);   /* 読んだ中身を出し、新しい控えと照らし合わせる（同じになる） */
+    wsprintfW(t, L"控えを取りました。\r\n\r\nROM（1 MB）・セーブ（128 KB）・地図（256 バイト）を、本体の roms に保存しました。\r\n前の控え %d 個は、日付つきの名前で残しました。\r\n\r\n%s", kept,
+              g_ctrlMatch ? L"差しているカートと控えは、1 バイトも違いません。" : L"★ 差しているカートと控えが合いません。もう一度「全部を保存」をしてください。");
+    MessageBoxW(M->hw, t, L"控えを取りました — ムッピー", MB_OK | (g_ctrlMatch ? MB_ICONINFORMATION : MB_ICONWARNING));
 }
 
 static LRESULT CALLBACK main_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
