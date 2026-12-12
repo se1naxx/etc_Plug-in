@@ -98,6 +98,16 @@ enum {
 };
 /* rom・romSize：ゲームの ROM。block：置くブロック（3〜7）。buf：データを置く場所（全部なら romSize を 128 にそろえた大きさが要る）。
    できたら MUPPI_WE_OK を返し、out を埋める（out->data は buf を指す）。 */
+/* W3（まだ書かない。形を作って確かめるだけ）：ディレクトリの欄（512 バイト）を作る。形はリコのカートの欄 0・1 で見えたもの：
+     00 欄の番号 / 01 先頭ブロック / 02 00 / 03 ブロック数 / 04〜06 00 / 07〜12 ゲームのコード（12 バイト）/
+     13〜3E 文字の名前（Shift_JIS、44 バイト、空きは空白）/ 3F〜AE 名前の絵（112 バイト）/
+     AF〜1BE 00 / 1BF〜1D8 記録（MM/DD/YYYY・HH:MM:SS・印 8 字）/ 1D9〜1FF FF
+   どれも FF からビットを落とすだけで書ける形。code は 12 バイト、sjis は sjisLen バイト（44 まで）、mark は 8 字（例 MUPPI001） */
+int muppi_dir_record(uint32_t index, uint32_t block, uint32_t count, const char code[12],
+                     const uint8_t *sjis, uint32_t sjisLen, const uint8_t bitmap[112],
+                     uint32_t year, uint32_t month, uint32_t day, uint32_t hour, uint32_t minute, uint32_t second,
+                     const char mark[8], uint8_t out[512]);
+
 /* W2：地図に足すだけの計画を作る（本体はもう書いてあるゲーム）。項目は muppi_map_entry で作る */
 int muppi_write_build_w2(uint8_t cartType, uint32_t romSize, uint32_t ramSize, uint32_t block, uint32_t index,
                          const char *title, MuppiWritePlan *out);

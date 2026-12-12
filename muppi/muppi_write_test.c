@@ -1,5 +1,6 @@
 /* muppi_write_test.c — 書き込みの計画の確かめ方のテスト（Linux / macOS） */
 #include <stdio.h>
+#include <string.h>
 #include "../include/muppi_write.h"
 static int npass, nfail;
 #define CHECK(c, m) do { if (c) npass++; else { nfail++; printf("  NG %s\n", m); } } while (0)
@@ -116,6 +117,26 @@ int main(void) {
         r = q; r.title = 0; CHECK(muppi_write_check_w2(&r) == MUPPI_WE_FORMAT, "名前なしは断る");
         CHECK(muppi_write_build_w2(0x13, 0x40000, 0, 3, 2, "X", &q) == MUPPI_WE_FUTURE, "MBC3 の計画は作らない");
         CHECK(muppi_write_build_w2(0x01, 0x40000, 0, 1, 2, "KIRBY", &q) == 0 && q.blockCount == 2 && q.mapEntry[0] == 0x2C, "2 ブロックのゲームの計画");
+    }
+
+    /* W3（形だけ）：ディレクトリの欄 */
+    {
+        static uint8_t rec[512], bm[112];
+        for (int i = 0; i < 112; i++) bm[i] = (uint8_t)(i & 1 ? bm[i - 1] : i * 3);
+        static const uint8_t sj[] = { 0x83, 0x65, 0x83, 0x67, 0x83, 0x8A, 0x83, 0x58 };   /* テトリス */
+        CHECK(muppi_dir_record(2, 3, 1, "DMG -    -  ", sj, sizeof sj, bm, 2026, 12, 13, 9, 5, 7, "MUPPI001", rec) == 0, "欄 2：テトリス（ブロック 3、1 ブロック）");
+        CHECK(rec[0] == 2 && rec[1] == 3 && rec[2] == 0 && rec[3] == 1 && rec[4] == 0 && rec[6] == 0 && rec[7] == 'D', "頭の 7 バイトとコード");
+        CHECK(rec[0x13] == 0x83 && rec[0x1A] == 0x58 && rec[0x1B] == 0x20 && rec[0x3D] == 0x20 && rec[0x3E] == 0x20, "文字の名前は空白で埋める（44 バイト）");
+        CHECK(rec[0x3F] == bm[0] && rec[0xAE] == bm[111], "名前の絵は 3F〜AE");
+        int z = 1; for (int i = 0xAF; i < 0x1BF; i++) if (rec[i]) z = 0;
+        CHECK(z, "AF〜1BE は 00");
+        CHECK(memcmp(rec + 0x1BF, "12/13/202609:05:07MUPPI001", 26) == 0, "記録は 日付・時刻・MUPPI001");
+        int f = 1; for (int i = 0x1D9; i < 512; i++) if (rec[i] != 0xFF) f = 0;
+        CHECK(f, "1D9〜1FF は FF のまま");
+        CHECK(muppi_dir_record(0, 3, 1, "DMG -    -  ", sj, 8, bm, 2026, 12, 13, 9, 5, 7, "MUPPI001", rec) == MUPPI_WE_RANGE, "欄 0（メニュー）は作らない");
+        CHECK(muppi_dir_record(2, 7, 2, "DMG -    -  ", sj, 8, bm, 2026, 12, 13, 9, 5, 7, "MUPPI001", rec) == MUPPI_WE_RANGE, "はみ出すブロックは作らない");
+        CHECK(muppi_dir_record(2, 3, 1, "DMG -    -  ", sj, 45, bm, 2026, 12, 13, 9, 5, 7, "MUPPI001", rec) == MUPPI_WE_FORMAT, "文字の名前が長すぎれば作らない");
+        CHECK(muppi_dir_record(2, 3, 1, "DMG -    -  ", sj, 8, bm, 2026, 13, 13, 9, 5, 7, "MUPPI001", rec) == MUPPI_WE_FORMAT, "13 月は作らない");
     }
     printf("muppi_write_test: %d OK, %d NG\n", npass, nfail);
     return nfail ? 1 : 0;

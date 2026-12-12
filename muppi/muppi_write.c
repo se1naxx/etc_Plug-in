@@ -114,3 +114,28 @@ int muppi_write_build_w2(uint8_t cartType, uint32_t romSize, uint32_t ramSize, u
     out->mapIndex = index; out->mapEntry[0] = e[0]; out->mapEntry[1] = e[1]; out->mapEntry[2] = e[2];
     return muppi_write_check_w2(out);
 }
+
+static void put2(uint8_t *o, uint32_t v) { o[0] = (uint8_t)('0' + v / 10 % 10); o[1] = (uint8_t)('0' + v % 10); }
+
+int muppi_dir_record(uint32_t index, uint32_t block, uint32_t count, const char code[12],
+                     const uint8_t *sjis, uint32_t sjisLen, const uint8_t bitmap[112],
+                     uint32_t year, uint32_t month, uint32_t day, uint32_t hour, uint32_t minute, uint32_t second,
+                     const char mark[8], uint8_t out[512]) {
+    if (!code || !bitmap || !mark || !out || (sjisLen && !sjis)) return MUPPI_WE_FORMAT;
+    if (index < 1 || index > 7 || block < 1 || count < 1 || block + count > 8) return MUPPI_WE_RANGE;
+    if (sjisLen > 44 || year < 1000 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31
+        || hour > 23 || minute > 59 || second > 59) return MUPPI_WE_FORMAT;
+    for (int i = 0; i < 8; i++) if ((uint8_t)mark[i] < 0x20 || (uint8_t)mark[i] > 0x7E) return MUPPI_WE_FORMAT;
+    for (int i = 0; i < 512; i++) out[i] = 0xFF;
+    out[0] = (uint8_t)index; out[1] = (uint8_t)block; out[2] = 0; out[3] = (uint8_t)count;
+    out[4] = out[5] = out[6] = 0;
+    for (int i = 0; i < 12; i++) out[0x07 + i] = (uint8_t)code[i];
+    for (int i = 0; i < 44; i++) out[0x13 + i] = i < (int)sjisLen ? sjis[i] : 0x20;
+    for (int i = 0; i < 112; i++) out[0x3F + i] = bitmap[i];
+    for (int i = 0xAF; i < 0x1BF; i++) out[i] = 0x00;
+    uint8_t *r = out + 0x1BF;   /* MM/DD/YYYYHH:MM:SS + 印 8 字 */
+    put2(r, month); r[2] = '/'; put2(r + 3, day); r[5] = '/'; put2(r + 6, year / 100); put2(r + 8, year % 100);
+    put2(r + 10, hour); r[12] = ':'; put2(r + 13, minute); r[15] = ':'; put2(r + 16, second);
+    for (int i = 0; i < 8; i++) r[18 + i] = (uint8_t)mark[i];
+    return MUPPI_WE_OK;
+}
