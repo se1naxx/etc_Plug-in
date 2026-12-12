@@ -65,7 +65,7 @@ static const char *mapper_name(uint8_t m) {
 
 /* セーブの書き戻しにまだ対応していない基板（ファームウェアも断るが、先にわかりやすく伝える） */
 static int no_restore(uint8_t m) {
-    return m == MRP1_GB_TAMA5 || m == MRP1_GB_HUC1 || m == MRP1_GB_HUC3 || m == MRP1_GB_MMM01 || m == MRP1_GB_GBMEM;
+    return m == MRP1_GB_TAMA5 || m == MRP1_GB_HUC1 || m == MRP1_GB_MMM01 || m == MRP1_GB_GBMEM;
 }
 
 /* カートの 1 行：タイトル（基板）ROM nnn KB・セーブ nnn バイト */
@@ -264,7 +264,8 @@ int mr_restore(Mrp1Client *c, const DumperHost *h, const uint8_t *data, uint32_t
     uint32_t n = size;
     if (size != gi.saveSize) {
         /* 時計つき .sav（後ろに 48 バイト）や、MBC7 の 512 バイトの .sav は、先頭だけを書く */
-        int trailer = (gi.flags & MRP1_GBF_RTC) && size == gi.saveSize + 48;
+        int trailer = (gi.flags & MRP1_GBF_RTC) && (size == gi.saveSize + 48
+                      || (gi.mapper == MRP1_GB_HUC3 && size == gi.saveSize + 264));   /* MBC3 は 48、HuC3 は 264 バイトの時計 */
         int mbc7 = gi.mapper == MRP1_GB_MBC7 && size > gi.saveSize;
         char m[240]; CdjStr b; cdj_str_init(&b, m, sizeof m);
         if (!trailer && !mbc7) {
@@ -290,5 +291,6 @@ int mr_restore(Mrp1Client *c, const DumperHost *h, const uint8_t *data, uint32_t
     }
     if (st != MRP1_OK) return fail(c, h, st, "セーブを書き戻せませんでした");
     *written = n;
+    if (gi.flags & MRP1_GBF_RTC) hlog(h, "セーブを書き戻しました。カートの時計には触っていません（時計の書き戻しはまだしません）");
     return 0;
 }
