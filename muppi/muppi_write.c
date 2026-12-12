@@ -185,18 +185,25 @@ int muppi_write_build_w2(uint8_t cartType, uint32_t romSize, uint8_t ramCode, ui
 
 static void put2(uint8_t *o, uint32_t v) { o[0] = (uint8_t)('0' + v / 10 % 10); o[1] = (uint8_t)('0' + v % 10); }
 
-int muppi_dir_record(uint32_t index, uint32_t block, uint32_t count, const char code[12],
+int muppi_dir_record(uint32_t index, const uint8_t entry[3], const char code[12],
                      const uint8_t *sjis, uint32_t sjisLen, const uint8_t bitmap[112],
                      uint32_t year, uint32_t month, uint32_t day, uint32_t hour, uint32_t minute, uint32_t second,
                      const char mark[8], uint8_t out[512]) {
-    if (!code || !bitmap || !mark || !out || (sjisLen && !sjis)) return MUPPI_WE_FORMAT;
-    if (index < 1 || index > 7 || block < 1 || count < 1 || block + count > 8) return MUPPI_WE_RANGE;
+    if (!entry || !code || !bitmap || !mark || !out || (sjisLen && !sjis)) return MUPPI_WE_FORMAT;
+    uint8_t m = entry[0] >> 5, n = (entry[0] >> 2) & 7, sc = entry_save(entry);
+    if ((m != 0 && m != 1 && m != 2 && m != 3 && m != 5) || n > 5 || sc > 3 || (sc == 1) != (m == 2) || (m == 0 && sc)) return MUPPI_WE_FORMAT;
+    uint32_t block = (entry[1] & 0x7F) / 4u, count = ((0x8000u << n) + MUPPI_W_BLOCK - 1) / MUPPI_W_BLOCK;
+    uint32_t units = save_units(sc), ramBlock = entry[2] / 4u;
+    if ((entry[1] & 3) || (entry[2] & 3)) return MUPPI_WE_FORMAT;
+    if (index < 1 || index > 7 || block < 1 || block + count > 8) return MUPPI_WE_RANGE;
+    if (units ? (ramBlock + units > 16) : entry[2] != 0) return MUPPI_WE_RANGE;
+    static const uint16_t kSize[4] = { 0, 4, 64, 256 };      /* セーブの大きさ（128 バイト単位）：なし・MBC2・8 KB・32 KB */
     if (sjisLen > 44 || year < 1000 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31
         || hour > 23 || minute > 59 || second > 59) return MUPPI_WE_FORMAT;
     for (int i = 0; i < 8; i++) if ((uint8_t)mark[i] < 0x20 || (uint8_t)mark[i] > 0x7E) return MUPPI_WE_FORMAT;
     for (int i = 0; i < 512; i++) out[i] = 0xFF;
-    out[0] = (uint8_t)index; out[1] = (uint8_t)block; out[2] = 0; out[3] = (uint8_t)count;
-    out[4] = out[5] = out[6] = 0;
+    out[0] = (uint8_t)index; out[1] = (uint8_t)block; out[2] = (uint8_t)(units ? ramBlock : 0); out[3] = (uint8_t)count;
+    out[4] = 0; out[5] = (uint8_t)(kSize[sc] & 0xFF); out[6] = (uint8_t)(kSize[sc] >> 8);
     for (int i = 0; i < 12; i++) out[0x07 + i] = (uint8_t)code[i];
     for (int i = 0; i < 44; i++) out[0x13 + i] = i < (int)sjisLen ? sjis[i] : 0x20;
     for (int i = 0; i < 112; i++) out[0x3F + i] = bitmap[i];
