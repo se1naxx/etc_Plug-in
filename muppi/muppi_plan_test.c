@@ -147,8 +147,15 @@ static void t_cart(void) {
         muppi_plan_add(&q, &t); muppi_layout(&q, &L);
         CHECK(L.blockOf[0] == 1 && !L.error, "メニューだけ：最初のゲームはブロック 1 から（%d）", L.blockOf[0]);
     }
-    s1[1] = 2;
-    CHECK(muppi_cart_from_flash(f, sizeof f, &p) == -2, "すき間のあるディレクトリは -2");
+    s1[1] = 2;   /* すき間：ブロック 1 を飛ばして、ブロック 2 から（メニューは受け付ける。2026-12-12 ミューズのシミュレーション） */
+    CHECK(muppi_cart_from_flash(f, sizeof f, &p) == 1 && p.reserved[1] == 1 && p.reserved[2] == 0,
+          "すき間のあるディレクトリも読める。飛ばしたブロックに中身があれば未登録");
+    muppi_layout(&p, &L);
+    CHECK(L.blockOf[0] == 2 && L.freeBlocks == 4, "すき間があっても、ゲームは本当の場所に出す（%d、空き %d）", L.blockOf[0], L.freeBlocks);
+    muppi_plan_add(&p, &t); muppi_layout(&p, &L);
+    CHECK(L.blockOf[1] == 4, "次に足すゲームは、そのあと（%d）", L.blockOf[1]);
+    s1[1] = 0;
+    CHECK(muppi_cart_from_flash(f, sizeof f, &p) == -2, "メニューのブロック 0 に重なる欄は -2");
     s1[1] = 1; s1[3] = 9;
     CHECK(muppi_cart_from_flash(f, sizeof f, &p) == -2, "はみ出すディレクトリは -2");
     s1[3] = 2; f[0x134] = 'X';

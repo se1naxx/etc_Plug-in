@@ -33,7 +33,7 @@ static HWND g_host;   /* 本体の窓。ムッピーの窓はどれもこれが�
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-#define MUPPI_VERSION L"0.3.8"
+#define MUPPI_VERSION L"0.3.9"
 #define MUPPI_VERSION_A "0.3"
 
 /* ------------------------------------------------------------------ 色と文字 */
