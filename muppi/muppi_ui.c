@@ -15,6 +15,7 @@
 #include "muppi_win32.h"
 #include "muppi_plan.h"
 #include "../include/muppi_write.h"
+#include "muppi_title.h"
 
 #if defined(__clang__)
 void *memset(void *d, int c, size_t n);
@@ -32,7 +33,7 @@ static HWND g_host;   /* 本体の窓。ムッピーの窓はどれもこれが�
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-#define MUPPI_VERSION L"0.3.6"
+#define MUPPI_VERSION L"0.3.7"
 #define MUPPI_VERSION_A "0.3"
 
 /* ------------------------------------------------------------------ 色と文字 */
@@ -379,7 +380,7 @@ enum {
     ID_P_BACKUP, ID_P_VERIFY, ID_P_KEEPSAVE, ID_P_BACK, ID_P_WRITE, ID_P_ST1, ID_P_ST2, ID_P_ST3,
 };
 typedef struct Planner {
-    HWND hw, blocks, stats, detailTitle, name, size, type, header, fixsum, msg, write, remove, left, right, owner, st[3];
+    HWND hw, blocks, stats, detailTitle, name, size, type, header, fixsum, msg, write, remove, left, right, owner, st[3], titlePrev;
     int stage;              /* MUPPI_STAGE_*（本体の口があるときだけ使う） */
     MuppiPlan plan;
     Blocks B;
@@ -413,6 +414,7 @@ static void plan_refresh(void) {
               P->plan.mode == MUPPI_MODE_MENU ? MUPPI_MAX_TITLES : 1, freeB < 0 ? 0 : freeB,
               P->B.layout.freeSaveUnits < 0 ? 0 : P->B.layout.freeSaveUnits * 8);
     SetWindowTextW(P->stats, t);
+    if (P->titlePrev) InvalidateRect(P->titlePrev, 0, 0);
     /* 選んだブロック */
     int has = sel >= 0;
     EnableWindow(P->name, has); EnableWindow(P->remove, has);
@@ -630,6 +632,35 @@ static void submit_w1(HWND hw) {
     static char u[3000]; wu8(t, u, sizeof u); main_log_u8(u);
 }
 
+/* メニューに出す名前の見本（美咲フォント、8×8 × 7 を 3 倍で） */
+static LRESULT CALLBACK title_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_ERASEBKGND) return 1;
+    if (m != WM_PAINT) return DefWindowProcW(hw, m, w, l);
+    PAINTSTRUCT ps; HDC dc = BeginPaint(hw, &ps);
+    RECT all; GetClientRect(hw, &all);
+    fill(dc, &all, RGB(0xE8, 0xEC, 0xD8));
+    Planner *P = &g_plan;
+    int sel = P->B.selected;
+    if (sel >= 0 && sel < P->plan.count) {
+        WCHAR nm[40]; u8w(P->plan.names[sel], nm, 40);
+        uint16_t u[8]; int n = 0; for (; n < 8 && nm[n]; n++) u[n] = (uint16_t)nm[n];
+        uint8_t bm[MUPPI_TITLE_BYTES]; int used = 0;
+        muppi_title_bitmap(u, n, bm, &used);
+        HBRUSH ink = CreateSolidBrush(RGB(0x20, 0x28, 0x18));
+        for (int t = 0; t < MUPPI_TITLE_CHARS; t++) for (int y = 0; y < 8; y++) {
+            uint8_t v = bm[t * 16 + y * 2];
+            for (int x = 0; x < 8; x++) if (v >> (7 - x) & 1) {
+                RECT r = { 4 + (t * 8 + x) * 3, 4 + y * 3, 4 + (t * 8 + x) * 3 + 3, 4 + y * 3 + 3 };
+                FillRect(dc, &r, ink);
+            }
+        }
+        DeleteObject(ink);
+    }
+    frame(dc, &all, RGB(0x9A, 0xA1, 0xAA), 0, 1);
+    EndPaint(hw, &ps);
+    return 0;
+}
+
 static LRESULT CALLBACK planner_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
     Planner *P = &g_plan;
     switch (m) {
@@ -655,6 +686,7 @@ static LRESULT CALLBACK planner_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
         label(hw, L"メニューに出す名前", x + 12, y + 42, 140, 20);
         P->name = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, x + 156, y + 39, 300, 24, hw, (HMENU)(uintptr_t)ID_P_NAME, g_inst, 0);
         SendMessageW(P->name, WM_SETFONT, (WPARAM)g_font, 1); SendMessageW(P->name, EM_LIMITTEXT, 16, 0);
+        P->titlePrev = CreateWindowExW(0, L"MuppiTitle", L"", WS_CHILD | WS_VISIBLE, x + 470, y + 36, 56 * 3 + 8, 8 * 3 + 8, hw, 0, g_inst, 0);
         label(hw, L"大きさ", x + 12, y + 70, 140, 20); P->size = label(hw, L"", x + 156, y + 70, W - 170, 20);
         label(hw, L"カートの種類", x + 12, y + 94, 140, 20); P->type = label(hw, L"", x + 156, y + 94, W - 170, 20);
         label(hw, L"ヘッダー", x + 12, y + 118, 140, 20); P->header = label(hw, L"", x + 156, y + 118, 220, 20);
@@ -713,6 +745,7 @@ static LRESULT CALLBACK planner_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
             WCHAR t[40]; GetWindowTextW(P->name, t, 40);
             wu8(t, P->plan.names[sel], 33);
             InvalidateRect(P->blocks, 0, 0);
+            if (P->titlePrev) InvalidateRect(P->titlePrev, 0, 0);
         } else if (id == ID_P_FIXSUM && sel >= 0) {
             P->fixSum[sel] = (uint8_t)SendMessageW(P->fixsum, BM_GETCHECK, 0, 0); plan_refresh();
         } else if (id == ID_P_BACK) DestroyWindow(hw);
@@ -1071,6 +1104,7 @@ static void setup(void) {
     static const struct { const WCHAR *name; WNDPROC proc; } cls[] = {
         { L"MuppiMain", main_proc }, { L"MuppiPlanner", planner_proc }, { L"MuppiWriter", writer_proc },
         { L"MuppiBlocks", blk_proc }, { L"MuppiSaveBar", bar_proc }, { L"MuppiBar2", bar2_proc },
+        { L"MuppiTitle", title_proc },
     };
     for (unsigned i = 0; i < sizeof cls / sizeof cls[0]; i++) {
         WNDCLASSEXW wc; memset(&wc, 0, sizeof wc);
@@ -1082,7 +1116,7 @@ static void setup(void) {
 }
 
 static void teardown(void) {   /* FreeLibrary のあとに古い窓の種類が残らないように、全部片づける */
-    static const WCHAR *names[] = { L"MuppiMain", L"MuppiPlanner", L"MuppiWriter", L"MuppiBlocks", L"MuppiSaveBar", L"MuppiBar2" };
+    static const WCHAR *names[] = { L"MuppiMain", L"MuppiPlanner", L"MuppiWriter", L"MuppiBlocks", L"MuppiSaveBar", L"MuppiBar2", L"MuppiTitle" };
     for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++) UnregisterClassW(names[i], g_inst);
     DeleteObject(g_font); DeleteObject(g_bold); DeleteObject(g_small); DeleteObject(g_faceBrush); DeleteObject(g_whiteBrush);
     g_registered = 0;

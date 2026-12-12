@@ -48,6 +48,7 @@ The same source always produces byte-identical DLLs (`/Brepro`).
 ## License and requests
 
 - **License:** MIT ([LICENSE](LICENSE)). Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
+- **Misaki font:** Muppi draws its menu title images with glyphs from the Misaki font by Num Kadoma (free to use, modify and redistribute). See [CREDITS.md](CREDITS.md).
 - **Request:** please do not use this software for harmful purposes. If you create a plugin, please include the MusashiGBProject credit.
 - **ROMs:** no ROMs are included. Use ROMs dumped from cartridges you own.
 - **The CheapDumperJP firmware** (the program inside the dumper) is not in this repository; it is licensed under GPL-3.0. This plugin only talks to the firmware over USB and contains none of its code.
