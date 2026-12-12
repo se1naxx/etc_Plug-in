@@ -40,6 +40,8 @@ extern "C" {
 #define DUMPER_CAP_CLOCK   0x04u  /* カートの時計の吸い出し */
 #define DUMPER_CAP_RESTORE 0x08u  /* セーブの書き戻し */
 #define DUMPER_CAP_PORT    0x10u  /* ポートの選択が要る（COM ポートなど） */
+#define DUMPER_CAP_FLASH   0x20u  /* ★下書き：カートのフラッシュに書く（gb は GB メモリの空きブロックだけ） */
+#define DUMPER_CAP_MAP     0x40u  /* ★下書き：GB メモリの隠れた地図（256 バイト）を読む */
 
 #define DUMPER_OK             0
 #define DUMPER_E_NO_DEVICE   -1  /* ポートが開けない・機械が答えない */
@@ -102,6 +104,20 @@ typedef struct DumperApi {
     /* セーブの書き戻し。*written に本当に書いた大きさ。退避と確認は本体がする。 */
     int (*restoreSave)(DumperSession *s, const DumperHost *h, const DumperCart *cart,
                        const uint8_t *data, uint32_t size, uint32_t *written);
+
+    /* ★下書き（2026-12-12 Claude、v1 のまま末尾に追加。本体 sdk に入ったら、この写しは sdk のものに合わせる）
+     * カートのフラッシュに書く。gb では GB メモリカートリッジの空きブロック（0x60000 以上）だけ（W1）。
+     * start・size はフラッシュの番地と長さ（128 の倍数）。*written に、書けて読み戻しの照合も合った大きさ。
+     * 書く前の確認と控えのチェックは本体がする（Muppi → 本体 → この関数）。
+     * DLL とファームは、書いてよいカートか・範囲の中かを、それぞれもう一度確かめる。違えば何も書かずに DUMPER_E_UNSUPPORTED。
+     * 読み戻しが合わなければ、その場で止めて DUMPER_E_DEVICE（*written はそこまで）。 */
+    int (*writeFlash)(DumperSession *s, const DumperHost *h, const DumperCart *cart,
+                      uint32_t start, const uint8_t *data, uint32_t size, uint32_t *written);
+
+    /* ★下書き（2026-12-12 ミューズの形）：GB メモリカートリッジの隠れた地図（256 バイト）を読む。読むだけ。
+     * GB メモリ以外は DUMPER_E_UNSUPPORTED。cap が 256 より小さければ DUMPER_E_TOO_SMALL（*size = 256）。 */
+    int (*dumpMap)(DumperSession *s, const DumperHost *h, const DumperCart *cart,
+                   uint8_t *buf, uint32_t cap, uint32_t *size);
 } DumperApi;
 
 /* 表・構造体に欄があるかを確かめる */

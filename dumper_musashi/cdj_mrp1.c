@@ -168,6 +168,33 @@ static void log_gbmem_flashid(Mrp1Client *c, const DumperHost *h) {
     else hlog(h, "読み方（標準品のデータシートどおりなら）：ブロック 0（メニュー）は保護されていない");
 }
 
+/* 保護の読み比べ（読むだけ、16 か所）をログに出す。古いファームは「範囲の外」と答えるので、そのときは黙って飛ばす */
+static void log_gbmem_probe(Mrp1Client *c, const DumperHost *h) {
+    static const char hx[] = "0123456789ABCDEF";
+    static const uint32_t at[MRP1_PROBE_COUNT] = MRP1_PROBE_ADDRS;
+    uint8_t d[MRP1_FLASHPROBE_LEN];
+    int st = mrp1c_read(c, MRP1_SPACE_FLASHID, 1, MRP1_FLASHPROBE_LEN, d, 0);
+    if (st == MRP1_E_RANGE) return;
+    if (st != MRP1_OK) {
+        char e[200]; CdjStr b; cdj_str_init(&b, e, sizeof e);
+        cdj_str_s(&b, "保護の読み比べができませんでした："); cdj_str_s(&b, mrp1c_status_text(st)); hlog(h, e); return;
+    }
+    hlog(h, "保護の読み比べ（読むだけ、読めた値。番地：+0 +1 +2 +3。+0 が C2 でなければ ID 読みに入れなかった場所）：");
+    for (int row = 0; row < MRP1_PROBE_COUNT; row += 4) {
+        char line[200]; CdjStr b; cdj_str_init(&b, line, sizeof line);
+        cdj_str_s(&b, "  ");
+        for (int n = row; n < row + 4; n++) {
+            char u[24]; int k = 0; uint32_t a = at[n];
+            u[k++] = hx[(a >> 16) & 15]; u[k++] = hx[(a >> 12) & 15]; u[k++] = hx[(a >> 8) & 15]; u[k++] = hx[(a >> 4) & 15]; u[k++] = hx[a & 15];
+            u[k++] = ':';
+            for (int i = 0; i < 4; i++) { u[k++] = ' '; u[k++] = hx[d[n * 4 + i] >> 4]; u[k++] = hx[d[n * 4 + i] & 15]; }
+            u[k] = 0;
+            cdj_str_s(&b, u); if (n < row + 3) cdj_str_s(&b, "  ");
+        }
+        hlog(h, line);
+    }
+}
+
 /* GB メモリ（G-MMC1）の隠れた地図（256 バイト）を読んで、ログに 16 進で出す（.map は今は本体が作らないので、
    ログから写して使う）。先頭 8 項目（メニュー＋7 本）を読みやすく添える。 */
 static void log_gbmem_map(Mrp1Client *c, const DumperHost *h) {
@@ -199,7 +226,7 @@ int mr_dump_rom(Mrp1Client *c, const DumperHost *h, uint8_t *buf, uint32_t cap, 
     int st = mrp1c_read(c, MRP1_SPACE_ROM, 0, gi.romSize, buf, &k);
     if (st != MRP1_OK) { if (st > 0 || st == MRP1C_E_CANCELLED) mrp1c_abort(c); return fail(c, h, st, "ROM を吸い出せませんでした"); }
     *size = gi.romSize;
-    if (gi.mapper == MRP1_GB_GBMEM) { log_gbmem_map(c, h); log_gbmem_flashid(c, h); }   /* 失敗しても ROM の吸い出しはそのまま成功 */
+    if (gi.mapper == MRP1_GB_GBMEM) { log_gbmem_map(c, h); log_gbmem_flashid(c, h); log_gbmem_probe(c, h); }   /* 失敗しても ROM の吸い出しはそのまま成功 */
     return 0;
 }
 
@@ -292,5 +319,66 @@ int mr_restore(Mrp1Client *c, const DumperHost *h, const uint8_t *data, uint32_t
     if (st != MRP1_OK) return fail(c, h, st, "セーブを書き戻せませんでした");
     *written = n;
     if (gi.flags & MRP1_GBF_RTC) hlog(h, "セーブを書き戻しました。カートの時計には触っていません（時計の書き戻しはまだしません）");
+    return 0;
+}
+
+/* GB メモリ：フラッシュの空きブロックに書く（W1）。ファームと同じ確認をここでもする（二重の確認）。
+   範囲の数字は mrp1_defs.h の定数だけを使う（ファームと食い違わないように）。 */
+int mr_write_flash(Mrp1Client *c, const DumperHost *h, uint32_t start, const uint8_t *data, uint32_t size, uint32_t *written) {
+    *written = 0;
+    if (!data || size == 0) { hlog(h, "書くデータが空です。カートには何も書いていません"); return DUMPER_E_DEVICE; }
+    Mrp1GbInfo gi;
+    int rc = prepare(c, h, &gi); if (rc) return rc;
+    if (gi.mapper != MRP1_GB_GBMEM) {
+        hlog(h, "このカートの ROM には書けません（書けるのは GB メモリカートリッジだけ）。カートには何も書いていません");
+        return DUMPER_E_UNSUPPORTED;
+    }
+    if ((start % MRP1_FLASH_PAGE) || (size % MRP1_FLASH_PAGE) || start < MRP1_FLASH_MIN || start >= MRP1_FLASH_END
+        || size > MRP1_FLASH_END - start) {
+        hlog(h, "書く場所が、空きブロック（ブロック 3〜7、128 バイト単位）の外です。カートには何も書いていません");
+        return DUMPER_E_UNSUPPORTED;
+    }
+    Mrp1Hooks k = hooks(h);
+    uint32_t bad = 0;
+    int st = mrp1c_write_flash(c, start, data, size, written, &bad, &k);
+    if (st == MRP1_OK) {
+        char m[240]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+        cdj_str_s(&b, "フラッシュに書きました（"); cdj_str_u(&b, *written); cdj_str_s(&b, " バイト、読み戻しの照合も一致）");
+        if (c->flash.valid && c->flash.late) { cdj_str_s(&b, "。読み戻しを待ち直して合ったページ "); cdj_str_u(&b, c->flash.late); }
+        hlog(h, m);
+        return 0;
+    }
+    if (c->flash.valid && c->flash.failAddr != 0xFFFFFFFFu) {   /* 止まったページの手がかり */
+        static const char hx[] = "0123456789ABCDEF";
+        char m[240]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+        cdj_str_s(&b, "止まったページ：0x");
+        for (int sh = 16; sh >= 0; sh -= 4) { char t2[2] = { hx[(c->flash.failAddr >> sh) & 15], 0 }; cdj_str_s(&b, t2); }
+        cdj_str_s(&b, "　そのページの頭 8 バイト（読めた値）：");
+        for (int i = 0; i < 8; i++) { char t2[4] = { hx[c->flash.head[i] >> 4], hx[c->flash.head[i] & 15], ' ', 0 }; cdj_str_s(&b, t2); }
+        hlog(h, m);
+    }
+    if (st == MRP1C_E_CANCELLED) return fail(c, h, st, "書くのをやめました");
+    char m[240]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+    if (st == MRP1_E_VERIFY) {
+        cdj_str_s(&b, "読み戻しが合いませんでした（違ったバイト "); cdj_str_u(&b, bad);
+        cdj_str_s(&b, "）。そこで止めました。照合が合ったのは先頭から "); cdj_str_u(&b, *written); cdj_str_s(&b, " バイト");
+        hlog(h, m); return DUMPER_E_DEVICE;
+    }
+    if (st == MRP1_E_RANGE) { hlog(h, "書く場所が、空き（全部 FF）でも、書こうとした中身と同じでもありませんでした。そこには書いていません"); return DUMPER_E_DEVICE; }
+    if (st == MRP1_E_UNSUPPORTED) { hlog(h, "ファームが「書いてよいカートではない」と断りました。カートには何も書いていません"); return DUMPER_E_UNSUPPORTED; }
+    return fail(c, h, st, "フラッシュに書けませんでした");
+}
+
+/* GB メモリの隠れた地図（256 バイト）を読んで返す（読むだけ）。ROM の吸い出しのあとのログとは別に、本体へバイトで渡す */
+int mr_dump_map(Mrp1Client *c, const DumperHost *h, uint8_t *buf, uint32_t cap, uint32_t *size) {
+    *size = 0;
+    Mrp1GbInfo gi;
+    int rc = prepare(c, h, &gi); if (rc) return rc;
+    if (gi.mapper != MRP1_GB_GBMEM) { hlog(h, "隠れた地図があるのは GB メモリカートリッジだけです"); return DUMPER_E_UNSUPPORTED; }
+    if (cap < 256) return too_small(h, cap, 256, size);
+    int st = mrp1c_read(c, MRP1_SPACE_MAP, 0, 256, buf, 0);
+    if (st == MRP1_E_VERIFY) { hlog(h, "隠れた地図：フラッシュの ID が Macronix ではなかったので、読みませんでした"); return DUMPER_E_UNSUPPORTED; }
+    if (st != MRP1_OK) return fail(c, h, st, "隠れた地図を読めませんでした");
+    *size = 256;
     return 0;
 }
