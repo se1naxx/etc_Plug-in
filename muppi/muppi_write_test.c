@@ -71,6 +71,34 @@ int main(void) {
         CHECK(muppi_write_precheck(fl, 0x60000, &w, &at) == MUPPI_PRE_CONFLICT, "読んだ大きさが足りなければ書かない");
         CHECK(muppi_write_precheck(0, sizeof fl, &w, &at) == MUPPI_PRE_CONFLICT, "NULL は書かない");
     }
+
+    /* W2：地図の項目 */
+    {
+        uint8_t e[3];
+        CHECK(muppi_map_entry(0x00, 0x8000, 0, 3, e) == 0 && e[0] == 0x00 && e[1] == 0x0C && e[2] == 0x00, "テトリス（ROM のみ 32 KB、ブロック 3）は 00 0C 00");
+        CHECK(muppi_map_entry(0x00, 0x8000, 0, 4, e) == 0 && e[1] == 0x10, "ブロック 4 なら 2 バイト目は 10（ミューズのすき間シミュレーションと同じ）");
+        CHECK(muppi_map_entry(0x01, 0x40000, 0, 1, e) == 0 && e[0] == 0x2C && e[1] == 0x04 && e[2] == 0x00, "カービィ（MBC1 256 KB、ブロック 1）は 2C 04 00（リコのカートと同じ）");
+        CHECK(muppi_map_entry(0x19, 0x20000, 0, 1, e) == 0 && e[0] == 0xA8, "MBC5 128 KB は A8（メニューの項目と同じ形）");
+        CHECK(muppi_map_entry(0x03, 0x40000, 0x2000, 1, e) == MUPPI_WE_FUTURE, "セーブありはまだ作らない");
+        CHECK(muppi_map_entry(0x13, 0x40000, 0, 1, e) == MUPPI_WE_FUTURE, "MBC3 はまだ作らない（形が分からない）");
+        CHECK(muppi_map_entry(0x00, 0x8000, 0, 0, e) == MUPPI_WE_RANGE && muppi_map_entry(0x00, 0x8000, 0, 8, e) == MUPPI_WE_RANGE, "ブロック 0・8 は作らない");
+        CHECK(muppi_map_entry(0x01, 0x30000, 0, 1, e) == MUPPI_WE_FORMAT, "2 のべき乗でない大きさは作らない");
+        CHECK(muppi_map_entry(0x01, 0x40000, 0, 7, e) == MUPPI_WE_RANGE && muppi_map_entry(0x01, 0x40000, 0, 6, e) == 0, "1 MB からはみ出すのは作らない（ブロック 6〜7 はちょうど入る）");
+        static const uint8_t ten[10] = { 0x01, 0x00, 0x30, 0x40, 0x00, 0x03, 0x24, 0x09, 0x10, 0x58 };
+        uint8_t cur[128], out[128];
+        for (int i = 0; i < 128; i++) cur[i] = 0xFF;
+        cur[0] = 0xA8; cur[1] = 0; cur[2] = 0; cur[3] = 0x2C; cur[4] = 0x04; cur[5] = 0;
+        for (int i = 0; i < 10; i++) cur[0x6E + i] = ten[i];
+        cur[0x7E] = 0; cur[0x7F] = 0;
+        muppi_map_entry(0x00, 0x8000, 0, 3, e);
+        CHECK(muppi_map_apply(cur, 2, e, out) == 0 && out[6] == 0 && out[7] == 0x0C && out[8] == 0, "項目 2 に足す");
+        int diff = 0; for (int i = 0; i < 128; i++) if (out[i] != cur[i]) diff++;
+        CHECK(diff == 3 && out[0x6E] == 0x01 && out[0x7F] == 0, "変わるのは 3 バイトだけ。10 バイトと終わりはそのまま");
+        CHECK(muppi_map_apply(cur, 1, e, out) == MUPPI_WE_RANGE, "FF でない項目（カービィ）には足さない");
+        CHECK(muppi_map_apply(cur, 0, e, out) == MUPPI_WE_RANGE && muppi_map_apply(cur, 8, e, out) == MUPPI_WE_RANGE, "項目 0・8 には足さない");
+        cur[0x7F] = 1;
+        CHECK(muppi_map_apply(cur, 2, e, out) == MUPPI_WE_FORMAT, "地図の形がおかしければ作らない");
+    }
     printf("muppi_write_test: %d OK, %d NG\n", npass, nfail);
     return nfail ? 1 : 0;
 }

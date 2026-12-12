@@ -96,6 +96,16 @@ enum {
 };
 /* rom・romSize：ゲームの ROM。block：置くブロック（3〜7）。buf：データを置く場所（全部なら romSize を 128 にそろえた大きさが要る）。
    できたら MUPPI_WE_OK を返し、out を埋める（out->data は buf を指す）。 */
+/* W2：地図の項目（3 バイト）を作る。形は、リコのカートの地図・ミューズのシミュレーション・nocash の報告で合った読み方：
+     [0] = カートの種類（ビット 7〜5）・ROM の大きさ（ビット 4〜2、32 KB << n）・セーブの大きさ（ビット 1〜0）
+     [1] = 先頭の場所（32 KB 単位）  [2] = セーブの場所
+   今は実機と資料で見えた形だけ作る：セーブなしの ROM のみ（$00）・MBC1（$01）・MBC5（$19）。ほかは MUPPI_WE_FUTURE。
+   block はゲームの先頭ブロック（1〜7） */
+int muppi_map_entry(uint8_t cartType, uint32_t romSize, uint32_t ramSize, uint32_t block, uint8_t out[3]);
+/* W2：今の地図の前半 128 バイトに、項目 index（1〜7）を足した 128 バイトを作る。その項目が今 FF でなければ
+   MUPPI_WE_RANGE（上書きしない）。地図の形がおかしい（7F が 00 でない）なら MUPPI_WE_FORMAT */
+int muppi_map_apply(const uint8_t cur[128], uint32_t index, const uint8_t entry[3], uint8_t out[128]);
+
 /* 書く前に、読んだカート（1 MB）と計画を 128 バイトずつ比べる（ファームと同じ決まり。上の層でも止めるため）。
    答え：MUPPI_PRE_NEW（全部 FF）・MUPPI_PRE_RESUME（書いたページと FF だけ。続きから）・
    MUPPI_PRE_SAME（もう全部同じ。書く必要なし）・MUPPI_PRE_CONFLICT（FF でも同じでもないページがある。書かない）

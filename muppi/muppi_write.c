@@ -58,3 +58,31 @@ int muppi_write_precheck(const uint8_t *flash, uint32_t flashSize, const MuppiWr
     if (!nBlank) return MUPPI_PRE_SAME;
     return nSame ? MUPPI_PRE_RESUME : MUPPI_PRE_NEW;
 }
+
+int muppi_map_entry(uint8_t cartType, uint32_t romSize, uint32_t ramSize, uint32_t block, uint8_t out[3]) {
+    uint8_t mapper;
+    if (cartType == 0x00) mapper = 0;
+    else if (cartType == 0x01) mapper = 1;
+    else if (cartType == 0x19) mapper = 5;
+    else return MUPPI_WE_FUTURE;                     /* まだ形が分からない種類 */
+    if (ramSize) return MUPPI_WE_FUTURE;             /* セーブありの形は、まだ確かめていない */
+    if (block < 1 || block > 7) return MUPPI_WE_RANGE;
+    uint8_t n = 0; uint32_t sz = 0x8000;
+    while (sz < romSize && n < 5) { sz <<= 1; n++; }
+    if (sz != romSize) return MUPPI_WE_FORMAT;       /* 32 KB〜1 MB の 2 のべき乗だけ */
+    if (block * MUPPI_W_BLOCK + romSize > MUPPI_W_END) return MUPPI_WE_RANGE;
+    out[0] = (uint8_t)(mapper << 5 | n << 2);
+    out[1] = (uint8_t)(block * 4);
+    out[2] = 0;
+    return MUPPI_WE_OK;
+}
+
+int muppi_map_apply(const uint8_t cur[128], uint32_t index, const uint8_t entry[3], uint8_t out[128]) {
+    if (!cur || !entry || !out) return MUPPI_WE_FORMAT;
+    if (cur[0x7F] != 0x00) return MUPPI_WE_FORMAT;
+    if (index < 1 || index > 7) return MUPPI_WE_RANGE;
+    if (cur[index * 3] != 0xFF || cur[index * 3 + 1] != 0xFF || cur[index * 3 + 2] != 0xFF) return MUPPI_WE_RANGE;
+    for (int i = 0; i < 128; i++) out[i] = cur[i];
+    for (int i = 0; i < 3; i++) out[index * 3 + i] = entry[i];
+    return MUPPI_WE_OK;
+}
