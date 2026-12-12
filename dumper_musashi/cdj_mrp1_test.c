@@ -202,6 +202,12 @@ static void t_gbmem(void) {
     CHECK(fk.gbFlashBad == 0, "GB メモリ：書く・消す命令は出さない");
     CHECK(any_log(&c.r, "フラッシュの ID（読めた値）：メーカー C2 品番 89") && any_log(&c.r, "0:01/01 1:00/00") && any_log(&c.r, "ブロック 0（メニュー）は保護されている"), "GB メモリ：ID と保護をログに出す（値と読み方を分ける）");
     CHECK(!any_log(&c.r, "EE のところは"), "GB メモリ：ふつうのチップでは EE は出ない");
+    {
+        uint8_t mp[300]; uint32_t mn = 0;
+        CHECK(c.api->dumpMap(c.s, &c.h, &k, mp, sizeof mp, &mn) == 0 && mn == 256 && memcmp(mp, fk.gbMap, 256) == 0, "GB メモリ：dumpMap で地図 256 バイトを返す");
+        CHECK(c.api->dumpMap(c.s, &c.h, &k, mp, 100, &mn) == DUMPER_E_TOO_SMALL && mn == 256, "GB メモリ：場所が足りなければ TOO_SMALL（256）");
+        CHECK(fk.gbFlashBad == 0, "GB メモリ：dumpMap で書く・消す命令は出さない");
+    }
     rc = c.api->dumpSave(c.s, &c.h, &k, buf, sizeof buf, &n);
     CHECK(rc == 0 && n == 0x20000 && memcmp(buf, fk.ram, n) == 0, "GB メモリ：セーブ 128 KB（%d、%u）", rc, n);
     uint32_t w = 0;
@@ -264,6 +270,7 @@ static void t_write_flash(void) {
     start(&c, 0); k = cart("gb", 0);
     rc = c.api->writeFlash(c.s, &c.h, &k, 0x60000, data, 0x80, &w);
     CHECK(rc == DUMPER_E_UNSUPPORTED && w == 0 && memcmp(img, fk.rom, fk.romSize) == 0 && any_log(&c.r, "書けるのは GB メモリカートリッジだけ"), "市販のカートには書かない（%d）", rc);
+    { uint8_t mp[256]; uint32_t mn = 1; CHECK(c.api->dumpMap(c.s, &c.h, &k, mp, sizeof mp, &mn) == DUMPER_E_UNSUPPORTED && mn == 0, "市販のカートには地図はない"); }
     end(&c);
 }
 

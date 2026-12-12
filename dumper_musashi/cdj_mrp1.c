@@ -331,3 +331,17 @@ int mr_write_flash(Mrp1Client *c, const DumperHost *h, uint32_t start, const uin
     if (st == MRP1_E_UNSUPPORTED) { hlog(h, "ファームが「書いてよいカートではない」と断りました。カートには何も書いていません"); return DUMPER_E_UNSUPPORTED; }
     return fail(c, h, st, "フラッシュに書けませんでした");
 }
+
+/* GB メモリの隠れた地図（256 バイト）を読んで返す（読むだけ）。ROM の吸い出しのあとのログとは別に、本体へバイトで渡す */
+int mr_dump_map(Mrp1Client *c, const DumperHost *h, uint8_t *buf, uint32_t cap, uint32_t *size) {
+    *size = 0;
+    Mrp1GbInfo gi;
+    int rc = prepare(c, h, &gi); if (rc) return rc;
+    if (gi.mapper != MRP1_GB_GBMEM) { hlog(h, "隠れた地図があるのは GB メモリカートリッジだけです"); return DUMPER_E_UNSUPPORTED; }
+    if (cap < 256) return too_small(h, cap, 256, size);
+    int st = mrp1c_read(c, MRP1_SPACE_MAP, 0, 256, buf, 0);
+    if (st == MRP1_E_VERIFY) { hlog(h, "隠れた地図：フラッシュの ID が Macronix ではなかったので、読みませんでした"); return DUMPER_E_UNSUPPORTED; }
+    if (st != MRP1_OK) return fail(c, h, st, "隠れた地図を読めませんでした");
+    *size = 256;
+    return 0;
+}

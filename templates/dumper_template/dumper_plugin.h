@@ -41,6 +41,7 @@ extern "C" {
 #define DUMPER_CAP_RESTORE 0x08u  /* セーブの書き戻し */
 #define DUMPER_CAP_PORT    0x10u  /* ポートの選択が要る（COM ポートなど） */
 #define DUMPER_CAP_FLASH   0x20u  /* ★下書き：カートのフラッシュに書く（gb は GB メモリの空きブロックだけ） */
+#define DUMPER_CAP_MAP     0x40u  /* ★下書き：GB メモリの隠れた地図（256 バイト）を読む */
 
 #define DUMPER_OK             0
 #define DUMPER_E_NO_DEVICE   -1  /* ポートが開けない・機械が答えない */
@@ -112,6 +113,11 @@ typedef struct DumperApi {
      * 読み戻しが合わなければ、その場で止めて DUMPER_E_DEVICE（*written はそこまで）。 */
     int (*writeFlash)(DumperSession *s, const DumperHost *h, const DumperCart *cart,
                       uint32_t start, const uint8_t *data, uint32_t size, uint32_t *written);
+
+    /* ★下書き（2026-12-12 ミューズの形）：GB メモリカートリッジの隠れた地図（256 バイト）を読む。読むだけ。
+     * GB メモリ以外は DUMPER_E_UNSUPPORTED。cap が 256 より小さければ DUMPER_E_TOO_SMALL（*size = 256）。 */
+    int (*dumpMap)(DumperSession *s, const DumperHost *h, const DumperCart *cart,
+                   uint8_t *buf, uint32_t cap, uint32_t *size);
 } DumperApi;
 
 /* 表・構造体に欄があるかを確かめる */

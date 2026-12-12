@@ -264,11 +264,12 @@ static void test_exports(void) {
     CHECK(dumper_api_version() == 1, "api version");
     CHECK(i->apiVersion == 1 && i->structSize == sizeof(DumperInfo), "info header");
     CHECK(strcmp(i->name, "MusashiDumper") == 0, "name %s", i->name);
-    CHECK(i->caps == (DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_CLOCK | DUMPER_CAP_RESTORE | DUMPER_CAP_PORT | DUMPER_CAP_FLASH), "caps %x", i->caps);
+    CHECK(i->caps == (DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_CLOCK | DUMPER_CAP_RESTORE | DUMPER_CAP_PORT | DUMPER_CAP_FLASH | DUMPER_CAP_MAP), "caps %x", i->caps);
     CHECK(a->apiVersion == 1 && a->structSize == sizeof(DumperApi), "api header");
     CHECK(DUMPER_INFO_HAS(i, systems) && strcmp(i->systems, "gb,gbc") == 0, "systems");
     CHECK(DUMPER_HAS(a, open) && DUMPER_HAS(a, close) && DUMPER_HAS(a, dumpRom) && DUMPER_HAS(a, dumpSave) &&
-          DUMPER_HAS(a, dumpClock) && DUMPER_HAS(a, restoreSave) && DUMPER_HAS(a, writeFlash), "all functions present");
+          DUMPER_HAS(a, dumpClock) && DUMPER_HAS(a, restoreSave) && DUMPER_HAS(a, writeFlash) && DUMPER_HAS(a, dumpMap), "all functions present");
+    CHECK(offsetof(DumperApi, dumpMap) == 64 && sizeof(DumperApi) == 72, "dumpMap は offset 64、大きさ 72（ミューズの本体と同じ）");
 }
 
 static void test_open_rules(void) {
