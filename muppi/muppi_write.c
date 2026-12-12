@@ -86,3 +86,31 @@ int muppi_map_apply(const uint8_t cur[128], uint32_t index, const uint8_t entry[
     for (int i = 0; i < 3; i++) out[index * 3 + i] = entry[i];
     return MUPPI_WE_OK;
 }
+
+int muppi_write_check_w2(const MuppiWritePlan *p) {
+    if (!p || p->version != MUPPI_WRITE_VERSION
+        || p->structSize < offsetof(MuppiWritePlan, mapEntry) + sizeof(p->mapEntry)) return MUPPI_WE_FORMAT;
+    if (p->flags != MUPPI_W_HAS_MAP) return p->flags & MUPPI_W_HAS_DIR ? MUPPI_WE_FUTURE : MUPPI_WE_FORMAT;
+    if (p->flashLen != 0 || !p->title) return MUPPI_WE_FORMAT;   /* 本体は書かない（もう書いてある） */
+    if (p->mapIndex < 1 || p->mapIndex > 7) return MUPPI_WE_RANGE;
+    uint8_t m = p->mapEntry[0] >> 5, n = (p->mapEntry[0] >> 2) & 7;
+    if ((m != 0 && m != 1 && m != 5) || (p->mapEntry[0] & 3) || p->mapEntry[2] != 0 || n > 5) return MUPPI_WE_FORMAT;   /* 作れる形だけ */
+    uint32_t blk = p->mapEntry[1] / 4u, blocks = ((0x8000u << n) + MUPPI_W_BLOCK - 1) / MUPPI_W_BLOCK;
+    if ((p->mapEntry[1] & 3) || blk < 1 || blk + blocks > 8) return MUPPI_WE_RANGE;
+    if (p->firstBlock != blk || p->blockCount != blocks) return MUPPI_WE_MISMATCH;
+    return MUPPI_WE_OK;
+}
+
+int muppi_write_build_w2(uint8_t cartType, uint32_t romSize, uint32_t ramSize, uint32_t block, uint32_t index,
+                         const char *title, MuppiWritePlan *out) {
+    if (!out || !title) return MUPPI_WE_FORMAT;
+    uint8_t *z = (uint8_t *)out;
+    for (uint32_t i = 0; i < sizeof *out; i++) z[i] = 0;
+    uint8_t e[3];
+    int rc = muppi_map_entry(cartType, romSize, ramSize, block, e);
+    if (rc) return rc;
+    out->version = MUPPI_WRITE_VERSION; out->structSize = sizeof *out; out->flags = MUPPI_W_HAS_MAP;
+    out->title = title; out->firstBlock = block; out->blockCount = (romSize + MUPPI_W_BLOCK - 1) / MUPPI_W_BLOCK;
+    out->mapIndex = index; out->mapEntry[0] = e[0]; out->mapEntry[1] = e[1]; out->mapEntry[2] = e[2];
+    return muppi_write_check_w2(out);
+}

@@ -99,6 +99,24 @@ int main(void) {
         cur[0x7F] = 1;
         CHECK(muppi_map_apply(cur, 2, e, out) == MUPPI_WE_FORMAT, "地図の形がおかしければ作らない");
     }
+
+    /* W2：地図に足すだけの計画 */
+    {
+        MuppiWritePlan q;
+        CHECK(muppi_write_build_w2(0x00, 0x8000, 0, 3, 2, "TETRIS", &q) == 0 && q.flags == MUPPI_W_HAS_MAP && q.flashLen == 0
+              && q.mapIndex == 2 && q.mapEntry[0] == 0 && q.mapEntry[1] == 0x0C && q.firstBlock == 3 && q.blockCount == 1, "テトリスを項目 2 に登録する計画");
+        CHECK(muppi_write_check_w1(&q) == MUPPI_WE_FUTURE, "W1 の本体は W2 の計画を断る（今までどおり）");
+        MuppiWritePlan r = q; r.mapIndex = 0; CHECK(muppi_write_check_w2(&r) == MUPPI_WE_RANGE, "項目 0 は断る");
+        r = q; r.mapIndex = 8; CHECK(muppi_write_check_w2(&r) == MUPPI_WE_RANGE, "項目 8 は断る");
+        r = q; r.firstBlock = 4; CHECK(muppi_write_check_w2(&r) == MUPPI_WE_MISMATCH, "確認画面のブロックが項目と合わなければ断る");
+        r = q; r.flashLen = 128; CHECK(muppi_write_check_w2(&r) == MUPPI_WE_FORMAT, "本体も書く計画は W2 では断る");
+        r = q; r.flags = MUPPI_W_HAS_MAP | MUPPI_W_HAS_DIR; CHECK(muppi_write_check_w2(&r) == MUPPI_WE_FUTURE, "W3 の印は断る");
+        r = q; r.mapEntry[2] = 4; CHECK(muppi_write_check_w2(&r) == MUPPI_WE_FORMAT, "セーブの場所が入った項目は断る（まだ作らない形）");
+        r = q; r.mapEntry[0] = 0x60; CHECK(muppi_write_check_w2(&r) == MUPPI_WE_FORMAT, "知らない種類は断る");
+        r = q; r.title = 0; CHECK(muppi_write_check_w2(&r) == MUPPI_WE_FORMAT, "名前なしは断る");
+        CHECK(muppi_write_build_w2(0x13, 0x40000, 0, 3, 2, "X", &q) == MUPPI_WE_FUTURE, "MBC3 の計画は作らない");
+        CHECK(muppi_write_build_w2(0x01, 0x40000, 0, 1, 2, "KIRBY", &q) == 0 && q.blockCount == 2 && q.mapEntry[0] == 0x2C, "2 ブロックのゲームの計画");
+    }
     printf("muppi_write_test: %d OK, %d NG\n", npass, nfail);
     return nfail ? 1 : 0;
 }

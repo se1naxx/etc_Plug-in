@@ -39,7 +39,9 @@ typedef struct MuppiWritePlan {
     uint32_t blockCount;   /* 確認画面用。flashStart・flashLen から出した値と違えば本体が断る */
     const char *title;     /* 確認画面に出すゲームの名前（UTF-8） */
 
-    /* W2（今は使わない。flags に MUPPI_W_HAS_MAP がなければ見ない） */
+    /* W2（flags に MUPPI_W_HAS_MAP がなければ見ない）。地図に足すだけの計画は、flags = MUPPI_W_HAS_MAP、
+       flashLen = 0・data = NULL（本体はもう書いてある）。firstBlock・blockCount・title は確認画面用で、項目と合わなければ断る。
+       128 バイトの地図は本体が作る（今の地図を読み、控えと照らし、この項目だけを足す。10 バイトなどを変える道を作らないため） */
     uint32_t mapIndex;     /* 項目番号（1〜7） */
     uint8_t  mapEntry[3];  /* 項目の 3 バイト */
     uint8_t  reserved0;
@@ -96,6 +98,13 @@ enum {
 };
 /* rom・romSize：ゲームの ROM。block：置くブロック（3〜7）。buf：データを置く場所（全部なら romSize を 128 にそろえた大きさが要る）。
    できたら MUPPI_WE_OK を返し、out を埋める（out->data は buf を指す）。 */
+/* W2：地図に足すだけの計画を作る（本体はもう書いてあるゲーム）。項目は muppi_map_entry で作る */
+int muppi_write_build_w2(uint8_t cartType, uint32_t romSize, uint32_t ramSize, uint32_t block, uint32_t index,
+                         const char *title, MuppiWritePlan *out);
+/* W2 の計画を確かめる（本体が使う）。flags は MUPPI_W_HAS_MAP だけ、flashLen = 0、項目番号 1〜7、
+   項目の 3 バイトが firstBlock・blockCount と合うこと。0 = 受け付けてよい */
+int muppi_write_check_w2(const MuppiWritePlan *p);
+
 /* W2：地図の項目（3 バイト）を作る。形は、リコのカートの地図・ミューズのシミュレーション・nocash の報告で合った読み方：
      [0] = カートの種類（ビット 7〜5）・ROM の大きさ（ビット 4〜2、32 KB << n）・セーブの大きさ（ビット 1〜0）
      [1] = 先頭の場所（32 KB 単位）  [2] = セーブの場所
