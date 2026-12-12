@@ -32,7 +32,7 @@ static HWND g_host;   /* 本体の窓。ムッピーの窓はどれもこれが�
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-#define MUPPI_VERSION L"0.3.1"
+#define MUPPI_VERSION L"0.3.2"
 #define MUPPI_VERSION_A "0.3"
 
 /* ------------------------------------------------------------------ 色と文字 */
@@ -185,7 +185,10 @@ static void blk_paint(HWND hw, Blocks *B) {
             r = r1; r.right = r2.right;
             fill(dc, &r, kGameColor[g]);
             if (g == B->selected) frame(dc, &r, C_TEXT, 0, 3);
-            else if (B->newFrom >= 0 && g >= B->newFrom) frame(dc, &r, RGB(0x0B, 0x4D, 0x31), 0, 2);
+            else if (B->newFrom >= 0 && g >= B->newFrom) {
+                int ov = 0; for (int k = 0; k < n && b0 + k < MUPPI_BLOCKS; k++) if (B->partial[b0 + k]) ov = 1;
+                frame(dc, &r, ov ? C_WARN : RGB(0x0B, 0x4D, 0x31), 0, ov ? 3 : 2);
+            }
             if (!drawn) {
                 WCHAR a[64], name[40], c[80], sz[24], sv[24];
                 if (n > 1) wsprintfW(a, L"ブロック %d〜%d ・ タイトル %d", b0, b0 + n - 1, g + 1);
@@ -193,7 +196,9 @@ static void blk_paint(HWND hw, Blocks *B) {
                 u8w(p->names[g], name, 40);
                 size_text(p->games[g].romSize, sz);
                 if (p->games[g].ramSize) size_text(p->games[g].ramSize, sv); else wsprintfW(sv, L"なし");
-                if (B->newFrom >= 0) wsprintfW(c, L"%s ・ ROM %s ・ セーブ %s", g >= B->newFrom ? L"新しく書く" : L"今のまま", sz, sv);
+                int over = 0; for (int k = 0; k < n && b0 + k < MUPPI_BLOCKS; k++) if (B->partial[b0 + k]) over = 1;
+                if (B->newFrom >= 0 && g >= B->newFrom && over) wsprintfW(c, L"未登録のデータあり ・ ROM %s", sz);
+                else if (B->newFrom >= 0) wsprintfW(c, L"%s ・ ROM %s ・ セーブ %s", g >= B->newFrom ? L"新しく書く" : L"今のまま", sz, sv);
                 else wsprintfW(c, L"ROM %s ・ セーブ %s", sz, sv);
                 tile_text(dc, r, a, name, c, text_dark(g) ? C_TEXT : RGB(255, 255, 255));
                 drawn = 1;
@@ -385,6 +390,16 @@ typedef struct Planner {
 } Planner;
 static Planner g_plan;
 
+/* 新しく書くゲームが、メニューに未登録のブロックに重なるか（最初のブロック番号、なければ -1） */
+static int plan_over_partial(const Planner *P) {
+    for (int g = P->currentCount; g < P->plan.count; g++)
+        for (int k = 0; k < P->plan.games[g].blocks; k++) {
+            int b = P->B.layout.blockOf[g] + k;
+            if (b < MUPPI_BLOCKS && P->B.partial[b]) return b;
+        }
+    return -1;
+}
+
 static void plan_refresh(void) {
     Planner *P = &g_plan;
     muppi_layout(&P->plan, &P->B.layout);
@@ -433,6 +448,8 @@ static void plan_refresh(void) {
     WCHAR msg[200];
     if (ng) { WCHAR wy[160]; u8w(why, wy, 160); wsprintfW(msg, L"書けません：%s", wy); }
     else if (P->B.layout.warning) { WCHAR wy[160]; u8w(P->B.layout.warning, wy, 160); wsprintfW(msg, L"注意：%s", wy); }
+    else if (plan_over_partial(P) >= 0)
+        wsprintfW(msg, L"注意：ブロック %d には、メニューに未登録のデータがあります。同じロムなら書かずに済みます。違うロムなら書けません（「書き込む」で確かめます）", plan_over_partial(P));
     else if (g_wr.structSize && P->plan.count == P->currentCount) wsprintfW(msg, L"新しいゲームを 1 本足してください（W1 では 1 本ずつ書きます）");
     else if (g_wr.structSize && P->plan.count > P->currentCount + 1) { wsprintfW(msg, L"W1 では 1 本ずつ書きます。新しいゲームを 1 本だけにしてください"); ng = 1; }
     else wsprintfW(msg, L"書けます。");
@@ -695,8 +712,9 @@ static LRESULT CALLBACK planner_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcW(hw, m, w, l);
 }
 
-static void planner_open(HWND owner, const MuppiPlan *current) {
+static void planner_open(HWND owner, const MuppiPlan *current, const uint8_t *partial) {
     memset(&g_plan, 0, sizeof g_plan);
+    for (int b = 0; b < MUPPI_BLOCKS; b++) g_plan.B.partial[b] = partial ? partial[b] : 0;   /* メニューに未登録のブロック（読んだカートから） */
     g_plan.owner = owner;
     g_plan.plan = *current;
     g_plan.currentCount = current->count;
@@ -986,7 +1004,7 @@ static LRESULT CALLBACK main_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
         case ID_M_RESTORE: log_add(M->log, L"プレビュー：保存したファイルを選んで、カートを元に戻すところです"); break;
         case ID_M_PLAN:
             if (g_wr.structSize && !g_realCart) { log_add(M->log, L"先に「更新」で、差しているカートを読んでください（読むまで計画は作れません）"); break; }
-            planner_open(hw, &M->cart); break;
+            planner_open(hw, &M->cart, M->B.partial); break;
         case ID_M_CLOSE: DestroyWindow(hw); break;
         }
         return 0;
@@ -1066,7 +1084,7 @@ __declspec(dllexport) int muppi_add_rom(const WCHAR *path) {
     if (!path || !path[0]) return 0;
     if (g_writer.hw) return 0;               /* 書き込み中は受け付けない */
     if (g_wr.structSize && !g_realCart) return 0;    /* まだカートを読んでいない */
-    if (!g_plan.hw) planner_open(g_main.hw, &g_main.cart);
+    if (!g_plan.hw) planner_open(g_main.hw, &g_main.cart, g_main.B.partial);
     MuppiRom r; const WCHAR *why = 0;
     int ok = read_rom_path(path, &r, &why) && plan_try_add(&r, path, &why);
     if (!ok) {
