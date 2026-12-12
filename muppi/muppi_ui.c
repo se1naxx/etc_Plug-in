@@ -33,7 +33,7 @@ static HWND g_host;   /* 本体の窓。ムッピーの窓はどれもこれが�
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-#define MUPPI_VERSION L"0.4.1"
+#define MUPPI_VERSION L"0.4.2"
 #define MUPPI_VERSION_A "0.3"
 
 /* ------------------------------------------------------------------ 色と文字 */
@@ -902,6 +902,14 @@ static void main_show_cart(uint32_t size) {
     }
     M->cart = p; g_realCart = 1; M->B.unknown = 0;
     WCHAR t[200]; wsprintfW(t, L"カートを読みました：ゲーム %d 本", p.count); log_add(M->log, t);
+    {   /* ムッピーの印（ディレクトリの記録に MUPPI と数字）があるゲームを数える。お店で書いたものと見分けるため */
+        int nm = 0;
+        for (int n = 1; n <= MUPPI_MAX_TITLES; n++) {
+            const uint8_t *slot = g_flash + 0x1C000 + 0x200 * n;
+            if (slot[0] == n && muppi_dir_has_mark(slot)) nm++;
+        }
+        if (nm) { wsprintfW(t, L"そのうちムッピーで書いたゲーム（印 " L"MUPPI" L"）：%d 本", nm); log_add(M->log, t); }
+    }
     {   /* ディレクトリにないブロックでも、FF でなければ「メニューに未登録」と出す（空きと言わない。計画でも使わない） */
         int nPartial = 0;
         for (int b = 0; b < MUPPI_BLOCKS; b++) {

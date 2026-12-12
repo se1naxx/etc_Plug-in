@@ -125,7 +125,7 @@ int main(void) {
         for (int i = 0; i < 112; i++) bm[i] = (uint8_t)(i & 1 ? bm[i - 1] : i * 3);
         static const uint8_t sj[] = { 0x83, 0x65, 0x83, 0x67, 0x83, 0x8A, 0x83, 0x58 };   /* テトリス */
         const uint8_t tet[3] = { 0x00, 0x0C, 0x00 };   /* 地図の項目：ROM のみ 32 KB、ブロック 3、セーブなし */
-        CHECK(muppi_dir_record(2, tet, "DMG -    -  ", sj, sizeof sj, bm, 2026, 12, 13, 9, 5, 7, "MUPPI001", rec) == 0, "欄 2：テトリス（地図の項目 00 0C 00 から）");
+        CHECK(muppi_dir_record(2, tet, "DMG -    -  ", sj, sizeof sj, bm, 2026, 12, 13, 9, 5, 7, rec) == 0, "欄 2：テトリス（地図の項目 00 0C 00 から）");
         CHECK(rec[0] == 2 && rec[1] == 3 && rec[2] == 0 && rec[3] == 1 && rec[4] == 0 && rec[5] == 0 && rec[6] == 0 && rec[7] == 'D', "頭の 7 バイト：セーブなしは 02・04〜06 が 00");
         CHECK(rec[0x13] == 0x83 && rec[0x1A] == 0x58 && rec[0x1B] == 0x20 && rec[0x3D] == 0x20 && rec[0x3E] == 0x20, "文字の名前は空白で埋める（44 バイト）");
         CHECK(rec[0x3F] == bm[0] && rec[0xAE] == bm[111], "名前の絵は 3F〜AE");
@@ -137,23 +137,31 @@ int main(void) {
         /* セーブあり：02 = 先頭の枠（8 KB 単位）、05〜06 = 大きさ（128 バイト単位、小さいほうが先）（ミューズの B ゲージのシミュレーション） */
         uint8_t e[3];
         muppi_map_entry(0x13, 0x80000, 0x02, 1, 3, e);   /* MBC3 512 KB・セーブ 8 KB・枠 3 */
-        CHECK(muppi_dir_record(1, e, "DMG -    -  ", sj, 8, bm, 2026, 12, 13, 9, 5, 7, "MUPPI001", rec) == 0
+        CHECK(muppi_dir_record(1, e, "DMG -    -  ", sj, 8, bm, 2026, 12, 13, 9, 5, 7, rec) == 0
               && rec[1] == 1 && rec[3] == 4 && rec[2] == 3 && rec[4] == 0 && rec[5] == 64 && rec[6] == 0, "8 KB：02 = 3、05〜06 = 64（40 00）");
         muppi_map_entry(0x1B, 0x40000, 0x03, 2, 8, e);   /* MBC5 256 KB・セーブ 32 KB・枠 8 */
-        CHECK(muppi_dir_record(2, e, "DMG -    -  ", sj, 8, bm, 2026, 12, 13, 9, 5, 7, "MUPPI001", rec) == 0
+        CHECK(muppi_dir_record(2, e, "DMG -    -  ", sj, 8, bm, 2026, 12, 13, 9, 5, 7, rec) == 0
               && rec[2] == 8 && rec[5] == 0x00 && rec[6] == 0x01, "32 KB：02 = 8、05〜06 = 256（00 01）");
         muppi_map_entry(0x06, 0x20000, 0x00, 5, 1, e);   /* MBC2 128 KB・枠 1 */
-        CHECK(muppi_dir_record(3, e, "DMG -    -  ", sj, 8, bm, 2026, 12, 13, 9, 5, 7, "MUPPI001", rec) == 0
+        CHECK(muppi_dir_record(3, e, "DMG -    -  ", sj, 8, bm, 2026, 12, 13, 9, 5, 7, rec) == 0
               && rec[1] == 5 && rec[2] == 1 && rec[5] == 4 && rec[6] == 0, "MBC2：02 = 1、05〜06 = 4");
-        CHECK(muppi_dir_record(0, tet, "DMG -    -  ", sj, 8, bm, 2026, 12, 13, 9, 5, 7, "MUPPI001", rec) == MUPPI_WE_RANGE, "欄 0（メニュー）は作らない");
+        /* ムッピーの印：いつも入る・見分けられる */
+        muppi_dir_record(2, tet, "DMG -    -  ", sj, 8, bm, 2026, 12, 13, 9, 5, 7, rec);
+        CHECK(memcmp(rec + 0x1BF + 18, MUPPI_MARK, 8) == 0 && muppi_dir_has_mark(rec), "ムッピーで作った欄にはいつも印がある");
+        { uint8_t shop[512]; memcpy(shop, rec, 512); memcpy(shop + 0x1BF + 18, "ABC00000", 8);
+          CHECK(!muppi_dir_has_mark(shop), "お店の記録（3 文字 + 数字 5 けた）は印なしと分かる"); }
+        { uint8_t brk[512]; memcpy(brk, rec, 512); brk[0x1BF + 2] = '-';
+          CHECK(!muppi_dir_has_mark(brk), "日付の形がくずれていれば印とみなさない"); }
+        { uint8_t ff[512]; memset(ff, 0xFF, 512); CHECK(!muppi_dir_has_mark(ff), "空きの欄は印なし"); }
+        CHECK(muppi_dir_record(0, tet, "DMG -    -  ", sj, 8, bm, 2026, 12, 13, 9, 5, 7, rec) == MUPPI_WE_RANGE, "欄 0（メニュー）は作らない");
         const uint8_t over[3] = { 0x2C, 0x1C, 0x00 };   /* 256 KB をブロック 7 から：はみ出す */
-        CHECK(muppi_dir_record(2, over, "DMG -    -  ", sj, 8, bm, 2026, 12, 13, 9, 5, 7, "MUPPI001", rec) == MUPPI_WE_RANGE, "はみ出すブロックは作らない");
+        CHECK(muppi_dir_record(2, over, "DMG -    -  ", sj, 8, bm, 2026, 12, 13, 9, 5, 7, rec) == MUPPI_WE_RANGE, "はみ出すブロックは作らない");
         const uint8_t bad[3] = { 0x01, 0x0C, 0x00 };    /* ROM のみにセーブの印 */
-        CHECK(muppi_dir_record(2, bad, "DMG -    -  ", sj, 8, bm, 2026, 12, 13, 9, 5, 7, "MUPPI001", rec) == MUPPI_WE_FORMAT, "作れない形の項目からは作らない");
+        CHECK(muppi_dir_record(2, bad, "DMG -    -  ", sj, 8, bm, 2026, 12, 13, 9, 5, 7, rec) == MUPPI_WE_FORMAT, "作れない形の項目からは作らない");
         const uint8_t sbad[3] = { 0x00, 0x0C, 0x04 };   /* セーブなしなのに枠 */
-        CHECK(muppi_dir_record(2, sbad, "DMG -    -  ", sj, 8, bm, 2026, 12, 13, 9, 5, 7, "MUPPI001", rec) == MUPPI_WE_RANGE, "セーブなしの項目に枠があれば作らない");
-        CHECK(muppi_dir_record(2, tet, "DMG -    -  ", sj, 45, bm, 2026, 12, 13, 9, 5, 7, "MUPPI001", rec) == MUPPI_WE_FORMAT, "文字の名前が長すぎれば作らない");
-        CHECK(muppi_dir_record(2, tet, "DMG -    -  ", sj, 8, bm, 2026, 13, 13, 9, 5, 7, "MUPPI001", rec) == MUPPI_WE_FORMAT, "13 月は作らない");
+        CHECK(muppi_dir_record(2, sbad, "DMG -    -  ", sj, 8, bm, 2026, 12, 13, 9, 5, 7, rec) == MUPPI_WE_RANGE, "セーブなしの項目に枠があれば作らない");
+        CHECK(muppi_dir_record(2, tet, "DMG -    -  ", sj, 45, bm, 2026, 12, 13, 9, 5, 7, rec) == MUPPI_WE_FORMAT, "文字の名前が長すぎれば作らない");
+        CHECK(muppi_dir_record(2, tet, "DMG -    -  ", sj, 8, bm, 2026, 13, 13, 9, 5, 7, rec) == MUPPI_WE_FORMAT, "13 月は作らない");
     }
     /* セーブありの項目（nesdev の例と同じ形になるか）・セーブの割り当て */
     {

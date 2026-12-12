@@ -105,11 +105,18 @@ enum {
      07〜12 ゲームのコード（12 バイト）/ 13〜3E 文字の名前（Shift_JIS、44 バイト、空きは空白）/ 3F〜AE 名前の絵（112 バイト）/
      AF〜1BE 00 / 1BF〜1D8 記録（MM/DD/YYYY・HH:MM:SS・印 8 字）/ 1D9〜1FF FF
    先頭ブロック・ブロック数・セーブの枠と大きさは、地図の項目（entry、3 バイト）から作る（地図と欄が食い違わないように）。
-   どれも FF からビットを落とすだけで書ける形。code は 12 バイト、sjis は sjisLen バイト（44 まで）、mark は 8 字（例 MUPPI001） */
+   どれも FF からビットを落とすだけで書ける形。code は 12 バイト、sjis は sjisLen バイト（44 まで）。
+   ムッピーの印：記録の後ろ 8 字（お店の記録が入る場所）には、いつも MUPPI_MARK を入れる（引数で変えられない）。
+   書いた日時は、書いたときのパソコンの日時。印は、ムッピーで書いたものとお店で書いたものを、うっかり見分けられなくなる
+   ことを防ぐためのもの（違法に手に入れたデータの書き込みと転売の対策。リコの決定、2026-12-12）。
+   暗号ではないので、コードを直せば外せる・まねできる。その限界は README に書いてある */
+#define MUPPI_MARK "MUPPI001"
 int muppi_dir_record(uint32_t index, const uint8_t entry[3], const char code[12],
                      const uint8_t *sjis, uint32_t sjisLen, const uint8_t bitmap[112],
                      uint32_t year, uint32_t month, uint32_t day, uint32_t hour, uint32_t minute, uint32_t second,
-                     const char mark[8], uint8_t out[512]);
+                     uint8_t out[512]);
+/* 欄（512 バイト）にムッピーの印があるか。1 = 記録の後ろ 8 字が MUPPI と数字 3 けた、前の 18 字が日付・時刻の形 */
+int muppi_dir_has_mark(const uint8_t slot[512]);
 
 /* W2：地図に足すだけの計画を作る（本体はもう書いてあるゲーム）。項目は muppi_map_entry で作る。
    ramCode はヘッダーの 0x149、ramBlock はセーブの場所（8 KB 単位、muppi_map_sram_alloc で決める。セーブなしなら 0） */
