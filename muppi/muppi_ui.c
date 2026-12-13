@@ -358,6 +358,7 @@ static LRESULT CALLBACK writer_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
         if (g_writer.stepNow < 4) return 0;   /* 書き込み中は閉じない */
         DestroyWindow(hw); return 0;
     case WM_DESTROY:
+        SetWindowPos(hw, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         if (g_writer.owner) { EnableWindow(g_writer.owner, 1); SetFocus(g_writer.owner); }
         g_writer.hw = 0;
         return 0;
@@ -371,6 +372,11 @@ static void writer_open(HWND owner, uint32_t total) {
     EnableWindow(owner, 0);
     HWND w = top_window(L"MuppiWriter", L"書き込み中 — ムッピー", 712, 420, g_host, 0);
     ShowWindow(w, SW_SHOW);
+    SetForegroundWindow(w);
+    /* 書き込み中はフォルダ等の裏に回らないよう最前面にし、前面へ出す。
+       進捗更新のたびにフォーカスは奪わない。解除は WM_DESTROY。 */
+    SetWindowPos(w, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    SetForegroundWindow(w);
 }
 
 /* ------------------------------------------------------------------ 2. 書き込みの計画 */
@@ -802,6 +808,7 @@ static void planner_open(HWND owner, const MuppiPlan *current, const Blocks *fro
     HWND w = top_window(L"MuppiPlanner", L"書き込みの計画 — ムッピー", 732, 848, g_host, 0);
     g_plan.B.notify = w;
     ShowWindow(w, SW_SHOW);
+    SetForegroundWindow(w);
 }
 
 /* ------------------------------------------------------------------ 1. メイン */
@@ -1152,7 +1159,7 @@ __declspec(dllexport) void CALLBACK MuppiPreview(HWND parent, HINSTANCE inst, ch
     HWND w = top_window(L"MuppiMain", g_wr.structSize ? L"ムッピー（プラグイン） — MusashiGB  [" MUPPI_VERSION L"・W1 テスト]"
                                                       : L"ムッピー（プラグイン） — MusashiGB  [プレビュー " MUPPI_VERSION L"]", 732, 690, parent, 0);
     g_main.B.notify = w;
-    ShowWindow(w, SW_SHOW); UpdateWindow(w);
+    ShowWindow(w, SW_SHOW); SetForegroundWindow(w); UpdateWindow(w);
     MSG msg;
     while (GetMessageW(&msg, 0, 0, 0) > 0) {
         HWND dlg = g_writer.hw ? g_writer.hw : g_plan.hw ? g_plan.hw : g_main.hw;
