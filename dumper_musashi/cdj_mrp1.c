@@ -200,8 +200,10 @@ static void log_gbmem_probe(Mrp1Client *c, const DumperHost *h) {
 static void log_gbmem_mapobs(Mrp1Client *c, const DumperHost *h) {
     static const char hx[] = "0123456789ABCDEF";
     static const char *const stage[4] = { "段 0 ふだん　　　　", "段 1 地図を読む命令", "段 2 地図の前置き　", "段 3 F0 で戻したあと" };
-    uint8_t d[MRP1_MAPOBS_LEN];
-    int st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, MRP1_MAPOBS_LEN, d, 0);
+    uint8_t d[MRP1_MAPOBS2_LEN];
+    uint16_t n = MRP1_MAPOBS2_LEN;
+    int st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0);
+    if (st == MRP1_E_RANGE) { n = MRP1_MAPOBS_LEN; st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0); }   /* 版 1 だけのファーム */
     if (st == MRP1_E_RANGE || st == MRP1_E_FORMAT || st == MRP1_E_UNKNOWN) return;
     if (st != MRP1_OK) {
         char e[200]; CdjStr b; cdj_str_init(&b, e, sizeof e);
@@ -217,6 +219,19 @@ static void log_gbmem_mapobs(Mrp1Client *c, const DumperHost *h) {
         hlog(h, line);
     }
     hlog(h, d[32] ? "  戻したあとは、ふだんと同じ読み方に戻った" : "  戻したあとも、ふだんと違う値がある（チップが別の状態のまま）");
+    if (n < MRP1_MAPOBS2_LEN || d[33] < 2) return;
+    static const char *const st2[5] = { "ふだん　　　　　　", "ID 読み（対照）　　", "前置きのあとの ID 読み", "F0 で戻したあと　　", "もう一度 ID 読み　　" };
+    hlog(h, "地図の前置きのあとの ID 読み（読むだけ、読めた値。番地：0000 0001 0002 0003 4000 4001 4002 5555）：");
+    for (int k = 0; k < 5; k++) {
+        char line[200]; CdjStr b; cdj_str_init(&b, line, sizeof line);
+        cdj_str_s(&b, "  "); cdj_str_s(&b, st2[k]); cdj_str_s(&b, "：");
+        for (int i = 0; i < 8; i++) { char t2[4] = { ' ', hx[d[34 + k * 8 + i] >> 4], hx[d[34 + k * 8 + i] & 15], 0 }; cdj_str_s(&b, t2); }
+        if (k == 2) { int sn = 1, si = 1; for (int i = 0; i < 8; i++) { if (d[50 + i] != d[34 + i]) sn = 0; if (d[50 + i] != d[42 + i]) si = 0; }
+                      cdj_str_s(&b, sn ? "（ふだんと同じ）" : si ? "（対照の ID 読みと同じ）" : "（ふだんとも対照とも違う）"); }
+        hlog(h, line);
+    }
+    hlog(h, d[74] ? "  戻したあとは、ふだんと同じ読み方に戻った" : "  戻したあとも、ふだんと違う値がある");
+    hlog(h, d[75] ? "  前と後の ID 読みは同じ（保護は変わっていない）" : "  ★前と後の ID 読みが違う（保護の状態が変わった可能性。これ以上何もしないで、ログを送ってください）");
 }
 
 /* GB メモリ（G-MMC1）の隠れた地図（256 バイト）を読んで、ログに 16 進で出す（.map は今は本体が作らないので、

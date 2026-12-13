@@ -199,18 +199,21 @@ static void t_gbmem(void) {
     CHECK(rc == 0 && n == 0x100000 && memcmp(buf, fk.rom, n) == 0, "GB メモリ：フラッシュ 1 MB（%d、%u）%s", rc, n, last_log(&c.r));
     CHECK(any_log(&c.r, "（GB メモリ・G-MMC1）ROM 1024 KB・セーブ 131072 バイト"), "GB メモリ：カートの 1 行");
     CHECK(any_log(&c.r, "隠れた地図（256 バイト、0x7F = 00 で正しい形）") && any_log(&c.r, "00: A8 00 00 "), "GB メモリ：ROM のあとに隠れた地図をログに出す");
-    CHECK(fk.gbFlashBad == 0, "GB メモリ：書く・消す命令は出さない");
+    CHECK(fk.gbFlashBad == 1 && fk.gbMapErase == 0 && fk.gbUnprot == 0 && fk.gbMapWrites == 0 && fk.gbTriggers == 0,
+          "GB メモリ：書く・消す・保護を外す命令は出さない（偽カートが知らない命令は、観測 2 の前置きのあとの ID 読みの 1 回だけ：%d）", fk.gbFlashBad);
     CHECK(any_log(&c.r, "フラッシュの ID（読めた値）：メーカー C2 品番 89") && any_log(&c.r, "0:01/01 1:00/00") && any_log(&c.r, "ブロック 0（メニュー）は保護されている"), "GB メモリ：ID と保護をログに出す（値と読み方を分ける）");
     CHECK(any_log(&c.r, "保護の読み比べ（読むだけ") && any_log(&c.r, "00000: C2 89 01") && any_log(&c.r, "24000: C2 89 00"),
           "GB メモリ：保護の読み比べを 16 か所、場所ごとにログに出す");
     CHECK(any_log(&c.r, "地図の命令の観測（読むだけ") && any_log(&c.r, "段 1 地図を読む命令") && any_log(&c.r, "段 2 地図の前置き") && any_log(&c.r, "戻したあとは、ふだんと同じ読み方に戻った"),
           "GB メモリ：地図の命令の観測（4 段）をログに出す");
+    CHECK(any_log(&c.r, "前置きのあとの ID 読み") && any_log(&c.r, "前と後の ID 読みは同じ（保護は変わっていない）"),
+          "GB メモリ：前置きのあとの ID 読み（版 2）もログに出す");
     CHECK(!any_log(&c.r, "EE のところは"), "GB メモリ：ふつうのチップでは EE は出ない");
     {
         uint8_t mp[300]; uint32_t mn = 0;
         CHECK(c.api->dumpMap(c.s, &c.h, &k, mp, sizeof mp, &mn) == 0 && mn == 256 && memcmp(mp, fk.gbMap, 256) == 0, "GB メモリ：dumpMap で地図 256 バイトを返す");
         CHECK(c.api->dumpMap(c.s, &c.h, &k, mp, 100, &mn) == DUMPER_E_TOO_SMALL && mn == 256, "GB メモリ：場所が足りなければ TOO_SMALL（256）");
-        CHECK(fk.gbFlashBad == 0, "GB メモリ：dumpMap で書く・消す命令は出さない");
+        CHECK(fk.gbFlashBad == 1 && fk.gbMapErase == 0 && fk.gbUnprot == 0, "GB メモリ：dumpMap で書く・消す命令は出さない（増えない）");
     }
     rc = c.api->dumpSave(c.s, &c.h, &k, buf, sizeof buf, &n);
     CHECK(rc == 0 && n == 0x20000 && memcmp(buf, fk.ram, n) == 0, "GB メモリ：セーブ 128 KB（%d、%u）", rc, n);
