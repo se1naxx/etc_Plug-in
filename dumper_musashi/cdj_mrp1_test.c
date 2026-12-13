@@ -236,6 +236,7 @@ static void t_write_flash(void) {
     memcpy(img + 0x60000, data, 0x8000);
     CHECK(memcmp(img, fk.rom, 0x100000) == 0, "ほかの場所は変わらない");
     CHECK(any_log(&c.r, "フラッシュに書きました（32768 バイト、読み戻しの照合も一致）"), "書けたことをログに出す");
+    CHECK(any_log(&c.r, "本体の書き込みの待ち（最初に書いたページ）：待った回数 "), "W1 の待ちの記録（最初のページ）もログに出す");
     CHECK(c.r.lastDone == 0x8000 && c.r.lastTotal == 0x8000, "進み具合が 100%% に届く");
 
     /* DLL が範囲の外を断る（ファームまで届かない） */

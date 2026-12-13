@@ -341,6 +341,15 @@ int mr_write_flash(Mrp1Client *c, const DumperHost *h, uint32_t start, const uin
     Mrp1Hooks k = hooks(h);
     uint32_t bad = 0;
     int st = mrp1c_write_flash(c, start, data, size, written, &bad, &k);
+    if (c->flash.wrec) {   /* W1 の見るだけの記録：最初に書いたページの待ち（新しいファーム） */
+        static const char hx[] = "0123456789ABCDEF";
+        char m[240]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+        cdj_str_s(&b, "本体の書き込みの待ち（最初に書いたページ）：待った回数 "); cdj_str_u(&b, c->flash.wpolls);
+        cdj_str_s(&b, "。チップが返した値：");
+        for (int i = 0; i < c->flash.wnpoll && i < 8; i++) { char t2[4] = { hx[c->flash.wpoll[i] >> 4], hx[c->flash.wpoll[i] & 15], ' ', 0 }; cdj_str_s(&b, t2); }
+        cdj_str_s(&b, "。F0 を送った回数 "); cdj_str_u(&b, c->flash.wf0);
+        hlog(h, m);
+    }
     if (st == MRP1_OK) {
         char m[240]; CdjStr b; cdj_str_init(&b, m, sizeof m);
         cdj_str_s(&b, "フラッシュに書きました（"); cdj_str_u(&b, *written); cdj_str_s(&b, " バイト、読み戻しの照合も一致）");
