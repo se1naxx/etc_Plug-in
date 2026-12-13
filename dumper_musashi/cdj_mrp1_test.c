@@ -292,6 +292,7 @@ static void t_write_map(void) {
     CHECK(DUMPER_HAS(c.api, writeMap) && (dumper_info()->caps & DUMPER_CAP_MAPW), "口に writeMap がある");
     rc = c.api->writeMap(c.s, &c.h, &k, want, 128, &w);
     CHECK(rc == 0 && w == 128 && memcmp(fk.gbMap, want, 128) == 0 && any_log(&c.r, "地図に書きました（128 バイト、読み戻しの照合も一致）"), "項目 2 を足す（%d）%s", rc, last_log(&c.r));
+    CHECK(any_log(&c.r, "。合図のあと待った回数 "), "書けたときも待った回数を出す");
     CHECK(fk.gbMapErase == 0 && fk.gbUnprot == 0 && fk.gbBadCmds == 0 && fk.gbTriggers == 0, "消す・保護を外す・本体を書く命令は出さない");
     rc = c.api->writeMap(c.s, &c.h, &k, want, 128, &w);
     CHECK(rc == 0 && w == 128 && fk.gbMapWrites == 1 && any_log(&c.r, "地図はもう同じです"), "同じ地図なら書かずに済む（%d）", rc);
@@ -310,6 +311,8 @@ static void t_write_map(void) {
       fk.gbMapFail = 1; memcpy(before, fk.gbMap, 256);
       rc = c.api->writeMap(c.s, &c.h, &k, w3, 128, &w);
       CHECK(rc == DUMPER_E_DEVICE && w == 0 && memcmp(before, fk.gbMap, 256) == 0 && any_log(&c.r, "地図の読み戻しが合いませんでした"), "照合が合わなければ止める（%d）", rc);
+      CHECK(any_log(&c.r, "項目 3 の読み戻し：FF FF FF （3 バイトとも FF のまま：書き込みが効かなかった形）") && any_log(&c.r, "合図のあと待った回数"),
+            "効かなかったとき、項目の読み戻し 3 バイトと待った様子をその場でログに出す");
       fk.gbMapFail = 0; }
     end(&c);
     /* 市販のカート：DLL が断る */
