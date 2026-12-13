@@ -200,9 +200,10 @@ static void log_gbmem_probe(Mrp1Client *c, const DumperHost *h) {
 static void log_gbmem_mapobs(Mrp1Client *c, const DumperHost *h) {
     static const char hx[] = "0123456789ABCDEF";
     static const char *const stage[4] = { "段 0 ふだん　　　　", "段 1 地図を読む命令", "段 2 地図の前置き　", "段 3 F0 で戻したあと" };
-    uint8_t d[MRP1_MAPOBS3_LEN];
-    uint16_t n = MRP1_MAPOBS3_LEN;
+    uint8_t d[MRP1_MAPOBS4_LEN];
+    uint16_t n = MRP1_MAPOBS4_LEN;
     int st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0);
+    if (st == MRP1_E_RANGE) { n = MRP1_MAPOBS3_LEN; st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0); }   /* 版 3 までのファーム */
     if (st == MRP1_E_RANGE) { n = MRP1_MAPOBS2_LEN; st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0); }   /* 版 2 までのファーム */
     if (st == MRP1_E_RANGE) { n = MRP1_MAPOBS_LEN; st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0); }    /* 版 1 だけのファーム */
     if (st == MRP1_E_RANGE || st == MRP1_E_FORMAT || st == MRP1_E_UNKNOWN) return;
@@ -245,6 +246,24 @@ static void log_gbmem_mapobs(Mrp1Client *c, const DumperHost *h) {
     hlog(h, (d[84] == d[76] && d[85] == d[77]) ? "  バンク 2 でも ID が読めた（チップは命令の番地の A14 を見ていない見込み）"
                                               : "  バンク 2 では ID 読みに入らなかった（チップは命令の番地の A14 まで見ている見込み）");
     hlog(h, d[100] ? "  バンク 1 の 2 回の ID 読みは同じ（保護は変わっていない）" : "  ★バンク 1 の 2 回の ID 読みが違う（これ以上何もしないで、ログを送ってください）");
+    if (n < MRP1_MAPOBS4_LEN || d[33] < 4) return;
+    static const char *const st4[4] = { "1 前置きを 2 回　　　　", "4 前置きのあと 5 ms 待つ", "3 前に窓の全体を見せる", "2 前置きを 2AAA に送る　" };
+    hlog(h, "前置きの並びを変えたあとの ID 読み（読むだけ、読めた値。番地：0000 0001 0002 0003 4000 4001 4002 5555）：");
+    for (int k = 0; k < 4; k++) {
+        char line[220]; CdjStr b; cdj_str_init(&b, line, sizeof line);
+        cdj_str_s(&b, "  "); cdj_str_s(&b, st4[k]); cdj_str_s(&b, "：");
+        int sn = 1, si = 1;
+        for (int i = 0; i < 8; i++) {
+            uint8_t x = d[101 + k * 8 + i];
+            char t2[4] = { ' ', hx[x >> 4], hx[x & 15], 0 };
+            cdj_str_s(&b, t2);
+            if (x != d[34 + i]) sn = 0;
+            if (x != d[42 + i]) si = 0;
+        }
+        cdj_str_s(&b, si ? "（対照の ID 読みと同じ）" : sn ? "（ふだんと同じ）" : "（★ふだんとも対照とも違う）");
+        hlog(h, line);
+    }
+    hlog(h, d[141] ? "  最後の対照の ID 読みは最初と同じ（保護は変わっていない）" : "  ★最後の対照の ID 読みが最初と違う（これ以上何もしないで、ログを送ってください）");
 }
 
 /* GB メモリ（G-MMC1）の隠れた地図（256 バイト）を読んで、ログに 16 進で出す（.map は今は本体が作らないので、
