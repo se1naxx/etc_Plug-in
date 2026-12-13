@@ -208,6 +208,8 @@ static void t_gbmem(void) {
           "GB メモリ：地図の命令の観測（4 段）をログに出す");
     CHECK(any_log(&c.r, "前置きのあとの ID 読み") && any_log(&c.r, "前と後の ID 読みは同じ（保護は変わっていない）"),
           "GB メモリ：前置きのあとの ID 読み（版 2）もログに出す");
+    CHECK(any_log(&c.r, "命令を送るバンクを変えた ID 読み") && any_log(&c.r, "バンク 2 では ID 読みに入らなかった") && any_log(&c.r, "バンク 1 の 2 回の ID 読みは同じ"),
+          "GB メモリ：バンクを変えた ID 読み（版 3）もログに出す");
     CHECK(!any_log(&c.r, "EE のところは"), "GB メモリ：ふつうのチップでは EE は出ない");
     {
         uint8_t mp[300]; uint32_t mn = 0;

@@ -200,10 +200,11 @@ static void log_gbmem_probe(Mrp1Client *c, const DumperHost *h) {
 static void log_gbmem_mapobs(Mrp1Client *c, const DumperHost *h) {
     static const char hx[] = "0123456789ABCDEF";
     static const char *const stage[4] = { "段 0 ふだん　　　　", "段 1 地図を読む命令", "段 2 地図の前置き　", "段 3 F0 で戻したあと" };
-    uint8_t d[MRP1_MAPOBS2_LEN];
-    uint16_t n = MRP1_MAPOBS2_LEN;
+    uint8_t d[MRP1_MAPOBS3_LEN];
+    uint16_t n = MRP1_MAPOBS3_LEN;
     int st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0);
-    if (st == MRP1_E_RANGE) { n = MRP1_MAPOBS_LEN; st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0); }   /* 版 1 だけのファーム */
+    if (st == MRP1_E_RANGE) { n = MRP1_MAPOBS2_LEN; st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0); }   /* 版 2 までのファーム */
+    if (st == MRP1_E_RANGE) { n = MRP1_MAPOBS_LEN; st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0); }    /* 版 1 だけのファーム */
     if (st == MRP1_E_RANGE || st == MRP1_E_FORMAT || st == MRP1_E_UNKNOWN) return;
     if (st != MRP1_OK) {
         char e[200]; CdjStr b; cdj_str_init(&b, e, sizeof e);
@@ -232,6 +233,18 @@ static void log_gbmem_mapobs(Mrp1Client *c, const DumperHost *h) {
     }
     hlog(h, d[74] ? "  戻したあとは、ふだんと同じ読み方に戻った" : "  戻したあとも、ふだんと違う値がある");
     hlog(h, d[75] ? "  前と後の ID 読みは同じ（保護は変わっていない）" : "  ★前と後の ID 読みが違う（保護の状態が変わった可能性。これ以上何もしないで、ログを送ってください）");
+    if (n < MRP1_MAPOBS3_LEN || d[33] < 3) return;
+    static const char *const st3[3] = { "バンク 1（対照）　", "バンク 2（偶数）　", "もう一度バンク 1　" };
+    hlog(h, "命令を送るバンクを変えた ID 読み（読むだけ、読めた値。番地：0000 0001 0002 0003 4000 4001 4002 5555）：");
+    for (int k = 0; k < 3; k++) {
+        char line[200]; CdjStr b; cdj_str_init(&b, line, sizeof line);
+        cdj_str_s(&b, "  "); cdj_str_s(&b, st3[k]); cdj_str_s(&b, "：");
+        for (int i = 0; i < 8; i++) { char t2[4] = { ' ', hx[d[76 + k * 8 + i] >> 4], hx[d[76 + k * 8 + i] & 15], 0 }; cdj_str_s(&b, t2); }
+        hlog(h, line);
+    }
+    hlog(h, (d[84] == d[76] && d[85] == d[77]) ? "  バンク 2 でも ID が読めた（チップは命令の番地の A14 を見ていない見込み）"
+                                              : "  バンク 2 では ID 読みに入らなかった（チップは命令の番地の A14 まで見ている見込み）");
+    hlog(h, d[100] ? "  バンク 1 の 2 回の ID 読みは同じ（保護は変わっていない）" : "  ★バンク 1 の 2 回の ID 読みが違う（これ以上何もしないで、ログを送ってください）");
 }
 
 /* GB メモリ（G-MMC1）の隠れた地図（256 バイト）を読んで、ログに 16 進で出す（.map は今は本体が作らないので、
