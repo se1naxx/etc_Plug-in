@@ -195,6 +195,44 @@ static void log_gbmem_probe(Mrp1Client *c, const DumperHost *h) {
     }
 }
 
+/* 窓の /WP の手順を送って、読むだけで観測する（2026-12-13 リコの決定。このテスト用の DLL だけ）。
+   フラッシュに書く・消す・保護を変える命令は送らない。/WP を元に戻す命令は分からないので送らない（電源を切れば戻る見込み）。
+   DLL を読み込んでから 1 回だけ動く（MusashiGB を起動し直すと、また 1 回） */
+static int wpobs_done;
+static void hex_row(const DumperHost *h, const char *head, const uint8_t *p, int n) {
+    static const char hx[] = "0123456789ABCDEF";
+    char line[220]; CdjStr b; cdj_str_init(&b, line, sizeof line);
+    cdj_str_s(&b, head);
+    for (int i = 0; i < n; i++) { char t2[4] = { ' ', hx[p[i] >> 4], hx[p[i] & 15], 0 }; cdj_str_s(&b, t2); }
+    hlog(h, line);
+}
+static void log_gbmem_wpobs(Mrp1Client *c, const DumperHost *h) {
+    if (wpobs_done) return;
+    uint8_t d[MRP1_WPOBS_LEN];
+    int st = mrp1c_read(c, MRP1_SPACE_WPOBS, 0, MRP1_WPOBS_LEN, d, 0);
+    if (st == MRP1_E_RANGE || st == MRP1_E_FORMAT || st == MRP1_E_UNKNOWN) return;
+    wpobs_done = 1;
+    if (st != MRP1_OK) {
+        char e[200]; CdjStr b; cdj_str_init(&b, e, sizeof e);
+        cdj_str_s(&b, "/WP の観測ができませんでした（窓の手順は送っていません）："); cdj_str_s(&b, mrp1c_status_text(st)); hlog(h, e); return;
+    }
+    hlog(h, "/WP の観測（窓の手順 0A・02 を送ったあと、読むだけ。フラッシュに書く・消す・保護を変える命令は送っていない）：");
+    hex_row(h, "  窓（前）0120：", d + 0, 16);       hex_row(h, "  窓（前）0130：", d + 16, 16);
+    hex_row(h, "  ID 読み（前）　　　：", d + 32, 8);
+    hex_row(h, "  窓（/WP のあと）0120：", d + 40, 16); hex_row(h, "  窓（/WP のあと）0130：", d + 56, 16);
+    hex_row(h, "  ID 読み（/WP のあと）：", d + 72, 8);
+    hex_row(h, "  前置きのあとの ID 読み（/WP のあと）：", d + 80, 8);
+    hex_row(h, "  地図を読む命令のあと（/WP のあと）：", d + 88, 8);
+    hex_row(h, "  窓（開け直したあと）0120：", d + 96, 16); hex_row(h, "  窓（開け直したあと）0130：", d + 112, 16);
+    int wch = 0, idch = 0, prech = 0;
+    for (int i = 0; i < 32; i++) if (d[40 + i] != d[i]) wch = 1;
+    for (int i = 0; i < 8; i++) { if (d[72 + i] != d[32 + i]) idch = 1; if (d[80 + i] != d[32 + i]) prech = 1; }
+    hlog(h, wch ? "  ★窓の値が /WP の手順のあとで変わった（指標の候補）" : "  窓の値は /WP の手順のあとも同じ");
+    hlog(h, idch ? "  ★ID 読み（保護の場所を含む）が /WP のあとで変わった" : "  ID 読みは /WP のあとも同じ");
+    hlog(h, prech ? "  ★前置きのあとの ID 読みが、/WP の前の ID 読みと違う（前置きが効いた見込み）" : "  前置きのあとの ID 読みは、/WP の前の ID 読みと同じ");
+    hlog(h, "  終わったら USB を抜いて 10 秒待ち、電源を入れ直してください（/WP を戻すため）");
+}
+
 /* 地図の命令への答えを見る（読むだけ。2026-12-13 ステップ 1 の非破壊観測）。書く・消す・保護を変える命令は送らない。
    古いファームは知らない頼みなので、そのときは何も出さない */
 static void log_gbmem_mapobs(Mrp1Client *c, const DumperHost *h) {
@@ -308,7 +346,7 @@ int mr_dump_rom(Mrp1Client *c, const DumperHost *h, uint8_t *buf, uint32_t cap, 
     int st = mrp1c_read(c, MRP1_SPACE_ROM, 0, gi.romSize, buf, &k);
     if (st != MRP1_OK) { if (st > 0 || st == MRP1C_E_CANCELLED) mrp1c_abort(c); return fail(c, h, st, "ROM を吸い出せませんでした"); }
     *size = gi.romSize;
-    if (gi.mapper == MRP1_GB_GBMEM) { log_gbmem_map(c, h); log_gbmem_flashid(c, h); log_gbmem_probe(c, h); log_gbmem_mapobs(c, h); }   /* 失敗しても ROM の吸い出しはそのまま成功 */
+    if (gi.mapper == MRP1_GB_GBMEM) { log_gbmem_map(c, h); log_gbmem_flashid(c, h); log_gbmem_probe(c, h); log_gbmem_mapobs(c, h); log_gbmem_wpobs(c, h); }   /* 失敗しても ROM の吸い出しはそのまま成功 */
     return 0;
 }
 

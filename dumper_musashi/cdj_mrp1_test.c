@@ -199,8 +199,8 @@ static void t_gbmem(void) {
     CHECK(rc == 0 && n == 0x100000 && memcmp(buf, fk.rom, n) == 0, "GB メモリ：フラッシュ 1 MB（%d、%u）%s", rc, n, last_log(&c.r));
     CHECK(any_log(&c.r, "（GB メモリ・G-MMC1）ROM 1024 KB・セーブ 131072 バイト"), "GB メモリ：カートの 1 行");
     CHECK(any_log(&c.r, "隠れた地図（256 バイト、0x7F = 00 で正しい形）") && any_log(&c.r, "00: A8 00 00 "), "GB メモリ：ROM のあとに隠れた地図をログに出す");
-    CHECK(fk.gbFlashBad == 4 && fk.gbMapErase == 0 && fk.gbUnprot == 0 && fk.gbMapWrites == 0 && fk.gbTriggers == 0,
-          "GB メモリ：書く・消す・保護を外す命令は出さない（偽カートが知らない命令は、観測 2・4 の前置きのあとの命令の 4 回だけ：%d）", fk.gbFlashBad);
+    CHECK(fk.gbFlashBad == 5 && fk.gbMapErase == 0 && fk.gbUnprot == 0 && fk.gbMapWrites == 0 && fk.gbTriggers == 0,
+          "GB メモリ：書く・消す・保護を外す命令は出さない（偽カートが知らない命令は、観測 2・4・WP の前置きのあとの命令の 5 回だけ：%d）", fk.gbFlashBad);
     CHECK(any_log(&c.r, "フラッシュの ID（読めた値）：メーカー C2 品番 89") && any_log(&c.r, "0:01/01 1:00/00") && any_log(&c.r, "ブロック 0（メニュー）は保護されている"), "GB メモリ：ID と保護をログに出す（値と読み方を分ける）");
     CHECK(any_log(&c.r, "保護の読み比べ（読むだけ") && any_log(&c.r, "00000: C2 89 01") && any_log(&c.r, "24000: C2 89 00"),
           "GB メモリ：保護の読み比べを 16 か所、場所ごとにログに出す");
@@ -214,12 +214,14 @@ static void t_gbmem(void) {
           "GB メモリ：前置きの並びを変えた ID 読み（版 4）もログに出す");
     CHECK(any_log(&c.r, "窓の中身（読むだけ") && any_log(&c.r, "前 0120： 21") && any_log(&c.r, "前と後の窓は同じ"),
           "GB メモリ：窓の中身（版 5）もログに出す");
+    CHECK(any_log(&c.r, "/WP の観測（窓の手順 0A・02 を送ったあと") && any_log(&c.r, "電源を入れ直してください") && fk.gbWpCmds == 2,
+          "GB メモリ：/WP の観測をログに出す（このテスト用の DLL、1 回だけ）");
     CHECK(!any_log(&c.r, "EE のところは"), "GB メモリ：ふつうのチップでは EE は出ない");
     {
         uint8_t mp[300]; uint32_t mn = 0;
         CHECK(c.api->dumpMap(c.s, &c.h, &k, mp, sizeof mp, &mn) == 0 && mn == 256 && memcmp(mp, fk.gbMap, 256) == 0, "GB メモリ：dumpMap で地図 256 バイトを返す");
         CHECK(c.api->dumpMap(c.s, &c.h, &k, mp, 100, &mn) == DUMPER_E_TOO_SMALL && mn == 256, "GB メモリ：場所が足りなければ TOO_SMALL（256）");
-        CHECK(fk.gbFlashBad == 4 && fk.gbMapErase == 0 && fk.gbUnprot == 0, "GB メモリ：dumpMap で書く・消す命令は出さない（増えない）");
+        CHECK(fk.gbFlashBad == 5 && fk.gbMapErase == 0 && fk.gbUnprot == 0, "GB メモリ：dumpMap で書く・消す命令は出さない（増えない）");
     }
     rc = c.api->dumpSave(c.s, &c.h, &k, buf, sizeof buf, &n);
     CHECK(rc == 0 && n == 0x20000 && memcmp(buf, fk.ram, n) == 0, "GB メモリ：セーブ 128 KB（%d、%u）", rc, n);
@@ -227,6 +229,7 @@ static void t_gbmem(void) {
     rc = c.api->restoreSave(c.s, &c.h, &k, buf, 0x20000, &w);
     CHECK(rc != 0 && w == 0 && any_log(&c.r, "書き戻しには、まだ対応していません"), "GB メモリ：書き戻しは断る（%d）", rc);
     CHECK(fk.gbBadCmds == 0 && fk.ramWrites == 0, "GB メモリ：書く命令を一度も出さない");
+    CHECK(fk.gbWpCmds == 2, "GB メモリ：窓の /WP の手順は、起動 1 回で 1 回だけ（%d）", fk.gbWpCmds);
     end(&c);
 }
 
