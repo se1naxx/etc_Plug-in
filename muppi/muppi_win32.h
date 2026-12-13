@@ -47,6 +47,13 @@ __declspec(dllimport) HWND WINAPI CreateWindowExW(DWORD, const WCHAR *, const WC
 __declspec(dllimport) LRESULT WINAPI DefWindowProcW(HWND, UINT, WPARAM, LPARAM);
 __declspec(dllimport) BOOL WINAPI DestroyWindow(HWND);
 __declspec(dllimport) BOOL WINAPI ShowWindow(HWND, int);
+__declspec(dllimport) BOOL WINAPI SetForegroundWindow(HWND);
+__declspec(dllimport) BOOL WINAPI SetWindowPos(HWND, HWND, int, int, int, int, UINT);
+#define HWND_TOPMOST ((HWND)(LONG_PTR)-1)
+#define HWND_NOTOPMOST ((HWND)(LONG_PTR)-2)
+#define SWP_NOSIZE 0x0001
+#define SWP_NOMOVE 0x0002
+#define SWP_NOACTIVATE 0x0010
 __declspec(dllimport) BOOL WINAPI UpdateWindow(HWND);
 __declspec(dllimport) BOOL WINAPI GetMessageW(MSG *, HWND, UINT, UINT);
 __declspec(dllimport) BOOL WINAPI TranslateMessage(const MSG *);

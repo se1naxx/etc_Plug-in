@@ -6,6 +6,8 @@ CreateWindowExW
 DefWindowProcW
 DestroyWindow
 ShowWindow
+SetForegroundWindow
+SetWindowPos
 UpdateWindow
 GetMessageW
 TranslateMessage
