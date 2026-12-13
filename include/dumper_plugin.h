@@ -42,6 +42,7 @@ extern "C" {
 #define DUMPER_CAP_PORT    0x10u  /* ポートの選択が要る（COM ポートなど） */
 #define DUMPER_CAP_FLASH   0x20u  /* ★下書き：カートのフラッシュに書く（gb は GB メモリの空きブロックだけ） */
 #define DUMPER_CAP_MAP     0x40u  /* ★下書き：GB メモリの隠れた地図（256 バイト）を読む */
+#define DUMPER_CAP_MAPW    0x80u  /* ★下書き：GB メモリの隠れた地図の FF の項目に足す（W2） */
 
 #define DUMPER_OK             0
 #define DUMPER_E_NO_DEVICE   -1  /* ポートが開けない・機械が答えない */
@@ -118,6 +119,15 @@ typedef struct DumperApi {
      * GB メモリ以外は DUMPER_E_UNSUPPORTED。cap が 256 より小さければ DUMPER_E_TOO_SMALL（*size = 256）。 */
     int (*dumpMap)(DumperSession *s, const DumperHost *h, const DumperCart *cart,
                    uint8_t *buf, uint32_t cap, uint32_t *size);
+
+    /* ★下書き（2026-12-12 Claude、v1 のまま末尾に追加。本体 sdk に入ったら、この写しは sdk のものに合わせる）
+     * GB メモリカートリッジの隠れた地図の前半 128 バイトを書く（W2）。data は書いたあとの地図の前半そのもの（size = 128）。
+     * 今の地図と違ってよいのは、項目 1〜7 のうち今は FF の項目だけ（FF からビットを落とすだけ。消さない）。
+     * ほかの 1 バイトでも違えば、DLL とファームがそれぞれ断る（何も書かずに DUMPER_E_UNSUPPORTED）。
+     * 同じ地図なら何も送らずに 0（*written = 128）。読み戻しが合わなければ DUMPER_E_DEVICE（*written = 0）。
+     * 書く前の確認と控えのチェックは本体がする。順番は本体（writeFlash）→ 地図（これ）→ ディレクトリ（W3、まだない） */
+    int (*writeMap)(DumperSession *s, const DumperHost *h, const DumperCart *cart,
+                    const uint8_t *data, uint32_t size, uint32_t *written);
 } DumperApi;
 
 /* 表・構造体に欄があるかを確かめる */

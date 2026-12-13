@@ -220,16 +220,25 @@ static int api_dump_map(DumperSession *s, const DumperHost *h, const DumperCart 
     return mr_dump_map(&g.mc, h, buf, cap, size);
 }
 
+static int api_write_map(DumperSession *s, const DumperHost *h, const DumperCart *cart, const uint8_t *data, uint32_t size, uint32_t *written) {
+    if (!written) return DUMPER_E_DEVICE;
+    *written = 0;
+    if (!sess_ok(s, h)) return DUMPER_E_NO_DEVICE;
+    int rc = cart_check(cart, h, 0, 0, 0); if (rc) return rc;
+    if (!g.mrp1) { hlog(h, "古いファームウェアでは、地図に書けません（MusashiRipper が必要）"); return DUMPER_E_UNSUPPORTED; }
+    return mr_write_map(&g.mc, h, data, size, written);
+}
+
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
     "MusashiDumper", CDJ_PLUGIN_VERSION,
-    DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_CLOCK | DUMPER_CAP_RESTORE | DUMPER_CAP_PORT | DUMPER_CAP_FLASH | DUMPER_CAP_MAP,
+    DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_CLOCK | DUMPER_CAP_RESTORE | DUMPER_CAP_PORT | DUMPER_CAP_FLASH | DUMPER_CAP_MAP | DUMPER_CAP_MAPW,
     "gb,gbc"
 };
 
 static const DumperApi kApi = {
     DUMPER_API_VERSION, sizeof(DumperApi),
-    api_open, api_close, api_dump_rom, api_dump_save, api_dump_clock, api_restore, api_write_flash, api_dump_map
+    api_open, api_close, api_dump_rom, api_dump_save, api_dump_clock, api_restore, api_write_flash, api_dump_map, api_write_map
 };
 
 DUMPER_EXPORT uint32_t dumper_api_version(void) { return DUMPER_API_VERSION; }

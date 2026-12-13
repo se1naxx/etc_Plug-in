@@ -71,9 +71,9 @@ static void *dev_main(void *arg) {
 }
 
 /* ---- 本体の代わり ---- */
-typedef struct { char logs[64][512]; int nlogs; uint32_t lastDone, lastTotal; uint32_t cancelAfter; int nprog; } Rec;
+typedef struct { char logs[128][512]; int nlogs; uint32_t lastDone, lastTotal; uint32_t cancelAfter; int nprog; } Rec;
 static void h_progress(void *u, uint32_t d, uint32_t t) { Rec *r = u; r->lastDone = d; r->lastTotal = t; r->nprog++; }
-static void h_log(void *u, const char *m) { Rec *r = u; if (r->nlogs < 64) snprintf(r->logs[r->nlogs++], 512, "%s", m); }
+static void h_log(void *u, const char *m) { Rec *r = u; if (r->nlogs < 128) snprintf(r->logs[r->nlogs++], 512, "%s", m); }
 static int h_cancelled(void *u) { Rec *r = u; return r->cancelAfter && (uint32_t)r->nprog >= r->cancelAfter; }
 static int any_log(Rec *r, const char *s) { for (int i = 0; i < r->nlogs; i++) if (strstr(r->logs[i], s)) return 1; return 0; }
 static const char *last_log(Rec *r) { return r->nlogs ? r->logs[r->nlogs - 1] : ""; }
@@ -199,16 +199,27 @@ static void t_gbmem(void) {
     CHECK(rc == 0 && n == 0x100000 && memcmp(buf, fk.rom, n) == 0, "GB メモリ：フラッシュ 1 MB（%d、%u）%s", rc, n, last_log(&c.r));
     CHECK(any_log(&c.r, "（GB メモリ・G-MMC1）ROM 1024 KB・セーブ 131072 バイト"), "GB メモリ：カートの 1 行");
     CHECK(any_log(&c.r, "隠れた地図（256 バイト、0x7F = 00 で正しい形）") && any_log(&c.r, "00: A8 00 00 "), "GB メモリ：ROM のあとに隠れた地図をログに出す");
-    CHECK(fk.gbFlashBad == 0, "GB メモリ：書く・消す命令は出さない");
+    CHECK(fk.gbFlashBad == 4 && fk.gbMapErase == 0 && fk.gbUnprot == 0 && fk.gbMapWrites == 0 && fk.gbTriggers == 0,
+          "GB メモリ：書く・消す・保護を外す命令は出さない（偽カートが知らない命令は、観測 2・4 の前置きのあとの命令の 4 回だけ：%d）", fk.gbFlashBad);
     CHECK(any_log(&c.r, "フラッシュの ID（読めた値）：メーカー C2 品番 89") && any_log(&c.r, "0:01/01 1:00/00") && any_log(&c.r, "ブロック 0（メニュー）は保護されている"), "GB メモリ：ID と保護をログに出す（値と読み方を分ける）");
     CHECK(any_log(&c.r, "保護の読み比べ（読むだけ") && any_log(&c.r, "00000: C2 89 01") && any_log(&c.r, "24000: C2 89 00"),
           "GB メモリ：保護の読み比べを 16 か所、場所ごとにログに出す");
+    CHECK(any_log(&c.r, "地図の命令の観測（読むだけ") && any_log(&c.r, "段 1 地図を読む命令") && any_log(&c.r, "段 2 地図の前置き") && any_log(&c.r, "戻したあとは、ふだんと同じ読み方に戻った"),
+          "GB メモリ：地図の命令の観測（4 段）をログに出す");
+    CHECK(any_log(&c.r, "前置きのあとの ID 読み") && any_log(&c.r, "前と後の ID 読みは同じ（保護は変わっていない）"),
+          "GB メモリ：前置きのあとの ID 読み（版 2）もログに出す");
+    CHECK(any_log(&c.r, "命令を送るバンクを変えた ID 読み") && any_log(&c.r, "バンク 2 では ID 読みに入らなかった") && any_log(&c.r, "バンク 1 の 2 回の ID 読みは同じ"),
+          "GB メモリ：バンクを変えた ID 読み（版 3）もログに出す");
+    CHECK(any_log(&c.r, "前置きの並びを変えたあとの ID 読み") && any_log(&c.r, "最後の対照の ID 読みは最初と同じ"),
+          "GB メモリ：前置きの並びを変えた ID 読み（版 4）もログに出す");
+    CHECK(any_log(&c.r, "窓の中身（読むだけ") && any_log(&c.r, "前 0120： 21") && any_log(&c.r, "前と後の窓は同じ"),
+          "GB メモリ：窓の中身（版 5）もログに出す");
     CHECK(!any_log(&c.r, "EE のところは"), "GB メモリ：ふつうのチップでは EE は出ない");
     {
         uint8_t mp[300]; uint32_t mn = 0;
         CHECK(c.api->dumpMap(c.s, &c.h, &k, mp, sizeof mp, &mn) == 0 && mn == 256 && memcmp(mp, fk.gbMap, 256) == 0, "GB メモリ：dumpMap で地図 256 バイトを返す");
         CHECK(c.api->dumpMap(c.s, &c.h, &k, mp, 100, &mn) == DUMPER_E_TOO_SMALL && mn == 256, "GB メモリ：場所が足りなければ TOO_SMALL（256）");
-        CHECK(fk.gbFlashBad == 0, "GB メモリ：dumpMap で書く・消す命令は出さない");
+        CHECK(fk.gbFlashBad == 4 && fk.gbMapErase == 0 && fk.gbUnprot == 0, "GB メモリ：dumpMap で書く・消す命令は出さない（増えない）");
     }
     rc = c.api->dumpSave(c.s, &c.h, &k, buf, sizeof buf, &n);
     CHECK(rc == 0 && n == 0x20000 && memcmp(buf, fk.ram, n) == 0, "GB メモリ：セーブ 128 KB（%d、%u）", rc, n);
@@ -236,6 +247,7 @@ static void t_write_flash(void) {
     memcpy(img + 0x60000, data, 0x8000);
     CHECK(memcmp(img, fk.rom, 0x100000) == 0, "ほかの場所は変わらない");
     CHECK(any_log(&c.r, "フラッシュに書きました（32768 バイト、読み戻しの照合も一致）"), "書けたことをログに出す");
+    CHECK(any_log(&c.r, "本体の書き込みの待ち（最初に書いたページ）：待った回数 "), "W1 の待ちの記録（最初のページ）もログに出す");
     CHECK(c.r.lastDone == 0x8000 && c.r.lastTotal == 0x8000, "進み具合が 100%% に届く");
 
     /* DLL が範囲の外を断る（ファームまで届かない） */
@@ -274,6 +286,59 @@ static void t_write_flash(void) {
     rc = c.api->writeFlash(c.s, &c.h, &k, 0x60000, data, 0x80, &w);
     CHECK(rc == DUMPER_E_UNSUPPORTED && w == 0 && memcmp(img, fk.rom, fk.romSize) == 0 && any_log(&c.r, "書けるのは GB メモリカートリッジだけ"), "市販のカートには書かない（%d）", rc);
     { uint8_t mp[256]; uint32_t mn = 1; CHECK(c.api->dumpMap(c.s, &c.h, &k, mp, sizeof mp, &mn) == DUMPER_E_UNSUPPORTED && mn == 0, "市販のカートには地図はない"); }
+    end(&c);
+}
+
+/* GB メモリ：地図の FF の項目に足す（W2、仮想空間）。DLL とファームの二重の確認 */
+static void t_write_map(void) {
+    static const uint8_t ten[10] = { 0x01, 0x00, 0x30, 0x40, 0x00, 0x03, 0x24, 0x09, 0x10, 0x58 };
+    uint8_t want[128], before[256]; uint32_t w = 0; int rc;
+    fk_make_rom(FK_GBMEM, 0x19, 0x05, 0x00, "NP M-MENU  MENU");
+    fk.gbTrigAny = 1;
+    memset(fk.gbMap, 0xFF, 256);
+    fk.gbMap[0] = 0xA8; fk.gbMap[3] = 0x2C; fk.gbMap[4] = 0x04; fk.gbMap[1] = fk.gbMap[2] = fk.gbMap[5] = 0;
+    memcpy(fk.gbMap + 0x6E, ten, 10); fk.gbMap[0x7E] = fk.gbMap[0x7F] = 0;
+    memcpy(want, fk.gbMap, 128); want[6] = 0x00; want[7] = 0x0C; want[8] = 0x00;
+    Ctx c; start(&c, 0);
+    DumperCart k = cart("gbc", 0);
+    CHECK(DUMPER_HAS(c.api, writeMap) && (dumper_info()->caps & DUMPER_CAP_MAPW), "口に writeMap がある");
+    rc = c.api->writeMap(c.s, &c.h, &k, want, 128, &w);
+    CHECK(rc == 0 && w == 128 && memcmp(fk.gbMap, want, 128) == 0 && any_log(&c.r, "地図に書きました（128 バイト、読み戻しの照合も一致）"), "項目 2 を足す（%d）%s", rc, last_log(&c.r));
+    CHECK(any_log(&c.r, "項目 2 の読み戻し：00 0C 00 （3 バイトとも思った値）") && any_log(&c.r, "合図のあと待った回数"), "書けたときも、項目の読み戻しと待った様子を出す");
+    CHECK(fk.gbMapErase == 0 && fk.gbUnprot == 0 && fk.gbBadCmds == 0 && fk.gbTriggers == 0, "消す・保護を外す・本体を書く命令は出さない");
+    rc = c.api->writeMap(c.s, &c.h, &k, want, 128, &w);
+    CHECK(rc == 0 && w == 128 && fk.gbMapWrites == 1 && any_log(&c.r, "地図はもう同じです"), "同じ地図なら書かずに済む（%d）", rc);
+    /* DLL が断る（ファームまで届かない） */
+    int g60 = fk.gb60;
+    { uint8_t bad1[128]; memcpy(bad1, want, 128); bad1[4] = 0x08; memcpy(before, fk.gbMap, 256);
+      rc = c.api->writeMap(c.s, &c.h, &k, bad1, 128, &w);
+      CHECK(rc == DUMPER_E_UNSUPPORTED && w == 0 && fk.gb60 == g60 && memcmp(before, fk.gbMap, 256) == 0 && any_log(&c.r, "今は FF の項目（1〜7）だけ"), "カービィの項目を変えるなら DLL が断る（%d）", rc); }
+    { uint8_t bad2[128]; memcpy(bad2, want, 128); bad2[0x70] = 0x20;
+      rc = c.api->writeMap(c.s, &c.h, &k, bad2, 128, &w);
+      CHECK(rc == DUMPER_E_UNSUPPORTED && fk.gb60 == g60, "10 バイトを変えるなら DLL が断る"); }
+    rc = c.api->writeMap(c.s, &c.h, &k, want, 64, &w);
+    CHECK(rc == DUMPER_E_UNSUPPORTED && fk.gb60 == g60, "128 バイトでなければ断る");
+    /* 照合が合わない：止める */
+    { uint8_t w3[128]; memcpy(w3, want, 128); w3[9] = 0x2C; w3[10] = 0x10; w3[11] = 0x00;
+      fk.gbMapFail = 1; memcpy(before, fk.gbMap, 256);
+      rc = c.api->writeMap(c.s, &c.h, &k, w3, 128, &w);
+      CHECK(rc == DUMPER_E_DEVICE && w == 0 && memcmp(before, fk.gbMap, 256) == 0 && any_log(&c.r, "地図の読み戻しが合いませんでした"), "照合が合わなければ止める（%d）", rc);
+      CHECK(any_log(&c.r, "項目 3 の読み戻し：FF FF FF （3 バイトとも FF のまま：書き込みが効かなかった形）") && any_log(&c.r, "合図のあと待った回数"),
+            "効かなかったとき、項目の読み戻し 3 バイトと待った様子をその場でログに出す");
+      CHECK(any_log(&c.r, "命令の直前の読み（007F・0104）：") && any_log(&c.r, "。F0 を送った回数 "), "命令の直前の読み・0104・F0 の回数もログに出す");
+      fk.gbMapFail = 0; }
+    /* 一部だけ変わるチップ：その場で「一部だけ」と分かる */
+    { uint8_t w4[128]; memcpy(w4, want, 128); w4[12] = 0x2C; w4[13] = 0x14; w4[14] = 0x00;
+      fk.gbMapOnly = 13 + 1;
+      rc = c.api->writeMap(c.s, &c.h, &k, w4, 128, &w);
+      CHECK(rc == DUMPER_E_DEVICE && any_log(&c.r, "項目 4 の読み戻し：FF 14 FF （一部だけ変わった形）"), "一部だけ変わった形をその場でログに出す（%d）%s", rc, last_log(&c.r));
+      fk.gbMapOnly = 0; }
+    end(&c);
+    /* 市販のカート：DLL が断る */
+    fk_make_rom(FK_MBC1, 0x01, 0x00, 0x00, "TETRIS");
+    start(&c, 0); k = cart("gb", 0);
+    rc = c.api->writeMap(c.s, &c.h, &k, want, 128, &w);
+    CHECK(rc == DUMPER_E_UNSUPPORTED && w == 0 && any_log(&c.r, "隠れた地図があるのは GB メモリカートリッジだけ"), "市販のカートには書かない（%d）", rc);
     end(&c);
 }
 
@@ -431,6 +496,7 @@ int main(void) {
     t_bad_header();
     t_gbmem();
     t_write_flash();
+    t_write_map();
     t_restore();
     t_huc3_restore();
     t_no_restore();
