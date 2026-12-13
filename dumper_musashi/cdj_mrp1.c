@@ -195,6 +195,88 @@ static void log_gbmem_probe(Mrp1Client *c, const DumperHost *h) {
     }
 }
 
+/* 地図の命令への答えを見る（読むだけ。2026-12-13 ステップ 1 の非破壊観測）。書く・消す・保護を変える命令は送らない。
+   古いファームは知らない頼みなので、そのときは何も出さない */
+static void log_gbmem_mapobs(Mrp1Client *c, const DumperHost *h) {
+    static const char hx[] = "0123456789ABCDEF";
+    static const char *const stage[4] = { "段 0 ふだん　　　　", "段 1 地図を読む命令", "段 2 地図の前置き　", "段 3 F0 で戻したあと" };
+    uint8_t d[MRP1_MAPOBS5_LEN];
+    uint16_t n = MRP1_MAPOBS5_LEN;
+    int st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0);
+    if (st == MRP1_E_RANGE) { n = MRP1_MAPOBS4_LEN; st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0); }   /* 版 4 までのファーム */
+    if (st == MRP1_E_RANGE) { n = MRP1_MAPOBS3_LEN; st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0); }   /* 版 3 までのファーム */
+    if (st == MRP1_E_RANGE) { n = MRP1_MAPOBS2_LEN; st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0); }   /* 版 2 までのファーム */
+    if (st == MRP1_E_RANGE) { n = MRP1_MAPOBS_LEN; st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0); }    /* 版 1 だけのファーム */
+    if (st == MRP1_E_RANGE || st == MRP1_E_FORMAT || st == MRP1_E_UNKNOWN) return;
+    if (st != MRP1_OK) {
+        char e[200]; CdjStr b; cdj_str_init(&b, e, sizeof e);
+        cdj_str_s(&b, "地図の命令の観測ができませんでした："); cdj_str_s(&b, mrp1c_status_text(st)); hlog(h, e); return;
+    }
+    hlog(h, "地図の命令の観測（読むだけ、読めた値。番地：0000 0001 0002 0003 007F 0104 4000 5555）：");
+    for (int s2 = 0; s2 < 4; s2++) {
+        char line[200]; CdjStr b; cdj_str_init(&b, line, sizeof line);
+        cdj_str_s(&b, "  "); cdj_str_s(&b, stage[s2]); cdj_str_s(&b, "：");
+        for (int i = 0; i < 8; i++) { char t2[4] = { ' ', hx[d[s2 * 8 + i] >> 4], hx[d[s2 * 8 + i] & 15], 0 }; cdj_str_s(&b, t2); }
+        if (s2 == 2) { int same = 1; for (int i = 0; i < 8; i++) if (d[16 + i] != d[i]) same = 0;
+                       cdj_str_s(&b, same ? "（ふだんと同じ）" : "（ふだんと違う値がある）"); }
+        hlog(h, line);
+    }
+    hlog(h, d[32] ? "  戻したあとは、ふだんと同じ読み方に戻った" : "  戻したあとも、ふだんと違う値がある（チップが別の状態のまま）");
+    if (n < MRP1_MAPOBS2_LEN || d[33] < 2) return;
+    static const char *const st2[5] = { "ふだん　　　　　　", "ID 読み（対照）　　", "前置きのあとの ID 読み", "F0 で戻したあと　　", "もう一度 ID 読み　　" };
+    hlog(h, "地図の前置きのあとの ID 読み（読むだけ、読めた値。番地：0000 0001 0002 0003 4000 4001 4002 5555）：");
+    for (int k = 0; k < 5; k++) {
+        char line[200]; CdjStr b; cdj_str_init(&b, line, sizeof line);
+        cdj_str_s(&b, "  "); cdj_str_s(&b, st2[k]); cdj_str_s(&b, "：");
+        for (int i = 0; i < 8; i++) { char t2[4] = { ' ', hx[d[34 + k * 8 + i] >> 4], hx[d[34 + k * 8 + i] & 15], 0 }; cdj_str_s(&b, t2); }
+        if (k == 2) { int sn = 1, si = 1; for (int i = 0; i < 8; i++) { if (d[50 + i] != d[34 + i]) sn = 0; if (d[50 + i] != d[42 + i]) si = 0; }
+                      cdj_str_s(&b, sn ? "（ふだんと同じ）" : si ? "（対照の ID 読みと同じ）" : "（ふだんとも対照とも違う）"); }
+        hlog(h, line);
+    }
+    hlog(h, d[74] ? "  戻したあとは、ふだんと同じ読み方に戻った" : "  戻したあとも、ふだんと違う値がある");
+    hlog(h, d[75] ? "  前と後の ID 読みは同じ（保護は変わっていない）" : "  ★前と後の ID 読みが違う（保護の状態が変わった可能性。これ以上何もしないで、ログを送ってください）");
+    if (n < MRP1_MAPOBS3_LEN || d[33] < 3) return;
+    static const char *const st3[3] = { "バンク 1（対照）　", "バンク 2（偶数）　", "もう一度バンク 1　" };
+    hlog(h, "命令を送るバンクを変えた ID 読み（読むだけ、読めた値。番地：0000 0001 0002 0003 4000 4001 4002 5555）：");
+    for (int k = 0; k < 3; k++) {
+        char line[200]; CdjStr b; cdj_str_init(&b, line, sizeof line);
+        cdj_str_s(&b, "  "); cdj_str_s(&b, st3[k]); cdj_str_s(&b, "：");
+        for (int i = 0; i < 8; i++) { char t2[4] = { ' ', hx[d[76 + k * 8 + i] >> 4], hx[d[76 + k * 8 + i] & 15], 0 }; cdj_str_s(&b, t2); }
+        hlog(h, line);
+    }
+    hlog(h, (d[84] == d[76] && d[85] == d[77]) ? "  バンク 2 でも ID が読めた（チップは命令の番地の A14 を見ていない見込み）"
+                                              : "  バンク 2 では ID 読みに入らなかった（チップは命令の番地の A14 まで見ている見込み）");
+    hlog(h, d[100] ? "  バンク 1 の 2 回の ID 読みは同じ（保護は変わっていない）" : "  ★バンク 1 の 2 回の ID 読みが違う（これ以上何もしないで、ログを送ってください）");
+    if (n < MRP1_MAPOBS4_LEN || d[33] < 4) return;
+    static const char *const st4[4] = { "1 前置きを 2 回　　　　", "4 前置きのあと 5 ms 待つ", "3 前に窓の全体を見せる", "2 前置きを 2AAA に送る　" };
+    hlog(h, "前置きの並びを変えたあとの ID 読み（読むだけ、読めた値。番地：0000 0001 0002 0003 4000 4001 4002 5555）：");
+    for (int k = 0; k < 4; k++) {
+        char line[220]; CdjStr b; cdj_str_init(&b, line, sizeof line);
+        cdj_str_s(&b, "  "); cdj_str_s(&b, st4[k]); cdj_str_s(&b, "：");
+        int sn = 1, si = 1;
+        for (int i = 0; i < 8; i++) {
+            uint8_t x = d[101 + k * 8 + i];
+            char t2[4] = { ' ', hx[x >> 4], hx[x & 15], 0 };
+            cdj_str_s(&b, t2);
+            if (x != d[34 + i]) sn = 0;
+            if (x != d[42 + i]) si = 0;
+        }
+        cdj_str_s(&b, si ? "（対照の ID 読みと同じ）" : sn ? "（ふだんと同じ）" : "（★ふだんとも対照とも違う）");
+        hlog(h, line);
+    }
+    hlog(h, d[141] ? "  最後の対照の ID 読みは最初と同じ（保護は変わっていない）" : "  ★最後の対照の ID 読みが最初と違う（これ以上何もしないで、ログを送ってください）");
+    if (n < MRP1_MAPOBS5_LEN || d[33] < 5) return;
+    hlog(h, "窓の中身（読むだけ、読めた値。0120〜013F の 32 バイト。前＝観測の前、後＝観測のあと窓を開け直して）：");
+    for (int k = 0; k < 2; k++) for (int half = 0; half < 2; half++) {
+        char line[200]; CdjStr b; cdj_str_init(&b, line, sizeof line);
+        cdj_str_s(&b, k ? "  後 " : "  前 "); cdj_str_s(&b, half ? "0130：" : "0120：");
+        for (int i = 0; i < 16; i++) { uint8_t x = d[142 + k * 32 + half * 16 + i]; char t2[4] = { ' ', hx[x >> 4], hx[x & 15], 0 }; cdj_str_s(&b, t2); }
+        hlog(h, line);
+    }
+    { int same = 1; for (int i = 0; i < 32; i++) if (d[142 + i] != d[174 + i]) same = 0;
+      hlog(h, same ? "  前と後の窓は同じ" : "  前と後の窓に違うところがある（記録のため。シャム対照では電源を入れ直した前後でも比べる）"); }
+}
+
 /* GB メモリ（G-MMC1）の隠れた地図（256 バイト）を読んで、ログに 16 進で出す（.map は今は本体が作らないので、
    ログから写して使う）。先頭 8 項目（メニュー＋7 本）を読みやすく添える。 */
 static void log_gbmem_map(Mrp1Client *c, const DumperHost *h) {
@@ -226,7 +308,7 @@ int mr_dump_rom(Mrp1Client *c, const DumperHost *h, uint8_t *buf, uint32_t cap, 
     int st = mrp1c_read(c, MRP1_SPACE_ROM, 0, gi.romSize, buf, &k);
     if (st != MRP1_OK) { if (st > 0 || st == MRP1C_E_CANCELLED) mrp1c_abort(c); return fail(c, h, st, "ROM を吸い出せませんでした"); }
     *size = gi.romSize;
-    if (gi.mapper == MRP1_GB_GBMEM) { log_gbmem_map(c, h); log_gbmem_flashid(c, h); log_gbmem_probe(c, h); }   /* 失敗しても ROM の吸い出しはそのまま成功 */
+    if (gi.mapper == MRP1_GB_GBMEM) { log_gbmem_map(c, h); log_gbmem_flashid(c, h); log_gbmem_probe(c, h); log_gbmem_mapobs(c, h); }   /* 失敗しても ROM の吸い出しはそのまま成功 */
     return 0;
 }
 
@@ -341,6 +423,15 @@ int mr_write_flash(Mrp1Client *c, const DumperHost *h, uint32_t start, const uin
     Mrp1Hooks k = hooks(h);
     uint32_t bad = 0;
     int st = mrp1c_write_flash(c, start, data, size, written, &bad, &k);
+    if (c->flash.wrec) {   /* W1 の見るだけの記録：最初に書いたページの待ち（新しいファーム） */
+        static const char hx[] = "0123456789ABCDEF";
+        char m[240]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+        cdj_str_s(&b, "本体の書き込みの待ち（最初に書いたページ）：待った回数 "); cdj_str_u(&b, c->flash.wpolls);
+        cdj_str_s(&b, "。チップが返した値：");
+        for (int i = 0; i < c->flash.wnpoll && i < 8; i++) { char t2[4] = { hx[c->flash.wpoll[i] >> 4], hx[c->flash.wpoll[i] & 15], ' ', 0 }; cdj_str_s(&b, t2); }
+        cdj_str_s(&b, "。F0 を送った回数 "); cdj_str_u(&b, c->flash.wf0);
+        hlog(h, m);
+    }
     if (st == MRP1_OK) {
         char m[240]; CdjStr b; cdj_str_init(&b, m, sizeof m);
         cdj_str_s(&b, "フラッシュに書きました（"); cdj_str_u(&b, *written); cdj_str_s(&b, " バイト、読み戻しの照合も一致）");
@@ -367,6 +458,82 @@ int mr_write_flash(Mrp1Client *c, const DumperHost *h, uint32_t start, const uin
     if (st == MRP1_E_RANGE) { hlog(h, "書く場所が、空き（全部 FF）でも、書こうとした中身と同じでもありませんでした。そこには書いていません"); return DUMPER_E_DEVICE; }
     if (st == MRP1_E_UNSUPPORTED) { hlog(h, "ファームが「書いてよいカートではない」と断りました。カートには何も書いていません"); return DUMPER_E_UNSUPPORTED; }
     return fail(c, h, st, "フラッシュに書けませんでした");
+}
+
+/* W2：隠れた地図の前半 128 バイトを書く。DLL でも先に今の地図を読み、違ってよいのは「今は FF の項目」だけかを確かめる
+   （ファームも同じことを確かめる。二重の壁） */
+/* 地図に書いたときの見るだけの記録をログに出す（成功でも失敗でも）。項目は 1〜7 だけ（クライアントが確かめ済み） */
+static void log_map_diag(const Mrp1Client *c, const DumperHost *h, const uint8_t *data) {
+    if (!c->map.valid || c->map.entry == 0xFF || c->map.entry < 1 || c->map.entry > 7) return;
+    static const char hx[] = "0123456789ABCDEF";
+    char m[240]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+    int e = c->map.entry, ff = 0, same = 0;
+    for (int i = 0; i < 3; i++) { if (c->map.rb[i] == 0xFF) ff++; if (c->map.rb[i] == data[e * 3 + i]) same++; }
+    cdj_str_s(&b, "項目 "); cdj_str_u(&b, (uint32_t)e); cdj_str_s(&b, " の読み戻し：");
+    for (int i = 0; i < 3; i++) { char t2[4] = { hx[c->map.rb[i] >> 4], hx[c->map.rb[i] & 15], ' ', 0 }; cdj_str_s(&b, t2); }
+    cdj_str_s(&b, same == 3 ? "（3 バイトとも思った値）"
+                 : ff == 3 ? "（3 バイトとも FF のまま：書き込みが効かなかった形）" : "（一部だけ変わった形）");
+    hlog(h, m);
+    cdj_str_init(&b, m, sizeof m);
+    cdj_str_s(&b, "合図のあと待った回数 "); cdj_str_u(&b, c->map.polls); cdj_str_s(&b, "。チップが返した値：");
+    for (int i = 0; i < c->map.npoll && i < 8; i++) { char t2[4] = { hx[c->map.poll[i] >> 4], hx[c->map.poll[i] & 15], ' ', 0 }; cdj_str_s(&b, t2); }
+    hlog(h, m);
+    if (!c->map.ext) return;
+    cdj_str_init(&b, m, sizeof m);
+    cdj_str_s(&b, "命令の直前の読み（007F・0104）：");
+    { char t2[7] = { hx[c->map.pre7F >> 4], hx[c->map.pre7F & 15], ' ', hx[c->map.pre104 >> 4], hx[c->map.pre104 & 15], 0, 0 }; cdj_str_s(&b, t2); }
+    cdj_str_s(&b, "。待つあいだの 0104：");
+    for (int i = 0; i < c->map.npoll && i < 8; i++) { char t2[4] = { hx[c->map.alt[i] >> 4], hx[c->map.alt[i] & 15], ' ', 0 }; cdj_str_s(&b, t2); }
+    cdj_str_s(&b, "。F0 を送った回数 "); cdj_str_u(&b, c->map.f0);
+    hlog(h, m);
+}
+
+int mr_write_map(Mrp1Client *c, const DumperHost *h, const uint8_t *data, uint32_t size, uint32_t *written) {
+    *written = 0;
+    if (!data || size != MRP1_MAPW_LEN) { hlog(h, "地図のデータの大きさが違います（128 バイト）。カートには何も書いていません"); return DUMPER_E_UNSUPPORTED; }
+    Mrp1GbInfo gi;
+    int rc = prepare(c, h, &gi); if (rc) return rc;
+    if (gi.mapper != MRP1_GB_GBMEM) { hlog(h, "隠れた地図があるのは GB メモリカートリッジだけです。カートには何も書いていません"); return DUMPER_E_UNSUPPORTED; }
+    uint8_t cur[256];
+    int st = mrp1c_read(c, MRP1_SPACE_MAP, 0, 256, cur, 0);
+    if (st != MRP1_OK) return fail(c, h, st, "今の地図を読めませんでした。カートには何も書いていません");
+    int change = 0;
+    if (cur[0x7F] != 0x00) { hlog(h, "今の地図の形がおかしい（0x7F が 00 ではない）ので、書きません"); return DUMPER_E_UNSUPPORTED; }
+    for (int i = 0; i < (int)MRP1_MAPW_LEN; i++) {
+        if (data[i] == cur[i]) continue;
+        int e = i / 3;
+        if (i < 3 || i >= 24 || cur[e * 3] != 0xFF || cur[e * 3 + 1] != 0xFF || cur[e * 3 + 2] != 0xFF) {
+            hlog(h, "地図で変えてよいのは、今は FF の項目（1〜7）だけです。ほかが違うので書きません。カートには何も書いていません");
+            return DUMPER_E_UNSUPPORTED;
+        }
+        change = 1;
+    }
+    if (!change) { hlog(h, "地図はもう同じです。書かずに済ませました"); *written = MRP1_MAPW_LEN; return 0; }
+    uint32_t bad = 0;
+    st = mrp1c_write_map(c, data, &bad);
+    if (st == MRP1_OK) {
+        char m[200]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+        cdj_str_s(&b, "地図に書きました（128 バイト、読み戻しの照合も一致）");
+        if (c->flash.valid && c->flash.late) cdj_str_s(&b, "。読み戻しを待ち直して合いました");
+        hlog(h, m); log_map_diag(c, h, data); *written = MRP1_MAPW_LEN; return 0;
+    }
+    log_map_diag(c, h, data);
+    if (c->flash.valid) {
+        static const char hx[] = "0123456789ABCDEF";
+        char m[200]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+        cdj_str_s(&b, "読み戻した地図の頭 8 バイト（読めた値）：");
+        for (int i = 0; i < 8; i++) { char t2[4] = { hx[c->flash.head[i] >> 4], hx[c->flash.head[i] & 15], ' ', 0 }; cdj_str_s(&b, t2); }
+        hlog(h, m);
+    }
+    if (st == MRP1_E_VERIFY) {
+        char m[200]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+        cdj_str_s(&b, "地図の読み戻しが合いませんでした（違ったバイト "); cdj_str_u(&b, bad); cdj_str_s(&b, "）。そこで止めました");
+        hlog(h, m); return DUMPER_E_DEVICE;
+    }
+    if (st == MRP1_E_RANGE) { hlog(h, "ファームが「地図のその場所は変えられない」と断りました。カートには何も書いていません"); return DUMPER_E_UNSUPPORTED; }
+    if (st == MRP1_E_UNSUPPORTED) { hlog(h, "ファームが「地図に書いてよいカートではない」と断りました（古いファーム・チビでも断ります）。カートには何も書いていません"); return DUMPER_E_UNSUPPORTED; }
+    if (st == MRP1_E_FORMAT) { hlog(h, "このファームは地図の書き込みを知りません（古いファーム）。カートには何も書いていません"); return DUMPER_E_UNSUPPORTED; }
+    return fail(c, h, st, "地図に書けませんでした");
 }
 
 /* GB メモリの隠れた地図（256 バイト）を読んで返す（読むだけ）。ROM の吸い出しのあとのログとは別に、本体へバイトで渡す */
