@@ -200,9 +200,10 @@ static void log_gbmem_probe(Mrp1Client *c, const DumperHost *h) {
 static void log_gbmem_mapobs(Mrp1Client *c, const DumperHost *h) {
     static const char hx[] = "0123456789ABCDEF";
     static const char *const stage[4] = { "段 0 ふだん　　　　", "段 1 地図を読む命令", "段 2 地図の前置き　", "段 3 F0 で戻したあと" };
-    uint8_t d[MRP1_MAPOBS4_LEN];
-    uint16_t n = MRP1_MAPOBS4_LEN;
+    uint8_t d[MRP1_MAPOBS5_LEN];
+    uint16_t n = MRP1_MAPOBS5_LEN;
     int st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0);
+    if (st == MRP1_E_RANGE) { n = MRP1_MAPOBS4_LEN; st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0); }   /* 版 4 までのファーム */
     if (st == MRP1_E_RANGE) { n = MRP1_MAPOBS3_LEN; st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0); }   /* 版 3 までのファーム */
     if (st == MRP1_E_RANGE) { n = MRP1_MAPOBS2_LEN; st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0); }   /* 版 2 までのファーム */
     if (st == MRP1_E_RANGE) { n = MRP1_MAPOBS_LEN; st = mrp1c_read(c, MRP1_SPACE_MAPOBS, 0, n, d, 0); }    /* 版 1 だけのファーム */
@@ -264,6 +265,16 @@ static void log_gbmem_mapobs(Mrp1Client *c, const DumperHost *h) {
         hlog(h, line);
     }
     hlog(h, d[141] ? "  最後の対照の ID 読みは最初と同じ（保護は変わっていない）" : "  ★最後の対照の ID 読みが最初と違う（これ以上何もしないで、ログを送ってください）");
+    if (n < MRP1_MAPOBS5_LEN || d[33] < 5) return;
+    hlog(h, "窓の中身（読むだけ、読めた値。0120〜013F の 32 バイト。前＝観測の前、後＝観測のあと窓を開け直して）：");
+    for (int k = 0; k < 2; k++) for (int half = 0; half < 2; half++) {
+        char line[200]; CdjStr b; cdj_str_init(&b, line, sizeof line);
+        cdj_str_s(&b, k ? "  後 " : "  前 "); cdj_str_s(&b, half ? "0130：" : "0120：");
+        for (int i = 0; i < 16; i++) { uint8_t x = d[142 + k * 32 + half * 16 + i]; char t2[4] = { ' ', hx[x >> 4], hx[x & 15], 0 }; cdj_str_s(&b, t2); }
+        hlog(h, line);
+    }
+    { int same = 1; for (int i = 0; i < 32; i++) if (d[142 + i] != d[174 + i]) same = 0;
+      hlog(h, same ? "  前と後の窓は同じ" : "  前と後の窓に違うところがある（記録のため。シャム対照では電源を入れ直した前後でも比べる）"); }
 }
 
 /* GB メモリ（G-MMC1）の隠れた地図（256 バイト）を読んで、ログに 16 進で出す（.map は今は本体が作らないので、

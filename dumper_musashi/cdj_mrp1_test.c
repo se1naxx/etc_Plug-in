@@ -71,9 +71,9 @@ static void *dev_main(void *arg) {
 }
 
 /* ---- 本体の代わり ---- */
-typedef struct { char logs[64][512]; int nlogs; uint32_t lastDone, lastTotal; uint32_t cancelAfter; int nprog; } Rec;
+typedef struct { char logs[128][512]; int nlogs; uint32_t lastDone, lastTotal; uint32_t cancelAfter; int nprog; } Rec;
 static void h_progress(void *u, uint32_t d, uint32_t t) { Rec *r = u; r->lastDone = d; r->lastTotal = t; r->nprog++; }
-static void h_log(void *u, const char *m) { Rec *r = u; if (r->nlogs < 64) snprintf(r->logs[r->nlogs++], 512, "%s", m); }
+static void h_log(void *u, const char *m) { Rec *r = u; if (r->nlogs < 128) snprintf(r->logs[r->nlogs++], 512, "%s", m); }
 static int h_cancelled(void *u) { Rec *r = u; return r->cancelAfter && (uint32_t)r->nprog >= r->cancelAfter; }
 static int any_log(Rec *r, const char *s) { for (int i = 0; i < r->nlogs; i++) if (strstr(r->logs[i], s)) return 1; return 0; }
 static const char *last_log(Rec *r) { return r->nlogs ? r->logs[r->nlogs - 1] : ""; }
@@ -212,6 +212,8 @@ static void t_gbmem(void) {
           "GB メモリ：バンクを変えた ID 読み（版 3）もログに出す");
     CHECK(any_log(&c.r, "前置きの並びを変えたあとの ID 読み") && any_log(&c.r, "最後の対照の ID 読みは最初と同じ"),
           "GB メモリ：前置きの並びを変えた ID 読み（版 4）もログに出す");
+    CHECK(any_log(&c.r, "窓の中身（読むだけ") && any_log(&c.r, "前 0120： 21") && any_log(&c.r, "前と後の窓は同じ"),
+          "GB メモリ：窓の中身（版 5）もログに出す");
     CHECK(!any_log(&c.r, "EE のところは"), "GB メモリ：ふつうのチップでは EE は出ない");
     {
         uint8_t mp[300]; uint32_t mn = 0;
