@@ -395,6 +395,13 @@ static void log_map_diag(const Mrp1Client *c, const DumperHost *h, const uint8_t
     for (int i = 0; i < c->map.npoll && i < 8; i++) { char t2[4] = { hx[c->map.alt[i] >> 4], hx[c->map.alt[i] & 15], ' ', 0 }; cdj_str_s(&b, t2); }
     cdj_str_s(&b, "。F0 を送った回数 "); cdj_str_u(&b, c->map.f0);
     hlog(h, m);
+    if (!c->map.ext3) return;
+    cdj_str_init(&b, m, sizeof m);
+    cdj_str_s(&b, "命令の途中の 0104（前置きのあと・書く命令のあと・データのあと）：");
+    for (int i = 0; i < 3; i++) { char t2[4] = { hx[c->map.s[i] >> 4], hx[c->map.s[i] & 15], ' ', 0 }; cdj_str_s(&b, t2); }
+    cdj_str_s(&b, c->map.s[0] == c->map.pre104 && c->map.s[1] == c->map.pre104 && c->map.s[2] == c->map.pre104
+                 ? "（3 つともふだんの中身）" : "（ふだんの中身と違う値がある：そこまでは受け付けた）");
+    hlog(h, m);
 }
 
 int mr_write_map(Mrp1Client *c, const DumperHost *h, const uint8_t *data, uint32_t size, uint32_t *written) {
