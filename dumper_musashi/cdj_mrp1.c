@@ -371,6 +371,24 @@ int mr_write_flash(Mrp1Client *c, const DumperHost *h, uint32_t start, const uin
 
 /* W2：隠れた地図の前半 128 バイトを書く。DLL でも先に今の地図を読み、違ってよいのは「今は FF の項目」だけかを確かめる
    （ファームも同じことを確かめる。二重の壁） */
+/* 地図に書いたときの見るだけの記録をログに出す（成功でも失敗でも）。項目は 1〜7 だけ（クライアントが確かめ済み） */
+static void log_map_diag(const Mrp1Client *c, const DumperHost *h, const uint8_t *data) {
+    if (!c->map.valid || c->map.entry == 0xFF || c->map.entry < 1 || c->map.entry > 7) return;
+    static const char hx[] = "0123456789ABCDEF";
+    char m[240]; CdjStr b; cdj_str_init(&b, m, sizeof m);
+    int e = c->map.entry, ff = 0, same = 0;
+    for (int i = 0; i < 3; i++) { if (c->map.rb[i] == 0xFF) ff++; if (c->map.rb[i] == data[e * 3 + i]) same++; }
+    cdj_str_s(&b, "項目 "); cdj_str_u(&b, (uint32_t)e); cdj_str_s(&b, " の読み戻し：");
+    for (int i = 0; i < 3; i++) { char t2[4] = { hx[c->map.rb[i] >> 4], hx[c->map.rb[i] & 15], ' ', 0 }; cdj_str_s(&b, t2); }
+    cdj_str_s(&b, same == 3 ? "（3 バイトとも思った値）"
+                 : ff == 3 ? "（3 バイトとも FF のまま：書き込みが効かなかった形）" : "（一部だけ変わった形）");
+    hlog(h, m);
+    cdj_str_init(&b, m, sizeof m);
+    cdj_str_s(&b, "合図のあと待った回数 "); cdj_str_u(&b, c->map.polls); cdj_str_s(&b, "。チップが返した値：");
+    for (int i = 0; i < c->map.npoll && i < 8; i++) { char t2[4] = { hx[c->map.poll[i] >> 4], hx[c->map.poll[i] & 15], ' ', 0 }; cdj_str_s(&b, t2); }
+    hlog(h, m);
+}
+
 int mr_write_map(Mrp1Client *c, const DumperHost *h, const uint8_t *data, uint32_t size, uint32_t *written) {
     *written = 0;
     if (!data || size != MRP1_MAPW_LEN) { hlog(h, "地図のデータの大きさが違います（128 バイト）。カートには何も書いていません"); return DUMPER_E_UNSUPPORTED; }
@@ -398,25 +416,9 @@ int mr_write_map(Mrp1Client *c, const DumperHost *h, const uint8_t *data, uint32
         char m[200]; CdjStr b; cdj_str_init(&b, m, sizeof m);
         cdj_str_s(&b, "地図に書きました（128 バイト、読み戻しの照合も一致）");
         if (c->flash.valid && c->flash.late) cdj_str_s(&b, "。読み戻しを待ち直して合いました");
-        if (c->map.valid) { cdj_str_s(&b, "。合図のあと待った回数 "); cdj_str_u(&b, c->map.polls); }
-        hlog(h, m); *written = MRP1_MAPW_LEN; return 0;
+        hlog(h, m); log_map_diag(c, h, data); *written = MRP1_MAPW_LEN; return 0;
     }
-    if (c->map.valid && c->map.entry != 0xFF) {   /* 見るだけの記録（新しいファーム） */
-        static const char hx[] = "0123456789ABCDEF";
-        char m[240]; CdjStr b; cdj_str_init(&b, m, sizeof m);
-        int e = c->map.entry, ff = 0, same = 0;
-        for (int i = 0; i < 3; i++) { if (c->map.rb[i] == 0xFF) ff++; if (c->map.rb[i] == data[e * 3 + i]) same++; }
-        cdj_str_s(&b, "項目 "); cdj_str_u(&b, (uint32_t)e); cdj_str_s(&b, " の読み戻し：");
-        for (int i = 0; i < 3; i++) { char t2[4] = { hx[c->map.rb[i] >> 4], hx[c->map.rb[i] & 15], ' ', 0 }; cdj_str_s(&b, t2); }
-        cdj_str_s(&b, ff == 3 ? "（3 バイトとも FF のまま：書き込みが効かなかった形）"
-                     : same == 3 ? "（3 バイトとも思った値）" : "（一部だけ変わった形）");
-        hlog(h, m);
-        cdj_str_init(&b, m, sizeof m);
-        cdj_str_s(&b, "合図のあと待った回数 "); cdj_str_u(&b, c->map.polls);
-        cdj_str_s(&b, c->map.polls == 255 ? "（頭打ち）" : ""); cdj_str_s(&b, "。チップが返した値：");
-        for (int i = 0; i < c->map.npoll; i++) { char t2[4] = { hx[c->map.poll[i] >> 4], hx[c->map.poll[i] & 15], ' ', 0 }; cdj_str_s(&b, t2); }
-        hlog(h, m);
-    }
+    log_map_diag(c, h, data);
     if (c->flash.valid) {
         static const char hx[] = "0123456789ABCDEF";
         char m[200]; CdjStr b; cdj_str_init(&b, m, sizeof m);

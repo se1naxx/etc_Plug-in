@@ -292,7 +292,7 @@ static void t_write_map(void) {
     CHECK(DUMPER_HAS(c.api, writeMap) && (dumper_info()->caps & DUMPER_CAP_MAPW), "口に writeMap がある");
     rc = c.api->writeMap(c.s, &c.h, &k, want, 128, &w);
     CHECK(rc == 0 && w == 128 && memcmp(fk.gbMap, want, 128) == 0 && any_log(&c.r, "地図に書きました（128 バイト、読み戻しの照合も一致）"), "項目 2 を足す（%d）%s", rc, last_log(&c.r));
-    CHECK(any_log(&c.r, "。合図のあと待った回数 "), "書けたときも待った回数を出す");
+    CHECK(any_log(&c.r, "項目 2 の読み戻し：00 0C 00 （3 バイトとも思った値）") && any_log(&c.r, "合図のあと待った回数"), "書けたときも、項目の読み戻しと待った様子を出す");
     CHECK(fk.gbMapErase == 0 && fk.gbUnprot == 0 && fk.gbBadCmds == 0 && fk.gbTriggers == 0, "消す・保護を外す・本体を書く命令は出さない");
     rc = c.api->writeMap(c.s, &c.h, &k, want, 128, &w);
     CHECK(rc == 0 && w == 128 && fk.gbMapWrites == 1 && any_log(&c.r, "地図はもう同じです"), "同じ地図なら書かずに済む（%d）", rc);
@@ -314,6 +314,12 @@ static void t_write_map(void) {
       CHECK(any_log(&c.r, "項目 3 の読み戻し：FF FF FF （3 バイトとも FF のまま：書き込みが効かなかった形）") && any_log(&c.r, "合図のあと待った回数"),
             "効かなかったとき、項目の読み戻し 3 バイトと待った様子をその場でログに出す");
       fk.gbMapFail = 0; }
+    /* 一部だけ変わるチップ：その場で「一部だけ」と分かる */
+    { uint8_t w4[128]; memcpy(w4, want, 128); w4[12] = 0x2C; w4[13] = 0x14; w4[14] = 0x00;
+      fk.gbMapOnly = 13 + 1;
+      rc = c.api->writeMap(c.s, &c.h, &k, w4, 128, &w);
+      CHECK(rc == DUMPER_E_DEVICE && any_log(&c.r, "項目 4 の読み戻し：FF 14 FF （一部だけ変わった形）"), "一部だけ変わった形をその場でログに出す（%d）%s", rc, last_log(&c.r));
+      fk.gbMapOnly = 0; }
     end(&c);
     /* 市販のカート：DLL が断る */
     fk_make_rom(FK_MBC1, 0x01, 0x00, 0x00, "TETRIS");
