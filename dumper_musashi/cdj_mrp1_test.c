@@ -313,6 +313,7 @@ static void t_write_map(void) {
       CHECK(rc == DUMPER_E_DEVICE && w == 0 && memcmp(before, fk.gbMap, 256) == 0 && any_log(&c.r, "地図の読み戻しが合いませんでした"), "照合が合わなければ止める（%d）", rc);
       CHECK(any_log(&c.r, "項目 3 の読み戻し：FF FF FF （3 バイトとも FF のまま：書き込みが効かなかった形）") && any_log(&c.r, "合図のあと待った回数"),
             "効かなかったとき、項目の読み戻し 3 バイトと待った様子をその場でログに出す");
+      CHECK(any_log(&c.r, "命令の直前の読み（007F・0104）：") && any_log(&c.r, "。F0 を送った回数 "), "命令の直前の読み・0104・F0 の回数もログに出す");
       fk.gbMapFail = 0; }
     /* 一部だけ変わるチップ：その場で「一部だけ」と分かる */
     { uint8_t w4[128]; memcpy(w4, want, 128); w4[12] = 0x2C; w4[13] = 0x14; w4[14] = 0x00;

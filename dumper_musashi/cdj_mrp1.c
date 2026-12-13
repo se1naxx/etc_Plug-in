@@ -387,6 +387,14 @@ static void log_map_diag(const Mrp1Client *c, const DumperHost *h, const uint8_t
     cdj_str_s(&b, "合図のあと待った回数 "); cdj_str_u(&b, c->map.polls); cdj_str_s(&b, "。チップが返した値：");
     for (int i = 0; i < c->map.npoll && i < 8; i++) { char t2[4] = { hx[c->map.poll[i] >> 4], hx[c->map.poll[i] & 15], ' ', 0 }; cdj_str_s(&b, t2); }
     hlog(h, m);
+    if (!c->map.ext) return;
+    cdj_str_init(&b, m, sizeof m);
+    cdj_str_s(&b, "命令の直前の読み（007F・0104）："); 
+    { char t2[7] = { hx[c->map.pre7F >> 4], hx[c->map.pre7F & 15], ' ', hx[c->map.pre104 >> 4], hx[c->map.pre104 & 15], 0, 0 }; cdj_str_s(&b, t2); }
+    cdj_str_s(&b, "。待つあいだの 0104："); 
+    for (int i = 0; i < c->map.npoll && i < 8; i++) { char t2[4] = { hx[c->map.alt[i] >> 4], hx[c->map.alt[i] & 15], ' ', 0 }; cdj_str_s(&b, t2); }
+    cdj_str_s(&b, "。F0 を送った回数 "); cdj_str_u(&b, c->map.f0);
+    hlog(h, m);
 }
 
 int mr_write_map(Mrp1Client *c, const DumperHost *h, const uint8_t *data, uint32_t size, uint32_t *written) {
