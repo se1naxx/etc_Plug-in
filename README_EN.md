@@ -1,3 +1,5 @@
+**Notice: Because the environment changed after testing on real hardware, the ROM dumping setup does not currently work in Riko's environment. Please do not use etc_Plug-in. The only usable environment is the emulator.**
+
 # etc_Plug-in — official plugins for MusashiGB
 
 Official plugins for [MusashiGB](https://github.com/se1naxx/MusashiGB) (MusashiGBProject), and a guide to writing your own.
