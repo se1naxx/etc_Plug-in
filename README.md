@@ -1,3 +1,5 @@
+**注意：現状、リコの環境ではROMの吸い出し機構が使えないため、etc_Plug-inは使用しないでください。使える環境はエミュレータのみです。**
+
 # etc_Plug-in — MusashiGB の公式プラグイン集
 
 [MusashiGB](https://github.com/se1naxx/MusashiGB)（MusashiGBProject）の公式プラグインと、プラグインの作り方です。
