@@ -81,6 +81,8 @@ int main(void) {
     CHECK(cart_handles_rom(rom + 0x100, 0x100000) == 1, "claims the menu header with 1 MiB");
     CHECK(cart_handles_rom(rom + 0x100, 0x20000) == 0, "not a 128 KiB menu-only dump");
     CHECK(cart_handles_rom(rom + 0x20100, 0x100000) == 0, "not another title");
+    { uint8_t h[0x50]; memcpy(h, rom + 0x100, 0x50); memcpy(h + 0x34, "MUPPI MENU\0\0\0\0\0", 15);
+      CHECK(cart_handles_rom(h, 0x100000) == 1, "claims Muppi's own menu too"); }
     CHECK(cart_handles(0x19) == 0 && cart_handles(0x0B) == 0, "never by $0147 alone");
 
     /* 2. power-on: the menu, MBC5 128 KiB at block 0 */

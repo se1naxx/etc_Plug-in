@@ -361,9 +361,11 @@ static const EmuCartApi gmApi = {
 EXPORT uint32_t cart_api_version(void) { return EMU_CART_API_VERSION; }
 EXPORT int cart_handles(uint8_t cartType) { (void)cartType; return 0; }   /* never by type: $19 is plain MBC5 */
 EXPORT int cart_handles_rom(const uint8_t *hdr, uint32_t romSize) {
-    static const char np[] = "NP M-MENU";
+    static const char np[] = "NP M-MENU", mu[] = "MUPPI MENU";   /* the store's menu, or Muppi's own */
     if (!hdr || romSize != GM_FLASH || hdr[0x47] != 0x19 || hdr[0x48] != 0x02) return 0;
-    for (int i = 0; np[i]; i++) if (hdr[0x34 + i] != (uint8_t)np[i]) return 0;
-    return 1;
+    int a = 1, b = 1;
+    for (int i = 0; np[i]; i++) if (hdr[0x34 + i] != (uint8_t)np[i]) a = 0;
+    for (int i = 0; mu[i]; i++) if (hdr[0x34 + i] != (uint8_t)mu[i]) b = 0;
+    return a || b;
 }
 EXPORT const EmuCartApi *cart_api(void) { return &gmApi; }
