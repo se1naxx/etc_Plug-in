@@ -30,6 +30,7 @@ wPrev = $C003
 wRepeat = $C004
 wFrame = $C005
 wTmp = $C006
+wStride = $C009         ; rows between games: 2 when 4 or fewer, else 1
 wDirty = $C008          ; bit 0 rows+info+cursor, bit 1 boxes, bit 2 dots (one per vblank)
 wSlot = $C010
 wFirst = $C018
@@ -185,6 +186,13 @@ start:
     ld [wBlkUsed],a         ; block 0 is the menu
 
     call readlist
+    ld a,[wCount]
+    cp 5
+    ld a,2
+    jr c,.st
+    dec a
+.st:
+    ld [wStride],a
     call drawlist
     call music_init
     xor a
@@ -494,6 +502,18 @@ drawlist:
     ld c,0                  ; k
 .row:
     call rowaddr            ; hl = MAP + (LIST_ROW0+k)*32
+    push hl
+    ld de,BADGE_COL
+    add hl,de
+    ld a,c
+    add a,badge&255
+    ld e,a
+    ld a,0
+    adc a,badge>>8
+    ld d,a
+    ld a,[de]
+    ld [hl],a
+    pop hl
     ld de,TITLE_COL
     add hl,de
     ; first tile id = TITLE0 + k*TITLE_TILES
@@ -531,7 +551,7 @@ drawlist:
 
 ; hl = MAP + (LIST_ROW0 + c) * 32
 rowaddr:
-    ld a,c
+    call rowof
     add a,LIST_ROW0
     ld l,a
     ld h,0
@@ -542,6 +562,15 @@ rowaddr:
     add hl,hl
     ld de,MAP
     add hl,de
+    ret
+
+; a = c * stride
+rowof:
+    ld a,[wStride]
+    dec a
+    ld a,c
+    ret z
+    add a,a
     ret
 
 ; ---- selection: rows old/new, info line, boxes, dots, cursor
@@ -613,6 +642,8 @@ drawsel:
     call copy
     ; cursor sprite (OAM 4): y = (LIST_ROW0+sel)*8+16, x = 18*8+8
     ld a,[wSel]
+    ld c,a
+    call rowof
     add a,LIST_ROW0
     add a,a
     add a,a
