@@ -638,6 +638,7 @@ int main(void) {
     t_rom(CART_MBC7, 0x100000, 0x22, 5, "KORO2 KIRBY");
     t_rom(CART_MBC5, 0x100000, 0xFE, 5, "ROBOPON SUN");
     t_rom(CART_TAMA5, 0x80000, 0xFD, 4, "GB TAMAGOTCHI 3");
+    t_rom(CART_MBC5, 0x20000, 0x06, 2, "F1RACE");
     t_rom_badheader();
     t_rom_cancel();
     t_rom_recover(0); t_rom_recover(1); t_rom_recover(2);
@@ -646,6 +647,16 @@ int main(void) {
     t_write();
     t_huc1_save();
     t_mbc7();
+    {   /* MBC2 のセーブ：512 バイト、上の 4 ビットは 0 */
+        reset_host();
+        Dev d = { 0 }; Cart *c = new_cart(CART_MBC5, 0x20000, 0x06, 2, 0, "F1RACE");
+        int rc; DumperSession *s = open_dev(&d, c, &rc);
+        uint8_t buf[0x200]; uint32_t size = 0; int ok = 1;
+        rc = A->dumpSave(s, &H, 0, buf, sizeof buf, &size);
+        for (int i = 0; i < 0x200; i++) if (buf[i] != (c->ram[i] & 0x0F)) ok = 0;
+        CHECK(rc == DUMPER_OK && size == 0x200 && ok, "MBC2 セーブ rc=%d size=%u %s", rc, size, lastLog);
+        A->close(s); dev_stop(&d); free_cart(c);
+    }
     {   /* TAMA5 のセーブ：読む命令だけ、RAM へは書かない */
         reset_host();
         Dev d = { 0 }; Cart *c = new_cart(CART_TAMA5, 0x80000, 0xFD, 4, 0, "GB TAMAGOTCHI 3");

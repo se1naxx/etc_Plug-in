@@ -519,6 +519,8 @@ static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *c
     if (m == MBC_1) wr(0x6000, 0);
     if (e == -100) return DUMPER_E_CANCELLED;
     if (e) return fail(h, e, "セーブを読めません");
+    /* MBC2 の RAM は 4 ビット。上の 4 ビットは線がつながっていない（何が読めるか決まらない）ので 0 にする（FlashGBX と同じ） */
+    if (m == MBC_2) for (uint32_t i = 0; i < want; i++) buf[i] &= 0x0F;
     *size = want;
     return DUMPER_OK;
 }
@@ -692,7 +694,7 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.6.0",
+    "チビ（GBxCart RW v1.3）", "0.6.1",
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH,
     "gb,gbc",
 };
