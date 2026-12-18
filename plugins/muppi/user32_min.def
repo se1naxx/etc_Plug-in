@@ -10,6 +10,7 @@ SetForegroundWindow
 SetWindowPos
 UpdateWindow
 GetMessageW
+PeekMessageW
 TranslateMessage
 DispatchMessageW
 IsDialogMessageW
