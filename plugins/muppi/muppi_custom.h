@@ -35,12 +35,12 @@ typedef struct MuppiCustom {
 int muppi_custom_begin(MuppiCustom *c, int lang, const uint8_t *curFlash, const uint8_t *curMap,
                        uint8_t *outFlash, uint8_t *outMap);
 
-/* ゲームを 1 本足す。block は置くブロック（1〜7）、bitmap はメニューに出す名前の絵（112 バイト。
+/* ゲームを 1 本足す。block は置くブロック（1〜7）、bitmap はメニューに出す名前の絵（256 バイト、16 字まで。
    印は付けない）、titleAscii は名前一覧の文字の名前（ヘッダーのタイトル）。
    fixHeader が 1 なら、写したあとでヘッダーのチェックサムを直す。
    地図の項目で表せない大きさ・種類、セーブの空きがない、ほかのゲームと重なるときは断る。 */
 int muppi_custom_add(MuppiCustom *c, const uint8_t *rom, uint32_t romSize, uint32_t block, int fixHeader,
-                     const uint8_t bitmap[112], const char *titleAscii,
+                     const uint8_t bitmap[256], const char *titleAscii,
                      uint32_t year, uint32_t month, uint32_t day, uint32_t hour, uint32_t minute, uint32_t second);
 
 /* できあがりを確かめる（本体に渡す前にもう一度）。ゲームが 1 本もない、メニューの題が違う、

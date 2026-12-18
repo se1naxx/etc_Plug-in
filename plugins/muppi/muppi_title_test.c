@@ -5,7 +5,7 @@ static int npass, nfail;
 #define CHECK(c, m) do { if (c) npass++; else { nfail++; printf("  NG %s\n", m); } } while (0)
 static void show(const uint8_t *b) {
     for (int y = 0; y < 8; y++) {
-        for (int t = 0; t < 7; t++) { uint8_t v = b[t * 16 + y * 2]; for (int x = 0; x < 8; x++) putchar(v >> (7 - x) & 1 ? '#' : '.'); putchar(' '); }
+        for (int t = 0; t < MUPPI_TITLE_CHARS; t++) { uint8_t v = b[t * 16 + y * 2]; for (int x = 0; x < 8; x++) putchar(v >> (7 - x) & 1 ? '#' : '.'); putchar(' '); }
         putchar('\n');
     }
 }
@@ -20,13 +20,15 @@ int main(void) {
     show(b);
     static const uint16_t tetris[] = { 'T', 'E', 'T', 'R', 'I', 'S' };
     CHECK(muppi_title_bitmap(tetris, 6, b, &used) == 0 && used == 6, "英字は全角にして絵になる");
-    int last = 0; for (int i = 6 * 16; i < 7 * 16; i++) last |= b[i];
-    CHECK(last == 0, "使わない 7 字目は空白");
+    int last = 0; for (int i = 6 * 16; i < MUPPI_TITLE_BYTES; i++) last |= b[i];
+    CHECK(last == 0, "使わない 7 字目からは空白");
     show(b);
     static const uint16_t kanji[] = { 0x661F, 0x306E, 0x30AB, 0x30FC, 0x30D3, 0x30A3 };   /* 星のカービィ */
     CHECK(muppi_title_bitmap(kanji, 6, b, &used) == 0, "漢字（第一水準）も絵になる");
-    static const uint16_t longname[] = { 'A','B','C','D','E','F','G','H','I' };
-    CHECK(muppi_title_bitmap(longname, 9, b, &used) == 0 && used == 7, "8 字目からは使わない");
+    static const uint16_t longname[] = { 'D','R','A','C','U','L','A',' ','2',' ',' ',' ',' ',' ',' ',' ','X' };
+    CHECK(muppi_title_bitmap(longname, 17, b, &used) == 0 && used == 16, "16 字まで絵になり、17 字目からは使わない");
+    int tail = 0; for (int i = 8 * 16; i < 9 * 16; i++) tail |= b[i];
+    CHECK(tail != 0, "9 字目（DRACULA 2 の 2）にも点がある");
     static const uint16_t odd[] = { 0x0041, 0xD83D, 0x0042 };
     CHECK(muppi_title_bitmap(odd, 3, b, &used) == 1, "絵にできない字は数えて、空白にする");
     static const uint16_t sp[] = { 'A', ' ', 'B' };

@@ -121,16 +121,16 @@ int main(void) {
 
     /* W3（形だけ）：ディレクトリの欄 */
     {
-        static uint8_t rec[512], bm[112];
-        for (int i = 0; i < 112; i++) bm[i] = (uint8_t)(i & 1 ? bm[i - 1] : i * 3);
+        static uint8_t rec[512], bm[256];
+        for (int i = 0; i < 256; i++) bm[i] = (uint8_t)(i & 1 ? bm[i - 1] : i * 3);
         static const uint8_t sj[] = { 0x83, 0x65, 0x83, 0x67, 0x83, 0x8A, 0x83, 0x58 };   /* テトリス */
         const uint8_t tet[3] = { 0x00, 0x0C, 0x00 };   /* 地図の項目：ROM のみ 32 KB、ブロック 3、セーブなし */
         CHECK(muppi_dir_record(2, tet, "DMG -    -  ", sj, sizeof sj, bm, 2026, 12, 13, 9, 5, 7, rec) == 0, "欄 2：テトリス（地図の項目 00 0C 00 から）");
         CHECK(rec[0] == 2 && rec[1] == 3 && rec[2] == 0 && rec[3] == 1 && rec[4] == 0 && rec[5] == 0 && rec[6] == 0 && rec[7] == 'D', "頭の 7 バイト：セーブなしは 02・04〜06 が 00");
         CHECK(rec[0x13] == 0x83 && rec[0x1A] == 0x58 && rec[0x1B] == 0x20 && rec[0x3D] == 0x20 && rec[0x3E] == 0x20, "文字の名前は空白で埋める（44 バイト）");
-        CHECK(rec[0x3F] == bm[0] && rec[0xAE] == bm[111], "名前の絵は 3F〜AE");
-        int z = 1; for (int i = 0xAF; i < 0x1BF; i++) if (rec[i]) z = 0;
-        CHECK(z, "AF〜1BE は 00");
+        CHECK(rec[0x3F] == bm[0] && rec[0x13E] == bm[255] && memcmp(rec + 0x3F, bm, 256) == 0, "名前の絵は 3F〜13E（256 バイト）");
+        int z = 1; for (int i = 0x13F; i < 0x1BF; i++) if (rec[i]) z = 0;
+        CHECK(z, "13F〜1BE は 00");
         CHECK(memcmp(rec + 0x1BF, "12/13/202609:05:07MUPPI001", 26) == 0, "記録は 日付・時刻・MUPPI001");
         int f = 1; for (int i = 0x1D9; i < 512; i++) if (rec[i] != 0xFF) f = 0;
         CHECK(f, "1D9〜1FF は FF のまま");

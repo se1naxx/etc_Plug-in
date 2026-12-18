@@ -186,7 +186,7 @@ int muppi_write_build_w2(uint8_t cartType, uint32_t romSize, uint8_t ramCode, ui
 static void put2(uint8_t *o, uint32_t v) { o[0] = (uint8_t)('0' + v / 10 % 10); o[1] = (uint8_t)('0' + v % 10); }
 
 int muppi_dir_record(uint32_t index, const uint8_t entry[3], const char code[12],
-                     const uint8_t *sjis, uint32_t sjisLen, const uint8_t bitmap[112],
+                     const uint8_t *sjis, uint32_t sjisLen, const uint8_t bitmap[256],
                      uint32_t year, uint32_t month, uint32_t day, uint32_t hour, uint32_t minute, uint32_t second,
                      uint8_t out[512]) {
     static const char mark[8] = { 'M', 'U', 'P', 'P', 'I', '0', '0', '1' };   /* MUPPI_MARK。いつも入れる */
@@ -206,8 +206,8 @@ int muppi_dir_record(uint32_t index, const uint8_t entry[3], const char code[12]
     out[4] = 0; out[5] = (uint8_t)(kSize[sc] & 0xFF); out[6] = (uint8_t)(kSize[sc] >> 8);
     for (int i = 0; i < 12; i++) out[0x07 + i] = (uint8_t)code[i];
     for (int i = 0; i < 44; i++) out[0x13 + i] = i < (int)sjisLen ? sjis[i] : 0x20;
-    for (int i = 0; i < 112; i++) out[0x3F + i] = bitmap[i];
-    for (int i = 0xAF; i < 0x1BF; i++) out[i] = 0x00;
+    for (int i = 0; i < 256; i++) out[0x3F + i] = bitmap[i];
+    for (int i = 0x13F; i < 0x1BF; i++) out[i] = 0x00;
     uint8_t *r = out + 0x1BF;   /* MM/DD/YYYYHH:MM:SS + 印 8 字 */
     put2(r, month); r[2] = '/'; put2(r + 3, day); r[5] = '/'; put2(r + 6, year / 100); put2(r + 8, year % 100);
     put2(r + 10, hour); r[12] = ':'; put2(r + 13, minute); r[15] = ':'; put2(r + 16, second);

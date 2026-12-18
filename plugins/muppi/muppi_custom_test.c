@@ -40,7 +40,7 @@ static void make_rom(const char *title, uint8_t type, uint8_t romCode, uint8_t r
 
 int main(void) {
     printf("自作のメニューの組み立てのテスト\n");
-    uint8_t bm[112]; memset(bm, 0x3C, sizeof bm);
+    uint8_t bm[256]; memset(bm, 0x3C, sizeof bm);
 
     make_cur("BIG GAME");
     MuppiCustom c;
@@ -57,7 +57,7 @@ int main(void) {
     CHECK(memcmp(flash + 0x20000, rom, 0x8000) == 0 && flash[0x28000] == 0xFF, "ゲームの後ろは FF");
     CHECK(map_[3] == 0x00 && map_[4] == 0x04 && map_[5] == 0x00, "項目 1 は 00 04 00");
     const uint8_t *s1 = flash + 0x1C200;
-    CHECK(s1[0] == 1 && s1[1] == 1 && s1[3] == 1 && memcmp(s1 + 0x3F, bm, 112) == 0, "欄 1：番号・ブロック・名前の絵（印なし、そのまま）");
+    CHECK(s1[0] == 1 && s1[1] == 1 && s1[3] == 1 && memcmp(s1 + 0x3F, bm, 256) == 0, "欄 1：番号・ブロック・名前の絵（印なし、そのまま）");
     CHECK(memcmp(s1 + 0x13, "TETRIS", 6) == 0, "欄 1 の文字の名前に (M) は付かない");
 
     make_rom("SAVE GAME", 0x1B, 0x02, 0x03, 0x20000);   /* MBC5 128 KB、セーブ 32 KB */
