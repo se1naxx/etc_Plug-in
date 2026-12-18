@@ -162,15 +162,27 @@ int gbx_rom_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len) {
     return read_run(io, addr, GBX_ACCESS_ROM_READ, buf, len);
 }
 
-int gbx_mbc7_eeprom_read(const GbxIo *io, uint8_t *buf, uint32_t len) {
+/* way：0 = 32 バイトずつ・番地は最初に一度（FlashGBX と同じ）
+ *      1 = 2 バイト（1 語）ずつ・番地は最初に一度
+ *      2 = 32 バイトずつ・毎回バイトの番地を決め直す
+ *      3 = 32 バイトずつ・毎回語の番地（バイトの半分）を決め直す
+ *      4 = 16 バイトずつ・番地は最初に一度 */
+int gbx_mbc7_eeprom_read_way(const GbxIo *io, int way, uint8_t *buf, uint32_t len) {
     int r;
-    if ((r = gbx_set_var(io, 2, GBX_VAR16_TRANSFER_SIZE, 32))) return r;
+    uint32_t step = way == 1 ? 2 : way == 4 ? 16 : 32;
+    if ((r = gbx_set_var(io, 2, GBX_VAR16_TRANSFER_SIZE, step))) return r;
     if ((r = gbx_set_var(io, 4, GBX_VAR32_ADDRESS, 0))) return r;
-    for (uint32_t o = 0; o < len; o += 32) {
+    for (uint32_t o = 0; o < len; o += step) {
+        if (way == 2 && (r = gbx_set_var(io, 4, GBX_VAR32_ADDRESS, o))) return r;
+        if (way == 3 && (r = gbx_set_var(io, 4, GBX_VAR32_ADDRESS, o / 2))) return r;
         if ((r = send1(io, GBX_CMD_DMG_MBC7_READ_EEPROM))) return r;
-        if ((r = recv_exact(io, buf + o, 32, WAIT_READ_MS))) return r;
+        if ((r = recv_exact(io, buf + o, step, WAIT_READ_MS + step * 20))) return r;
     }
     return GBX_OK;
+}
+
+int gbx_mbc7_eeprom_read(const GbxIo *io, uint8_t *buf, uint32_t len) {
+    return gbx_mbc7_eeprom_read_way(io, 0, buf, len);
 }
 
 int gbx_ram_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len) {

@@ -63,6 +63,7 @@ int gbx_rom_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len);
 /* モードの命令だけを送る（FlashGBX のセーブの準備と同じ） */
 int gbx_mode_dmg_only(const GbxIo *io);
 int gbx_mbc7_eeprom_read(const GbxIo *io, uint8_t *buf, uint32_t len);
+int gbx_mbc7_eeprom_read_way(const GbxIo *io, int way, uint8_t *buf, uint32_t len);
 int gbx_ram_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len);
 
 /* 機械の変数を決める（size は 1・2・4） */

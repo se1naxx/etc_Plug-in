@@ -359,6 +359,8 @@ static uint32_t ram_size_of(uint8_t v) {
     switch (v) { case 2: return 0x2000; case 3: return 0x8000; case 4: return 0x20000; case 5: return 0x10000; default: return 0; }
 }
 
+static void drain_port(void) { uint8_t j[64]; for (int i = 0; i < 300; i++) if (S.io.read(S.io.ctx, j, sizeof j, 1) <= 0 && i > 20) break; }
+
 static int starts(const uint8_t *a, const char *t) { while (*t) if (*a++ != (uint8_t)*t++) return 0; return 1; }
 
 /* MBC7（傾きセンサーと EEPROM）。セーブは RAM ではなく EEPROM にある。
@@ -387,6 +389,24 @@ static int mbc7_save(const DumperHost *h, const uint8_t *hdr, uint8_t *buf, uint
     if (!e) e = wr(0x4000, 0x00);
     if (!e) e = wr(0x0000, 0x0A);
     if (!e) e = wr(0x4000, 0x40);
+    /* 調べもの（テスト用）：読み方を 5 通り試して、それぞれの形だけをログに出す（中身は出さない）。
+     * 「先頭」は EEPROM のはじめの目印の文字が、どの並びで届いたか。「00 以外」は 00 でないバイトの数。 */
+    for (int way = 0; !e && way < 5; way++) {
+        static uint8_t t1[512], t2[512];
+        int e1 = gbx_mbc7_eeprom_read_way(&S.io, way, t1, want);
+        int e2 = e1 ? e1 : gbx_mbc7_eeprom_read_way(&S.io, way, t2, want);
+        char d[160]; Str t; s_init(&t, d, sizeof d);
+        s_s(&t, "チビ：調べ "); s_u(&t, (uint32_t)way); s_s(&t, "：");
+        if (e1 || e2) { s_s(&t, "答えなし"); log1(h, d); drain_port(); continue; }
+        uint32_t nz = 0; int stable = 1;
+        for (uint32_t i = 0; i < want; i++) { if (t1[i]) nz++; if (t1[i] != t2[i]) stable = 0; }
+        s_s(&t, "00 以外 "); s_u(&t, nz); s_s(&t, " バイト、2 回で"); s_s(&t, stable ? "同じ" : "違う");
+        s_s(&t, "、先頭 ");
+        if (t1[0] == 'T' && t1[1] == 'A' && t1[2] == 'M' && t1[3] == 'A') s_s(&t, "正しい並び");
+        else if (t1[0] == 'A' && t1[1] == 'T' && t1[2] == 'A' && t1[3] == 'M') s_s(&t, "逆の並び");
+        else s_s(&t, "ほか");
+        log1(h, d);
+    }
     /* 2 回読んで、同じになるまで（最大 4 回）。合わないときは、まちがったセーブを渡さずに止める */
     static uint8_t prev[512];
     int same = 0;
@@ -625,7 +645,7 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.4.3",
+    "チビ（GBxCart RW v1.3）", "0.4.4",
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH,
     "gb,gbc",
 };
