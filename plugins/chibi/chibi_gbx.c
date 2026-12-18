@@ -1,0 +1,123 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
+ * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
+/* chibi_gbx.c — GBxCart RW v1.3（L1 ファームウェア）と話す層。説明は chibi_gbx.h */
+#include "chibi_gbx.h"
+
+#define WAIT_QUERY_MS 200u
+#define WAIT_READ_MS  1000u
+
+/* 来た分を捨てる（前のセッションの残り） */
+static void drain(const GbxIo *io) {
+    uint8_t junk[64];
+    for (int i = 0; i < 64; i++)
+        if (io->read(io->ctx, junk, sizeof junk, 0) <= 0) return;
+}
+
+static int send(const GbxIo *io, const uint8_t *b, uint32_t n) {
+    return io->write(io->ctx, b, n) == 0 ? GBX_OK : GBX_E_IO;
+}
+static int send1(const GbxIo *io, uint8_t c) { return send(io, &c, 1); }
+
+/* ちょうど n バイト受け取る。waitMs を過ぎたら TIMEOUT */
+static int recv_exact(const GbxIo *io, uint8_t *b, uint32_t n, uint32_t waitMs) {
+    uint64_t end = io->now(io->ctx) + waitMs;
+    while (n) {
+        uint64_t t = io->now(io->ctx);
+        if (t > end) return GBX_E_TIMEOUT;
+        int r = io->read(io->ctx, b, n, (uint32_t)(end - t) + 1);
+        if (r < 0) return GBX_E_IO;
+        b += r; n -= (uint32_t)r;
+    }
+    return GBX_OK;
+}
+
+static void be32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
+
+int gbx_query(const GbxIo *io, GbxInfo *out) {
+    uint8_t b[8];
+    int r;
+    for (uint32_t i = 0; i < sizeof *out; i++) ((uint8_t *)out)[i] = 0;
+    drain(io);
+    if ((r = send1(io, GBX_CMD_OFW_PCB_VER))) return r;
+    if ((r = recv_exact(io, b, 1, WAIT_QUERY_MS))) return r;
+    out->pcb = b[0];
+    if ((r = send1(io, GBX_CMD_OFW_FW_VER))) return r;
+    if ((r = recv_exact(io, b, 1, WAIT_QUERY_MS))) return r;
+    out->ofw = b[0];
+    if (out->pcb < 5 && out->ofw > 0) return GBX_OK;   /* 公式ファーム（R）。ここで止める */
+    if ((r = send1(io, GBX_CMD_QUERY_FW_INFO))) return r;
+    if ((r = recv_exact(io, b, 1, WAIT_QUERY_MS))) return r;
+    if (b[0] != 8) return GBX_E_BADREPLY;
+    if ((r = recv_exact(io, b, 8, WAIT_QUERY_MS))) return r;
+    out->cfwId = (char)b[0];
+    out->fwVer = (uint16_t)(b[1] << 8 | b[2]);
+    if (b[3] != out->pcb) return GBX_E_BADREPLY;
+    out->fwTs = (uint32_t)b[4] << 24 | (uint32_t)b[5] << 16 | (uint32_t)b[6] << 8 | b[7];
+    return GBX_OK;
+}
+
+int gbx_info_supported(const GbxInfo *inf) {
+    return inf->pcb == 4 && inf->ofw == 0 && inf->cfwId == 'L' && inf->fwVer == 1;
+}
+
+static int set_var(const GbxIo *io, uint8_t size, uint32_t key, uint32_t val) {
+    uint8_t b[10];
+    b[0] = GBX_CMD_SET_VARIABLE; b[1] = size;
+    be32(b + 2, key); be32(b + 6, val);
+    return send(io, b, sizeof b);
+}
+
+int gbx_mode_dmg(const GbxIo *io) {
+    int r;
+    uint8_t ack;
+    if ((r = send1(io, GBX_CMD_SET_MODE_DMG))) return r;
+    if ((r = send1(io, GBX_CMD_SET_VOLTAGE_5V))) return r;
+    if ((r = set_var(io, 1, GBX_VAR8_DMG_READ_METHOD, 1))) return r;
+    if ((r = set_var(io, 1, GBX_VAR8_CART_MODE, 1))) return r;
+    if ((r = set_var(io, 4, GBX_VAR32_ADDRESS, 0))) return r;
+    /* MBC を初めの状態に戻す。これだけは返事を待つ（FlashGBX も待つ） */
+    if ((r = send1(io, GBX_CMD_DMG_MBC_RESET))) return r;
+    if ((r = recv_exact(io, &ack, 1, WAIT_READ_MS))) return r;
+    if (ack != 0x01 && ack != 0x03) return GBX_E_BADREPLY;
+    if ((r = set_var(io, 1, GBX_VAR8_DMG_READ_CS, 0))) return r;
+    return set_var(io, 1, GBX_VAR8_DMG_WRITE_CS, 0);
+}
+
+int gbx_cart_write(const GbxIo *io, uint32_t addr, uint8_t v) {
+    uint8_t b[6];
+    b[0] = GBX_CMD_DMG_CART_WRITE; be32(b + 1, addr); b[5] = v;
+    return send(io, b, sizeof b);
+}
+
+/* 番地を決めて、0x100 ずつ読む（番地は機械の側で進む） */
+static int read_run(const GbxIo *io, uint32_t addr, uint8_t mode, uint8_t *buf, uint32_t len) {
+    int r;
+    uint32_t chunk = len < GBX_READ_CHUNK ? len : GBX_READ_CHUNK;
+    if ((r = set_var(io, 2, GBX_VAR16_TRANSFER_SIZE, chunk))) return r;
+    if ((r = set_var(io, 4, GBX_VAR32_ADDRESS, addr))) return r;
+    if ((r = set_var(io, 1, GBX_VAR8_DMG_ACCESS_MODE, mode))) return r;
+    while (len) {
+        uint32_t n = len < chunk ? len : chunk;
+        if (n != chunk) {
+            chunk = n;
+            if ((r = set_var(io, 2, GBX_VAR16_TRANSFER_SIZE, chunk))) return r;
+        }
+        if ((r = send1(io, GBX_CMD_DMG_CART_READ))) return r;
+        if ((r = recv_exact(io, buf, n, WAIT_READ_MS))) return r;
+        buf += n; len -= n;
+    }
+    return GBX_OK;
+}
+
+int gbx_rom_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len) {
+    return read_run(io, addr, GBX_ACCESS_ROM_READ, buf, len);
+}
+
+int gbx_ram_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len) {
+    int r = set_var(io, 1, GBX_VAR8_DMG_READ_CS, 1);
+    if (r) return r;
+    r = read_run(io, 0xA000u + addr, GBX_ACCESS_RAM_READ, buf, len);
+    int r2 = set_var(io, 1, GBX_VAR8_DMG_READ_CS, 0);
+    return r ? r : r2;
+}

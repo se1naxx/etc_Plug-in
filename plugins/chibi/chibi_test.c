@@ -1,0 +1,402 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
+ * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
+/* chibi_test.c — チビのテスト（Linux / macOS）
+ *
+ * 偽の GBxCart RW（L1 ファーム、別スレッド）と socketpair で話させ、口（dumper_api() の表）を通して確かめる。
+ * 偽の機械は、FlashGBX を読んでわかった返事の形だけを真似している。ファームウェアのコードは使っていない。
+ * カートも偽物（作った ROM）。実機も本物の ROM も要らない。
+ */
+#define _POSIX_C_SOURCE 200809L
+#include "dumper_plugin.h"
+#include "chibi_gbx.h"
+#include <pthread.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+DUMPER_EXPORT const DumperInfo *dumper_info(void);
+DUMPER_EXPORT const DumperApi *dumper_api(void);
+
+static int npass, nfail;
+#define CHECK(c, ...) do { if (c) npass++; else { nfail++; printf("  NG %s:%d: ", __func__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+/* ------------------------------------------------------------------ 偽のカート */
+
+typedef enum { CART_MBC5, CART_MBC1, CART_GBMEM } CartKind;
+
+typedef struct Cart {
+    CartKind kind;
+    uint8_t *rom; uint32_t romLen;
+    uint8_t ram[0x8000]; uint32_t ramLen;
+    uint8_t map[0x100];
+    /* MBC の状態 */
+    uint32_t bankLo, bankHi, ramBank; int ramOn, mbc1Mode;
+    /* GB メモリの状態 */
+    int winOpen, winMbc, full;
+    uint8_t win[0x20];
+    int flashMode;        /* 0 = 読み出し、1 = ID、2 = 地図 */
+    int seq; uint8_t lastCmd; int mapCount;
+    /* 記録（書いてはいけないもの） */
+    int flashProgram, flashErase, ramWrites, idReads;
+} Cart;
+
+static void gbm_flash(Cart *c, uint16_t a, uint8_t d) {
+    if (d == 0xF0) { c->flashMode = 0; c->seq = 0; c->mapCount = 0; return; }
+    if (c->seq == 0 && a == 0x5555 && d == 0xAA) { c->seq = 1; return; }
+    if (c->seq == 1 && a == 0x2AAA && d == 0x55) { c->seq = 2; return; }
+    if (c->seq == 2 && a == 0x5555) {
+        c->seq = 0;
+        if (d == 0x90) { c->flashMode = 1; c->idReads++; }
+        else if (d == 0x77) { if (++c->mapCount >= 2) c->flashMode = 2; }
+        else if (d == 0xA0 || d == 0x60 || d == 0xE0) c->flashProgram++;
+        else if (d == 0x80) c->flashErase++;
+        return;
+    }
+    c->seq = 0;
+}
+
+static void cart_write(Cart *c, uint32_t a, uint8_t v) {
+    if (a >= 0xA000 && a < 0xC000) {   /* RAM へは、どのテストでも書かない */
+        c->ramWrites++;
+        if (c->ramOn && c->kind != CART_GBMEM) c->ram[(c->ramBank * 0x2000 + (a - 0xA000)) % 0x8000] = v;
+        return;
+    }
+    if (c->kind == CART_GBMEM && a >= 0x0120 && a <= 0x013F) {
+        if (a == 0x013F && v == 0xA5) {
+            uint8_t cmd = c->win[0];
+            if (cmd == 0x09 && c->win[1] == 0xAA && c->win[2] == 0x55) c->winOpen = 1;
+            else if (c->winOpen) {
+                if (cmd == 0x11) c->winMbc = 1;
+                else if (cmd == 0x10) c->winMbc = 0;
+                else if (cmd == 0x04) c->full = 1;
+                else if (cmd == 0x08) c->winOpen = 0;
+                else if (cmd == 0x0F) gbm_flash(c, (uint16_t)(c->win[5] << 8 | c->win[6]), c->win[7]);
+            }
+            return;
+        }
+        c->win[a - 0x0120] = v;
+        return;
+    }
+    if (a < 0x2000) { c->ramOn = (v & 0x0F) == 0x0A; return; }
+    if (c->kind == CART_MBC1) {
+        if (a < 0x4000) c->bankLo = v & 0x1F;
+        else if (a < 0x6000) { c->bankHi = v & 3; c->ramBank = v & 3; }
+        else if (a < 0x8000) c->mbc1Mode = v & 1;
+        return;
+    }
+    if (a < 0x3000) c->bankLo = v;
+    else if (a < 0x4000) c->bankHi = v & 1;
+    else if (a < 0x6000) c->ramBank = v & 0x0F;
+}
+
+static uint8_t cart_read_rom(Cart *c, uint32_t a) {
+    if (c->kind == CART_GBMEM && c->flashMode == 1) { c->flashMode = 1; return (a & 1) ? 0x89 : 0xC2; }
+    if (c->kind == CART_GBMEM && c->flashMode == 2) return c->map[a & 0xFF];
+    uint32_t bank;
+    if (a < 0x4000) {
+        bank = (c->kind == CART_MBC1 && c->mbc1Mode) ? (c->bankHi << 5) : 0;
+    } else {
+        if (c->kind == CART_MBC1) { uint32_t lo = c->bankLo ? c->bankLo : 1; bank = c->bankHi << 5 | lo; }
+        else bank = c->bankHi << 8 | c->bankLo;
+        a -= 0x4000;
+    }
+    return c->rom[(bank * 0x4000 + a) % c->romLen];
+}
+static uint8_t cart_read_ram(Cart *c, uint32_t a) {
+    if (!c->ramOn || a < 0xA000 || a >= 0xC000) return 0xFF;
+    return c->ram[(c->ramBank * 0x2000 + (a - 0xA000)) % 0x8000];
+}
+
+/* ------------------------------------------------------------------ 偽の GBxCart RW */
+
+typedef struct Dev {
+    int fd;
+    Cart *cart;
+    uint8_t pcb, ofw; char cfw; uint16_t fwVer;
+    int silent;
+    uint32_t addr, tsize; uint8_t access, cartMode;
+    int modeDmg, volt5, mbcResets, reads;
+    pthread_t th;
+} Dev;
+
+static int rd(int fd, uint8_t *b, uint32_t n) {
+    while (n) { ssize_t r = read(fd, b, n); if (r <= 0) return -1; b += r; n -= (uint32_t)r; }
+    return 0;
+}
+static void wrb(int fd, const uint8_t *b, uint32_t n) { while (n) { ssize_t w = write(fd, b, n); if (w <= 0) return; b += w; n -= (uint32_t)w; } }
+static uint32_t gbe32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+
+static void *dev_main(void *arg) {
+    Dev *d = arg;
+    uint8_t c, b[16], out[0x1000];
+    while (rd(d->fd, &c, 1) == 0) {
+        if (d->silent) continue;
+        switch (c) {
+        case GBX_CMD_OFW_PCB_VER: wrb(d->fd, &d->pcb, 1); break;
+        case GBX_CMD_OFW_FW_VER: wrb(d->fd, &d->ofw, 1); break;
+        case GBX_CMD_QUERY_FW_INFO: {
+            uint8_t r[9] = { 8, (uint8_t)d->cfw, (uint8_t)(d->fwVer >> 8), (uint8_t)d->fwVer, d->pcb, 0x5F, 0x00, 0x00, 0x00 };
+            wrb(d->fd, r, 9); break;
+        }
+        case GBX_CMD_SET_MODE_DMG: d->modeDmg++; break;
+        case GBX_CMD_SET_VOLTAGE_5V: d->volt5++; break;
+        case GBX_CMD_SET_VARIABLE:
+            if (rd(d->fd, b, 9)) return 0;
+            if (b[0] == 4 && gbe32(b + 1) == GBX_VAR32_ADDRESS) d->addr = gbe32(b + 5);
+            else if (b[0] == 2 && gbe32(b + 1) == GBX_VAR16_TRANSFER_SIZE) d->tsize = gbe32(b + 5);
+            else if (b[0] == 1 && gbe32(b + 1) == GBX_VAR8_DMG_ACCESS_MODE) d->access = (uint8_t)gbe32(b + 5);
+            else if (b[0] == 1 && gbe32(b + 1) == GBX_VAR8_CART_MODE) d->cartMode = (uint8_t)gbe32(b + 5);
+            break;
+        case GBX_CMD_DMG_MBC_RESET: { uint8_t ack = 1; d->mbcResets++; wrb(d->fd, &ack, 1); break; }
+        case GBX_CMD_DMG_CART_WRITE:
+            if (rd(d->fd, b, 5)) return 0;
+            cart_write(d->cart, gbe32(b), b[4]);
+            break;
+        case GBX_CMD_DMG_CART_READ:
+            d->reads++;
+            for (uint32_t i = 0; i < d->tsize && i < sizeof out; i++)
+                out[i] = d->access == GBX_ACCESS_RAM_READ ? cart_read_ram(d->cart, d->addr + i) : cart_read_rom(d->cart, d->addr + i);
+            wrb(d->fd, out, d->tsize);
+            d->addr += d->tsize;
+            break;
+        default: break;   /* 知らない命令は黙って捨てる */
+        }
+    }
+    return 0;
+}
+
+static char portName[32];
+static void dev_start(Dev *d, Cart *cart) {
+    int sv[2];
+    socketpair(AF_UNIX, SOCK_STREAM, 0, sv);
+    if (!d->pcb) d->pcb = 4;
+    if (!d->cfw) d->cfw = 'L';
+    if (!d->fwVer && d->cfw == 'L') d->fwVer = 1;
+    d->fd = sv[1]; d->cart = cart;
+    snprintf(portName, sizeof portName, "fd:%d", sv[0]);
+    pthread_create(&d->th, 0, dev_main, d);
+}
+static void dev_stop(Dev *d) { shutdown(d->fd, SHUT_RDWR); pthread_join(d->th, 0); close(d->fd); }
+
+/* ------------------------------------------------------------------ 本体の真似 */
+
+static char lastLog[512]; static int nLogs, cancelAt; static uint32_t lastDone, lastTotal;
+static char allLogs[8192];
+static void h_log(void *u, const char *t) {
+    (void)u; nLogs++;
+    snprintf(lastLog, sizeof lastLog, "%s", t);
+    strncat(allLogs, t, sizeof allLogs - strlen(allLogs) - 2); strcat(allLogs, "\n");
+}
+static void h_prog(void *u, uint32_t d, uint32_t t) { (void)u; lastDone = d; lastTotal = t; }
+static int h_cancel(void *u) { (void)u; return cancelAt && lastDone >= (uint32_t)cancelAt; }
+static DumperHost H = { 0, h_prog, h_log, h_cancel };
+static void reset_host(void) { lastLog[0] = 0; allLogs[0] = 0; nLogs = 0; cancelAt = 0; lastDone = lastTotal = 0; }
+
+static void make_rom(uint8_t *rom, uint32_t len, uint8_t type, uint8_t romSize, uint8_t ramSize, const char *title) {
+    for (uint32_t i = 0; i < len; i++) rom[i] = (uint8_t)(i * 7 + (i >> 14) * 13);
+    for (uint32_t b = 0; b < len / 0x4000; b++) rom[b * 0x4000 + 0x2000] = (uint8_t)b;   /* バンクの印 */
+    memset(rom + 0x134, 0, 16);
+    memcpy(rom + 0x134, title, strlen(title));
+    rom[0x147] = type; rom[0x148] = romSize; rom[0x149] = ramSize;
+    uint8_t x = 0;
+    for (int i = 0x134; i <= 0x14C; i++) x = (uint8_t)(x - rom[i] - 1);
+    rom[0x14D] = x;
+}
+
+static Cart *new_cart(CartKind k, uint32_t romLen, uint8_t type, uint8_t romSize, uint8_t ramSize, const char *title) {
+    Cart *c = calloc(1, sizeof *c);
+    c->kind = k; c->romLen = romLen; c->rom = malloc(romLen);
+    make_rom(c->rom, romLen, type, romSize, ramSize, title);
+    for (uint32_t i = 0; i < sizeof c->ram; i++) c->ram[i] = (uint8_t)(i ^ 0x5A);
+    for (uint32_t i = 0; i < sizeof c->map; i++) c->map[i] = (uint8_t)(0x30 + i);
+    c->bankLo = 1;
+    return c;
+}
+static void free_cart(Cart *c) { free(c->rom); free(c); }
+
+/* 返事のない書き込みは、偽の機械が後から片付ける。状態を見る前に少し待つ */
+static void settle(void) { struct timespec t = { 0, 100000000L }; nanosleep(&t, 0); }
+
+static const DumperApi *A;
+static DumperSession *open_dev(Dev *d, Cart *c, int *rc) {
+    DumperSession *s = 0;
+    dev_start(d, c);
+    *rc = A->open(&H, portName, &s);
+    return s;
+}
+
+/* ------------------------------------------------------------------ 場面 */
+
+static void t_info(void) {
+    const DumperInfo *i = dumper_info();
+    CHECK(i->apiVersion == DUMPER_API_VERSION, "api");
+    CHECK(strcmp(i->systems, "gb,gbc") == 0, "systems");
+    CHECK((i->caps & (DUMPER_CAP_FLASH | DUMPER_CAP_MAPW | DUMPER_CAP_RESTORE)) == 0, "書き込みの印は立てない");
+    CHECK(DUMPER_HAS(A, dumpMap), "dumpMap がある");
+    CHECK(!DUMPER_HAS(A, writeMap) && !DUMPER_HAS(A, writeFlash) && !DUMPER_HAS(A, restoreSave), "書く関数はまだない");
+}
+
+static void t_open_l1(void) {
+    reset_host();
+    Dev d = { 0 }; Cart *c = new_cart(CART_MBC5, 0x40000, 0x1B, 3, 3, "TESTMBC5");
+    int rc; DumperSession *s = open_dev(&d, c, &rc);
+    CHECK(rc == DUMPER_OK && s, "open rc=%d", rc);
+    CHECK(strstr(allLogs, "v1.3 / Firmware L1") != 0, "log: %s", allLogs);
+    CHECK(d.modeDmg == 0 && d.reads == 0, "open は問い合わせだけ");
+    int rc2; DumperSession *s2 = 0; rc2 = A->open(&H, portName, &s2);
+    CHECK(rc2 == DUMPER_E_DEVICE && !s2, "二重に開かない");
+    A->close(s); dev_stop(&d); free_cart(c);
+}
+
+static void t_open_refuse(void) {
+    reset_host();
+    Dev d = { 0 }; d.ofw = 30; d.cfw = ' ';
+    Cart *c = new_cart(CART_MBC5, 0x40000, 0x1B, 3, 3, "X");
+    int rc; DumperSession *s = open_dev(&d, c, &rc);
+    CHECK(rc == DUMPER_E_UNSUPPORTED && !s, "公式ファームは断る rc=%d", rc);
+    CHECK(strstr(allLogs, "Firmware R30") != 0, "log: %s", allLogs);
+    dev_stop(&d);
+
+    reset_host();
+    Dev d2 = { 0 }; d2.fwVer = 12;
+    s = open_dev(&d2, c, &rc);
+    CHECK(rc == DUMPER_E_UNSUPPORTED && !s, "L12 は断る rc=%d", rc);
+    dev_stop(&d2);
+
+    reset_host();
+    Dev d3 = { 0 }; d3.pcb = 6;
+    s = open_dev(&d3, c, &rc);
+    CHECK(rc == DUMPER_E_UNSUPPORTED && !s, "v1.4 は断る rc=%d", rc);
+    dev_stop(&d3);
+
+    reset_host();
+    Dev d4 = { 0 }; d4.silent = 1;
+    s = open_dev(&d4, c, &rc);
+    CHECK(rc == DUMPER_E_NO_DEVICE && !s, "黙る機械 rc=%d", rc);
+    dev_stop(&d4);
+
+    reset_host();
+    s = 0; rc = A->open(&H, "", &s);
+    CHECK(rc == DUMPER_E_NO_DEVICE && !s, "ポートなし");
+    free_cart(c);
+}
+
+static void t_rom(CartKind k, uint32_t len, uint8_t type, uint8_t rs, const char *title) {
+    reset_host();
+    Dev d = { 0 }; Cart *c = new_cart(k, len, type, rs, 0, title);
+    int rc; DumperSession *s = open_dev(&d, c, &rc);
+    uint8_t *buf = malloc(len); uint32_t size = 0;
+    rc = A->dumpRom(s, &H, 0, buf, len, &size);
+    CHECK(rc == DUMPER_OK && size == len, "%s rc=%d size=%u log=%s", title, rc, size, lastLog);
+    CHECK(size == len && memcmp(buf, c->rom, len) == 0, "%s 中身が合う", title);
+    CHECK(lastDone == len && lastTotal == len, "%s 進み具合 %u/%u", title, lastDone, lastTotal);
+    CHECK(c->flashProgram == 0 && c->flashErase == 0 && c->ramWrites == 0, "%s 書き込みなし", title);
+    CHECK(d.mbcResets == 1 && d.volt5 == 1, "%s 準備", title);
+    if (k == CART_GBMEM) CHECK(strstr(allLogs, "GB メモリカートリッジ") != 0, "log: %s", allLogs);
+    else { settle(); CHECK(!c->ramOn, "%s ID の問い合わせは無害", title); }
+    uint32_t small = 0;
+    rc = A->dumpRom(s, &H, 0, buf, len - 1, &small);
+    CHECK(rc == DUMPER_E_TOO_SMALL && small == len, "%s TOO_SMALL", title);
+    free(buf);
+    A->close(s); dev_stop(&d); free_cart(c);
+}
+
+static void t_rom_badheader(void) {
+    reset_host();
+    Dev d = { 0 }; Cart *c = new_cart(CART_MBC5, 0x40000, 0x1B, 3, 3, "BAD");
+    c->rom[0x14D] ^= 1;
+    int rc; DumperSession *s = open_dev(&d, c, &rc);
+    uint8_t *buf = malloc(0x40000); uint32_t size = 7;
+    rc = A->dumpRom(s, &H, 0, buf, 0x40000, &size);
+    CHECK(rc == DUMPER_E_NO_CART && size == 0, "ヘッダー NG rc=%d", rc);
+    CHECK(strstr(allLogs, "ヘッダー検査 NG") != 0, "log");
+    free(buf); A->close(s); dev_stop(&d); free_cart(c);
+}
+
+static void t_rom_cancel(void) {
+    reset_host();
+    Dev d = { 0 }; Cart *c = new_cart(CART_MBC5, 0x40000, 0x1B, 3, 3, "CANCEL");
+    int rc; DumperSession *s = open_dev(&d, c, &rc);
+    uint8_t *buf = malloc(0x40000); uint32_t size = 0;
+    cancelAt = 0x8000;
+    rc = A->dumpRom(s, &H, 0, buf, 0x40000, &size);
+    CHECK(rc == DUMPER_E_CANCELLED && size == 0, "中止 rc=%d", rc);
+    free(buf); A->close(s); dev_stop(&d); free_cart(c);
+}
+
+static void t_save(void) {
+    reset_host();
+    Dev d = { 0 }; Cart *c = new_cart(CART_MBC5, 0x40000, 0x1B, 3, 3, "SAVE5");
+    int rc; DumperSession *s = open_dev(&d, c, &rc);
+    uint8_t buf[0x8000]; uint32_t size = 0;
+    DumperCart dc = { sizeof dc, "gb", c->rom, 0x150, 0 };
+    rc = A->dumpSave(s, &H, &dc, buf, sizeof buf, &size);
+    CHECK(rc == DUMPER_OK && size == 0x8000, "save rc=%d size=%u %s", rc, size, lastLog);
+    CHECK(memcmp(buf, c->ram, 0x8000) == 0, "セーブの中身");
+    settle();
+    CHECK(!c->ramOn, "RAM を閉じた");
+    CHECK(c->ramWrites == 0, "RAM には書かない");
+    /* 違うカート */
+    uint8_t other[0x150]; memcpy(other, c->rom, 0x150); other[0x134] ^= 1;
+    DumperCart dc2 = { sizeof dc2, "gb", other, 0x150, 0 };
+    rc = A->dumpSave(s, &H, &dc2, buf, sizeof buf, &size);
+    CHECK(rc == DUMPER_E_NO_CART, "違うカートは断る rc=%d", rc);
+    A->close(s); dev_stop(&d); free_cart(c);
+
+    reset_host();
+    Dev d2 = { 0 }; Cart *g = new_cart(CART_GBMEM, 0x100000, 0x19, 5, 0, "NP M-MENU MENU");
+    s = open_dev(&d2, g, &rc);
+    rc = A->dumpSave(s, &H, 0, buf, sizeof buf, &size);
+    CHECK(rc == DUMPER_E_UNSUPPORTED, "GB メモリのセーブはまだ rc=%d", rc);
+    A->close(s); dev_stop(&d2); free_cart(g);
+}
+
+static void t_map(void) {
+    reset_host();
+    Dev d = { 0 }; Cart *g = new_cart(CART_GBMEM, 0x100000, 0x19, 5, 0, "NP M-MENU MENU");
+    int rc; DumperSession *s = open_dev(&d, g, &rc);
+    uint8_t buf[0x100]; uint32_t size = 0;
+    rc = A->dumpMap(s, &H, 0, buf, 0x80, &size);
+    CHECK(rc == DUMPER_E_TOO_SMALL && size == 0x100, "地図 TOO_SMALL");
+    rc = A->dumpMap(s, &H, 0, buf, sizeof buf, &size);
+    CHECK(rc == DUMPER_OK && size == 0x100, "地図 rc=%d %s", rc, lastLog);
+    CHECK(memcmp(buf, g->map, 0x100) == 0, "地図の中身");
+    settle();
+    CHECK(g->flashMode == 0, "読み出しの状態に戻した");
+    CHECK(g->flashProgram == 0 && g->flashErase == 0, "書かない・消さない");
+    /* 地図のあとでも ROM が読める */
+    uint8_t *rom = malloc(0x100000); uint32_t rsz = 0;
+    rc = A->dumpRom(s, &H, 0, rom, 0x100000, &rsz);
+    CHECK(rc == DUMPER_OK && memcmp(rom, g->rom, 0x100000) == 0, "地図のあとの ROM rc=%d", rc);
+    free(rom);
+    A->close(s); dev_stop(&d); free_cart(g);
+
+    reset_host();
+    Dev d2 = { 0 }; Cart *c = new_cart(CART_MBC5, 0x40000, 0x1B, 3, 3, "RETAIL");
+    s = open_dev(&d2, c, &rc);
+    rc = A->dumpMap(s, &H, 0, buf, sizeof buf, &size);
+    CHECK(rc == DUMPER_E_UNSUPPORTED, "市販のカートに地図はない rc=%d", rc);
+    A->close(s); dev_stop(&d2); free_cart(c);
+}
+
+int main(void) {
+    signal(SIGPIPE, SIG_IGN);
+    A = dumper_api();
+    t_info();
+    t_open_l1();
+    t_open_refuse();
+    t_rom(CART_MBC5, 0x40000, 0x1B, 3, "TESTMBC5");
+    t_rom(CART_MBC1, 0x100000, 0x03, 5, "TESTMBC1");
+    t_rom(CART_GBMEM, 0x100000, 0x19, 5, "NP M-MENU MENU");
+    t_rom_badheader();
+    t_rom_cancel();
+    t_save();
+    t_map();
+    printf("chibi_test: %d OK, %d NG\n", npass, nfail);
+    return nfail ? 1 : 0;
+}
