@@ -1,11 +1,11 @@
 #!/bin/sh
 # muppi.dll（ムッピー：G-MMC1 書き込み、0.1 は画面だけのプレビュー）を clang + lld で作る。
 # libc なし。OS の機能は user32・gdi32・comdlg32・kernel32 の決まった関数だけ（import ライブラリは .def から作る）。
-# /Brepro で、同じソースからは毎回同じ DLL ができる。出力先は OUT（省略すると ../dist/plugins）。
+# /Brepro で、同じソースからは毎回同じ DLL ができる。出力先は OUT（省略すると ../../dist/plugins）。
 # 試し方（Windows）：rundll32 muppi.dll,MuppiPreview
 set -e
 cd "$(dirname "$0")"
-OUT=${OUT:-../dist/plugins}
+OUT=${OUT:-../../dist/plugins}
 mkdir -p "$OUT"
 TMP=$(mktemp -d)
 for d in user32 gdi32 comdlg32 kernel32; do llvm-dlltool -m i386:x86-64 -d ${d}_min.def -l "$TMP/${d}_min.lib"; done

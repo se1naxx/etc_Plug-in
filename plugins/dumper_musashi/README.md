@@ -95,10 +95,10 @@ MusashiGB 0.8.3 以降用（吸い出し機プラグインの口 v1）
   cdj_mrp1_test.c     テスト（MusashiRipper のファームウェアを偽のカートで動かして話す。
                       MUSASHIRIPPER にリポジトリの場所を入れると build.sh が走らせる）
   kernel32_min.def    使う Windows の関数（11 個）。import ライブラリを作るため
-  build.sh            ビルド（clang + lld + llvm-dlltool）とテスト。DLL は ../dist/plugins にできます
+  build.sh            ビルド（clang + lld + llvm-dlltool）とテスト。DLL は ../../dist/plugins にできます
 
 ■ 吸い出し機のプラグインの作り方
-  ../docs/dumper_plugin_guide.md を読んでください。このプラグインが見本です。
+  ../../docs/dumper_plugin_guide.md を読んでください。このプラグインが見本です。
 ```
 
 ---
@@ -199,8 +199,8 @@ Files in this folder
   cdj_mrp1_test.c     test against the MusashiRipper firmware running on a fake cartridge
                       (build.sh runs it when MUSASHIRIPPER points at the repository)
   kernel32_min.def    the 11 Windows functions used, for building the import library
-  build.sh            build (clang + lld + llvm-dlltool) and test; the DLL goes to ../dist/plugins
+  build.sh            build (clang + lld + llvm-dlltool) and test; the DLL goes to ../../dist/plugins
 
 Writing a dumper plugin
-  See ../docs/dumper_plugin_guide_EN.md. This plugin is the sample.
+  See ../../docs/dumper_plugin_guide_EN.md. This plugin is the sample.
 ```

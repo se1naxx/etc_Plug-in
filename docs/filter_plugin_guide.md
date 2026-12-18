@@ -7,7 +7,7 @@ English: [filter_plugin_guide_EN.md](filter_plugin_guide_EN.md)
 
 - 約束（API）：`include/filter_plugin.h`
 - 雛形：`templates/filter_template/`（このままビルドすると「見本：くっきり」「見本：横じま」がメニューに出る DLL）
-- 見本：`filter_lcd/`（液晶。マス目・にじみ・影、5 つの種類、前のフレームを覚える、2 画面）
+- 見本：`plugins/filter_lcd/`（液晶。マス目・にじみ・影、5 つの種類、前のフレームを覚える、2 画面）
 
 ---
 

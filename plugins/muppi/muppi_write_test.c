@@ -1,7 +1,7 @@
 /* muppi_write_test.c — 書き込みの計画の確かめ方のテスト（Linux / macOS） */
 #include <stdio.h>
 #include <string.h>
-#include "../include/muppi_write.h"
+#include "../../include/muppi_write.h"
 static int npass, nfail;
 #define CHECK(c, m) do { if (c) npass++; else { nfail++; printf("  NG %s\n", m); } } while (0)
 static uint8_t data[0x8000];

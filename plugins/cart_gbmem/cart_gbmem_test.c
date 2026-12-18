@@ -10,7 +10,7 @@
      blocks 5-7  empty ($FF)
    Every 16 KiB bank starts with its own number. With GBMEM_ROM=<1 MiB dump> it also boots a real
    dump's game 1 (research only; the dump is never stored in the repository).
-   Build: cc -O1 -I. -I../include -o cart_gbmem_test cart_gbmem_test.c && ./cart_gbmem_test */
+   Build: cc -O1 -I. -I../../include -o cart_gbmem_test cart_gbmem_test.c && ./cart_gbmem_test */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

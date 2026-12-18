@@ -44,12 +44,12 @@ MusashiGB 0.8.1 以降用（cart API v1）
 ■ このフォルダの中身
   cart_mbc7.c               ソース
   cart_mbc7_test.c          単体テスト（コアのふりをする台で 61 項目。ROM 不要）
-  build.sh                  ビルド（clang + lld）とテスト。DLL は ../dist/plugins にできます
-  ../include/emu_cart.h     cart API v1 のヘッダー（MusashiGB の sdk/emu_cart.h と同じ）
+  build.sh                  ビルド（clang + lld）とテスト。DLL は ../../dist/plugins にできます
+  ../../include/emu_cart.h     cart API v1 のヘッダー（MusashiGB の sdk/emu_cart.h と同じ）
   同じソースからは、毎回同じ DLL（md5 7b474532…、4,608 バイト、import なし）ができます。
 
 ■ カートのプラグインの作り方
-  ../docs/cart_plugin_guide.md を読んでください。このプラグインが見本です。
+  ../../docs/cart_plugin_guide.md を読んでください。このプラグインが見本です。
 
 ■ 版について
   cart_mbc7 は API の版 1（EMU_CART_API_VERSION 1）で作られています。MusashiGB の版が
@@ -99,10 +99,10 @@ Moving from etc_ver
 Files in this folder
   cart_mbc7.c            source
   cart_mbc7_test.c       unit test with a fake core (61 checks, no ROM needed)
-  build.sh               build (clang + lld) and test; the DLL goes to ../dist/plugins
-  ../include/emu_cart.h  cart API v1 header (identical to MusashiGB's sdk/emu_cart.h)
+  build.sh               build (clang + lld) and test; the DLL goes to ../../dist/plugins
+  ../../include/emu_cart.h  cart API v1 header (identical to MusashiGB's sdk/emu_cart.h)
   The same source always gives the same DLL (md5 7b474532..., 4,608 bytes, no imports).
-  How to write a cartridge plugin: ../docs/cart_plugin_guide_EN.md (this plugin is the sample).
+  How to write a cartridge plugin: ../../docs/cart_plugin_guide_EN.md (this plugin is the sample).
 
 Version
   Built for cart API version 1. It keeps working with later MusashiGB releases as long as

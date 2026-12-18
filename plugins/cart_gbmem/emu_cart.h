@@ -1,4 +1,4 @@
-/* ★ 2026-12-11 ミューズの案（emu_cart_gbmem_draft.h）の写し。本物の sdk/emu_cart.h に入ったら、この写しを消して ../include を使う。 */
+/* ★ 2026-12-11 ミューズの案（emu_cart_gbmem_draft.h）の写し。本物の sdk/emu_cart.h に入ったら、この写しを消して ../../include を使う。 */
 /*
  * emu_cart.h — MusashiGB cartridge extension API, version 1 (0.8.1).
  *

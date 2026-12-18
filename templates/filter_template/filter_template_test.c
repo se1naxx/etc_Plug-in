@@ -9,7 +9,7 @@
  *
  * 本体の役（open → apply を何回か → close）をまねます。
  * 自分のフィルターでは、決まった色の画面を入れて、出てくる画素を確かめてください
- * （見本：filter_lcd/filter_lcd_test.c。にじみ・リセット・2 画面も確かめています）。
+ * （見本：plugins/filter_lcd/filter_lcd_test.c。にじみ・リセット・2 画面も確かめています）。
  */
 #include <stdio.h>
 #include <string.h>

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # 美咲ゴシック（門真なむ、misaki_gothic.ttf）から、ムッピーのメニューの名前用の 8×8 の字の表を作る。
-# 使い方：python3 tools/gen_misaki.py misaki_gothic.ttf > muppi/misaki_font.h
+# 使い方：python3 tools/gen_misaki.py misaki_gothic.ttf > plugins/muppi/misaki_font.h
 # 全角の字（advance 8）だけを入れる。英数字は全角に直して使う（muppi_title.c）。要るもの：Pillow・fontTools
 import sys
 from PIL import ImageFont, Image, ImageDraw

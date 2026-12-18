@@ -7,7 +7,7 @@ This is a guide to writing your own.
 
 - API: `include/filter_plugin.h`
 - Template: `templates/filter_template/` (as built, it shows "見本：くっきり" and "見本：横じま" in the menu)
-- Sample: `filter_lcd/` (LCD: grid, ghosting, shadow, five variants, frame history, two screens)
+- Sample: `plugins/filter_lcd/` (LCD: grid, ghosting, shadow, five variants, frame history, two screens)
 
 ---
 
