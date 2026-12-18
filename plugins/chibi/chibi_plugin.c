@@ -570,17 +570,11 @@ static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *c
 }
 
 /* GB メモリの隠れた地図（256 バイト）を読む。読むだけ */
-static int c_dumpMap(DumperSession *s, const DumperHost *h, const DumperCart *cart,
-                     uint8_t *buf, uint32_t cap, uint32_t *size) {
-    uint8_t hdr[0x50], rom[0x100];
-    int isGbm, r;
-    (void)cart;
-    *size = 0;
-    if (s != &S || !sOpen) return DUMPER_E_NO_DEVICE;
-    if (cap < 0x100) { *size = 0x100; return DUMPER_E_TOO_SMALL; }
-    if ((r = prepare(h, hdr, &isGbm))) return r;
-    if (!isGbm) { log1(h, "チビ：GB メモリカートリッジではないので、地図はありません"); return DUMPER_E_UNSUPPORTED; }
-
+/* 地図を読む（準備は済んでいる前提）。*got = 0 は「読む形に切り替わったか分からない」
+ * （ROM の頭と同じ中身しか読めなかった）。空のカートでは、消えた地図もこうなる */
+static int gbm_read_map_raw(const DumperHost *h, uint8_t *buf, int *got) {
+    uint8_t rom[0x100];
+    *got = 0;
     for (int tries = 0; tries < 5; tries++) {
         int e = gbx_rom_read(&S.io, 0, rom, 0x100);
         if (!e) e = gbm_open_window();
@@ -597,14 +591,26 @@ static int c_dumpMap(DumperSession *s, const DumperHost *h, const DumperCart *ca
         if (e) return fail(h, e, "地図を読めません");
         int same = 1;
         for (uint32_t i = 0; i < 0x100; i++) if (buf[i] != rom[i]) { same = 0; break; }
-        if (!same) {
-            log1(h, "チビ：GB メモリの地図を読みました");
-            *size = 0x100;
-            return DUMPER_OK;
-        }
+        if (!same) { *got = 1; return DUMPER_OK; }
     }
-    log1(h, "チビ：地図を読む形に切り替わりませんでした（5 回試しました）");
-    return DUMPER_E_DEVICE;
+    return DUMPER_OK;
+}
+
+static int c_dumpMap(DumperSession *s, const DumperHost *h, const DumperCart *cart,
+                     uint8_t *buf, uint32_t cap, uint32_t *size) {
+    uint8_t hdr[0x50];
+    int isGbm, got, r;
+    (void)cart;
+    *size = 0;
+    if (s != &S || !sOpen) return DUMPER_E_NO_DEVICE;
+    if (cap < 0x100) { *size = 0x100; return DUMPER_E_TOO_SMALL; }
+    if ((r = prepare(h, hdr, &isGbm))) return r;
+    if (!isGbm) { log1(h, "チビ：GB メモリカートリッジではないので、地図はありません"); return DUMPER_E_UNSUPPORTED; }
+    if ((r = gbm_read_map_raw(h, buf, &got))) return r;
+    if (!got) { log1(h, "チビ：地図を読む形に切り替わりませんでした（5 回試しました）"); return DUMPER_E_DEVICE; }
+    log1(h, "チビ：GB メモリの地図を読みました");
+    *size = 0x100;
+    return DUMPER_OK;
 }
 
 /* ------------------------------------------------------------------ W1：空きブロックに書く */
@@ -855,6 +861,21 @@ static int gbm_chip_erase(const DumperHost *h) {
     return GBX_OK;
 }
 
+/* 書き直し・戻すための準備。ヘッダーがまるごと FF（消えたカート）でも、
+ * フラッシュの ID が GB メモリなら受ける（途中で失敗したカートを控えから戻すため）。*blank に 1 */
+static int prepare_rewrite(const DumperHost *h, uint8_t *hdr, int *isGbm, int *blank) {
+    int r = gbx_mode_dmg(&S.io);
+    if (r) return fail(h, r, "ゲームボーイのモードにできません");
+    if ((r = gbx_rom_read(&S.io, 0x100, hdr, 0x50))) return fail(h, r, "ヘッダーを読めません");
+    *blank = all_ff(hdr, 0x50);
+    if (!*blank) return prepare(h, hdr, isGbm);
+    if ((r = probe_gbmem(isGbm))) return fail(h, r, "カートを調べられません");
+    if ((r = gbx_mbc_reset(&S.io))) return fail(h, r, "カートをリセットできません");
+    if (*isGbm && (r = gbm_enable_full())) return fail(h, r, "GB メモリを読む準備ができません");
+    log1(h, *isGbm ? "チビ：中身が空の GB メモリカートリッジです" : "チビ：ヘッダーが読めません（空のカートか、差し込みが浅いかもしれません）");
+    return DUMPER_OK;
+}
+
 static int c_rewriteAll(DumperSession *s, const DumperHost *h, const DumperCart *cart,
                         const uint8_t *flash, uint32_t flashSize,
                         const uint8_t *map, uint32_t mapSize, uint32_t *written) {
@@ -868,16 +889,26 @@ static int c_rewriteAll(DumperSession *s, const DumperHost *h, const DumperCart 
         log1(h, "チビ：書き直しは、フラッシュ 1MB と地図 128 バイトのまるごとで渡してください。何も消しません");
         return DUMPER_E_UNSUPPORTED;
     }
-    if ((r = prepare(h, hdr, &isGbm))) return r;
+    if (!header_ok(flash + 0x100)) {
+        log1(h, "チビ：書く中身のメニューのヘッダーが正しくありません。何も消しません");
+        return DUMPER_E_UNSUPPORTED;
+    }
+    int blank = 0, got = 0;
+    if ((r = prepare_rewrite(h, hdr, &isGbm, &blank))) return r;
     if (!isGbm) { log1(h, "チビ：GB メモリカートリッジではないので消しません"); return DUMPER_E_UNSUPPORTED; }
 
-    /* 消す前の確かめ：メニューの頭（ロゴ）と、地図の後ろ（カートの番号など）が今のカートと同じこと */
-    if ((r = gbm_read_bank(0, cur))) return fail(h, r, "消す前の確かめができません");
-    for (uint32_t i = 0x0104; i < 0x0134; i++)
-        if (cur[i] != flash[i]) { log1(h, "チビ：書く中身のメニューの頭が、今のカートと違います。何も消しません"); return DUMPER_E_UNSUPPORTED; }
-    if ((r = c_dumpMap(s, h, cart, cur, 0x100, &n)) != DUMPER_OK) return r;
-    for (uint32_t i = 0x6E; i < GBM_PAGE; i++)
-        if (cur[i] != map[i]) { log1(h, "チビ：地図の後ろ（0x6E〜0x7F）が今のカートと違います。何も消しません"); return DUMPER_E_UNSUPPORTED; }
+    /* 消す前の確かめ：メニューの頭（ロゴ）と、地図の後ろ（カートの番号など）が今のカートと同じこと。
+     * 途中で失敗して消えているところ（全部 FF）は、比べずに受ける（控えから戻すため） */
+    if (!blank) {
+        if ((r = gbm_read_bank(0, cur))) return fail(h, r, "消す前の確かめができません");
+        for (uint32_t i = 0x0104; i < 0x0134; i++)
+            if (cur[i] != flash[i]) { log1(h, "チビ：書く中身のメニューの頭が、今のカートと違います。何も消しません"); return DUMPER_E_UNSUPPORTED; }
+    }
+    if ((r = gbm_read_map_raw(h, cur, &got))) return r;
+    if (!got && !blank) { log1(h, "チビ：地図を読む形に切り替わりませんでした。何も消しません"); return DUMPER_E_DEVICE; }
+    if (got && !all_ff(cur + 0x6E, GBM_PAGE - 0x6E))
+        for (uint32_t i = 0x6E; i < GBM_PAGE; i++)
+            if (cur[i] != map[i]) { log1(h, "チビ：地図の後ろ（0x6E〜0x7F）が今のカートと違います。何も消しません"); return DUMPER_E_UNSUPPORTED; }
     if (h && h->cancelled && h->cancelled(h->user)) return DUMPER_E_CANCELLED;
 
     log1(h, "チビ：これからカートをまるごと消して書き直します。チビはいっぱい頑張るので、数分かかります。途中でケーブルを抜かないでください");
@@ -933,7 +964,7 @@ static int c_rewriteAll(DumperSession *s, const DumperHost *h, const DumperCart 
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.8.0",
+    "チビ（GBxCart RW v1.3）", "0.8.1",
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH | DUMPER_CAP_MAPW |
     DUMPER_CAP_REWRITE,
     "gb,gbc",

@@ -581,6 +581,35 @@ static void t_rewrite(void) {
     A->close(s); dev_stop(&d2); free_cart(c);
 }
 
+/* 途中で失敗して空になったカートを、控えから戻す */
+static void t_restore(void) {
+    reset_host();
+    Dev d = { 0 }; Cart *g = new_cart(CART_GBMEM, 0x100000, 0x19, 5, 0, "NP M-MENU MENU");
+    memset(g->map + 6, 0xFF, 0x6E - 6);
+    for (int i = 0x6E; i < 0x80; i++) g->map[i] = (uint8_t)(0x30 + i);
+    static uint8_t keep[0x100000]; memcpy(keep, g->rom, 0x100000);   /* 控え */
+    uint8_t keepMap[128]; memcpy(keepMap, g->map, 128);
+    static uint8_t img[0x100000]; memcpy(img, keep, 0x100000);
+    memset(img + 0x40000, 0xFF, 0xC0000);
+    uint8_t m[128]; memcpy(m, keepMap, 128);
+    int rc; uint32_t w = 0; DumperSession *s = open_dev(&d, g, &rc);
+
+    d.failProgram = 1;   /* 書けないカートのまね：消えたまま止まる */
+    rc = A->rewriteAll(s, &H, 0, img, 0x100000, m, 128, &w);
+    CHECK(rc == DUMPER_E_DEVICE && w == 0, "書けなければ止まる rc=%d", rc);
+    int blank = 1; for (int i = 0; i < 0x100000; i++) if (g->rom[i] != 0xFF) { blank = 0; break; }
+    CHECK(blank, "カートは空になっている");
+    d.failProgram = 0;
+    rc = A->rewriteAll(s, &H, 0, keep, 0x100000, keepMap, 128, &w);
+    CHECK(rc == DUMPER_OK && w == 0x100000, "空のカートに控えを戻す rc=%d %s", rc, lastLog);
+    CHECK(memcmp(g->rom, keep, 0x100000) == 0 && memcmp(g->map, keepMap, 128) == 0, "元どおり");
+
+    uint8_t junk[0x100000]; memset(junk, 0x00, sizeof junk);
+    rc = A->rewriteAll(s, &H, 0, junk, 0x100000, keepMap, 128, &w);
+    CHECK(rc == DUMPER_E_UNSUPPORTED && memcmp(g->rom, keep, 0x100000) == 0, "ヘッダーの正しくない中身は書かない");
+    A->close(s); dev_stop(&d); free_cart(g);
+}
+
 /* W3（名前一覧の空き欄）と W2（地図の空き項目）：空きにだけ、消さずに書く */
 static void t_w2w3(void) {
     reset_host();
@@ -760,6 +789,7 @@ int main(void) {
     t_write();
     t_w2w3();
     t_rewrite();
+    t_restore();
     t_huc1_save();
     t_mbc7();
     {   /* GB メモリのセーブ：128KB を MBC5 の RAM として読む。書かない */
