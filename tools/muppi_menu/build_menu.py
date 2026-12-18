@@ -35,7 +35,9 @@ BG_PALS[:] = [
 ]
 
 
-LIST_ROW0, LIST_COL0, LIST_COLS, INFO_ROW = 4, 2, 15, 12
+LIST_ROW0, LIST_COL0, LIST_COLS, INFO_ROW = 4, 1, 17, 12   # badge + 16 name tiles
+# list columns: 16 in ids 128..255, the 17th in ids 120..127
+COL_IDS = [128 + 8 * j for j in range(16)] + [120]
 
 
 def pal_of(c, r):
@@ -50,11 +52,11 @@ def pal_of(c, r):
 
 class Tiles:
     """256 BG tile slots ($8800 addressing): ids 128.. are $8800, 0..127 are $9000.
-    The list bitmap takes 128..247 (15 columns x 8 rows, column by column);
-    everything else fills 0..127 then 248..255."""
+    The list bitmap takes 128..255 and 120..127 (17 columns x 8 rows, each column
+    8 tiles in a row); everything else fills 0..119."""
     def __init__(self):
         self.data = [bytes(16)] * 256
-        self.free = list(range(0, 128)) + list(range(248, 256))
+        self.free = list(range(0, 120))
         self.index = {}
 
     def add(self, t, share=True):
@@ -109,10 +111,12 @@ def build_graphics(lang):
     # list bitmap: rows 4..11, cols 2..15 -> ids 128 + (c-2)*8 + (r-4)
     for r in range(LIST_ROW0, LIST_ROW0 + 8):
         for c in range(LIST_COL0, LIST_COL0 + LIST_COLS):
-            bgmap[r][c] = 128 + (c - LIST_COL0) * 8 + (r - LIST_ROW0)
+            bgmap[r][c] = COL_IDS[c - LIST_COL0] + (r - LIST_ROW0)
             attr[r][c] = PAL_LIST
     # badge digits 1..7 as raw tiles for the bitmap (idx3 on idx0)
-    g['bdig'] = b''.join(tile_from_rows(glyph_rows(str(n), 3, 0), None) for n in range(1, 8))
+    def shifted(rows, k):                     # move the digit k dots left: a gap before the name
+        return [r[k:] + '0' * k for r in rows]
+    g['bdig'] = b''.join(tile_from_rows(shifted(glyph_rows(str(n), 3, 0), 2), None) for n in range(1, 8))
 
     # info line glyphs on row 12: idx3 on idx0, with the panel's bottom frame line
     def lined(rows):
@@ -325,6 +329,8 @@ def main(lang, path):
     src = '\n'.join('%s = %d' % kv for kv in eq.items()) + '\n' + open(
         os.path.join(os.path.dirname(os.path.abspath(__file__)), 'menu.asm'), encoding='utf-8').read()
     src = src.replace('    LABEL_OAM\n', '\n'.join(lab) + '\n')
+    cb = ['$%04X' % ((0x8800 + (i - 128) * 16) if i >= 128 else (0x9000 + i * 16)) for i in COL_IDS]
+    src = src.replace('    COLBASE\n', '    dw ' + ', '.join(cb) + '\n')
     for name, env in music.ENV.items():
         src = src.replace('ENV_' + name.upper(), ','.join(str(v) for v in env))
     out = Asm(bins).assemble(src)
@@ -355,7 +361,7 @@ def main(lang, path):
     rom[0x14F] = gc & 0xFF
     code_end = max(a for a in out if a < 0x4000)
     open(path, 'wb').write(rom)
-    print('wrote %s (%s), bank 0 used up to $%04X, BG tiles used %d (+120 list)' % (path, lang, code_end, 256 - len(tiles.free) - 120))
+    print('wrote %s (%s), bank 0 used up to $%04X, BG tiles used %d (+136 list)' % (path, lang, code_end, 120 - len(tiles.free)))
 
 
 if __name__ == '__main__':

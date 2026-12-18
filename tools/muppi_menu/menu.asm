@@ -53,7 +53,7 @@ hScroll = $FFA2
 hStub = $FFB0
 
 MAP = $9800
-BMP = $8800             ; list bitmap: column j at BMP + j*128, dot line y at + 2*y
+; list bitmap: column j (8 tiles) at colbase[j], dot line y at + 2*y
 
 org $0040
     jp vblank
@@ -570,15 +570,22 @@ drawgame:
     ld e,a                  ; e = 2*9*c
     ld b,0                  ; column j
 .col:
-    ; hl = BMP + j*128 + e
+    ; hl = colbase[j] + e (each column is 8 tiles in a row in VRAM)
+    push de
     ld a,b
-    rrca                    ; j*128: high byte j/2, low (j&1)*128
-    and $80
+    add a,a
+    add a,colbase&255
+    ld l,a
+    ld a,0
+    adc a,colbase>>8
+    ld h,a
+    ld a,[hl+]
+    ld h,[hl]
+    pop de
     add a,e
     ld l,a
-    ld a,b
-    srl a
-    add a,BMP>>8
+    ld a,h
+    adc a,0
     ld h,a
     ; de' = source tile for this column
     push bc
@@ -596,13 +603,8 @@ drawgame:
     ld d,a
     jr .src
 .c1:
-    cp 1
-    jr nz,.c2
-    ld de,zero16
-    jr .src
-.c2:
-    sub 2
-    swap a                  ; (j-2)*16, j < LIST_COLS
+    dec a
+    swap a                  ; (j-1)*16: title tile j-1 (16 tiles)
     ld e,a
     ld a,[wSrc]
     add a,e
@@ -1185,7 +1187,7 @@ oaminit:
     db 16+1, 8+12, 1, 0
     db 16+9, 8+4, 2, 1
     db 16+9, 8+12, 3, 1
-    db 0, 8+17*8+1, 4, 2        ; cursor (y set by drawinfo)
+    db 0, 8+18*8, 4, 2          ; cursor (y set by drawinfo)
     LABEL_OAM
 oamend:
 
@@ -1196,8 +1198,8 @@ savetxt:
     incbin savetxt
 bdig:
     incbin bdig
-zero16:
-    ds 16
+colbase:
+    COLBASE
 lab_b:
     incbin lab_b
 lab_s:
