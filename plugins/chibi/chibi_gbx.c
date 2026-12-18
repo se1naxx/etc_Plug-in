@@ -160,6 +160,17 @@ int gbx_rom_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len) {
     return read_run(io, addr, GBX_ACCESS_ROM_READ, buf, len);
 }
 
+int gbx_mbc7_eeprom_read(const GbxIo *io, uint8_t *buf, uint32_t len) {
+    int r;
+    if ((r = gbx_set_var(io, 2, GBX_VAR16_TRANSFER_SIZE, 32))) return r;
+    if ((r = gbx_set_var(io, 4, GBX_VAR32_ADDRESS, 0))) return r;
+    for (uint32_t o = 0; o < len; o += 32) {
+        if ((r = send1(io, GBX_CMD_DMG_MBC7_READ_EEPROM))) return r;
+        if ((r = recv_exact(io, buf + o, 32, WAIT_READ_MS))) return r;
+    }
+    return GBX_OK;
+}
+
 int gbx_ram_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len) {
     int r = gbx_set_var(io, 1, GBX_VAR8_DMG_READ_CS, 1);
     if (r) return r;

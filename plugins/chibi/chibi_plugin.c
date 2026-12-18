@@ -212,7 +212,7 @@ static int prepare(const DumperHost *h, uint8_t *hdr, int *isGbm) {
     return DUMPER_OK;
 }
 
-typedef enum { MBC_NONE, MBC_1, MBC_1M, MBC_2, MBC_3, MBC_5, MBC_MMM01, MBC_HUC1, MBC_UNKNOWN } Mbc;
+typedef enum { MBC_NONE, MBC_1, MBC_1M, MBC_2, MBC_3, MBC_5, MBC_MMM01, MBC_HUC1, MBC_7, MBC_UNKNOWN } Mbc;
 static Mbc mbc_of(uint8_t t) {
     switch (t) {
     case 0x00: case 0x08: case 0x09: return MBC_NONE;
@@ -220,6 +220,7 @@ static Mbc mbc_of(uint8_t t) {
     case 0x05: case 0x06: return MBC_2;
     case 0x0B: case 0x0C: case 0x0D: return MBC_MMM01;
     case 0xFF: return MBC_HUC1;
+    case 0x22: return MBC_7;
     case 0x0F: case 0x10: case 0x11: case 0x12: case 0x13: return MBC_3;
     case 0x19: case 0x1A: case 0x1B: case 0x1C: case 0x1D: case 0x1E: return MBC_5;
     default: return MBC_UNKNOWN;
@@ -317,7 +318,7 @@ static int c_dumpRom(DumperSession *s, const DumperHost *h, const DumperCart *ca
             if ((b & 0x0F) == 0) from = 0x0000;
             break;
         case MBC_2: e = wr(0x2100, (uint8_t)(b & 0x0F)); break;
-        case MBC_HUC1: e = wr(0x2100, (uint8_t)b); break;
+        case MBC_HUC1: case MBC_7: e = wr(0x2100, (uint8_t)b); break;
         case MBC_MMM01:
             /* 32 バンク（512KB）ごとに、リセットしてから区画の先頭を決め直す。
              * 一度決めると MMM01 は固定されるので、区画をまたぐときはリセットが要る */
@@ -357,6 +358,25 @@ static uint32_t ram_size_of(uint8_t v) {
     switch (v) { case 2: return 0x2000; case 3: return 0x8000; case 4: return 0x20000; case 5: return 0x10000; default: return 0; }
 }
 
+static int starts(const uint8_t *a, const char *t) { while (*t) if (*a++ != (uint8_t)*t++) return 0; return 1; }
+
+/* MBC7（傾きセンサーと EEPROM）。セーブは RAM ではなく EEPROM にある。
+ * 大きさはヘッダーに書かれていないので、FlashGBX と同じくタイトルで決める（コロコロカービィは 256 バイト、ほかは 512 バイト）。
+ * EEPROM には書かない。読むための命令（B5）だけを使う。 */
+static int mbc7_save(const DumperHost *h, const uint8_t *hdr, uint8_t *buf, uint32_t cap, uint32_t *size) {
+    uint32_t want = 512;
+    if (starts(hdr + 0x34, "KORO2 KIRBY") || starts(hdr + 0x34, "KIRBY TNT")) want = 256;
+    if (cap < want) { *size = want; return DUMPER_E_TOO_SMALL; }
+    int e = wr(0x0000, 0x0A);
+    if (!e) e = wr(0x4000, 0x40);
+    if (!e) e = gbx_mbc7_eeprom_read(&S.io, buf, want);
+    wr(0x0000, 0x00);
+    if (e) return fail(h, e, "MBC7 の EEPROM を読めません");
+    if (h && h->progress) h->progress(h->user, want, want);
+    *size = want;
+    return DUMPER_OK;
+}
+
 static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *cart,
                       uint8_t *buf, uint32_t cap, uint32_t *size) {
     uint8_t hdr[0x50];
@@ -374,6 +394,7 @@ static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *c
             }
     }
     Mbc m = mbc_of(hdr[0x47]);
+    if (m == MBC_7) return mbc7_save(h, hdr, buf, cap, size);
     uint32_t want = (m == MBC_2) ? 0x200 : ram_size_of(hdr[0x49]);
     if (cart && cart->saveSize) want = cart->saveSize;
     if (m == MBC_UNKNOWN || m == MBC_NONE || m == MBC_MMM01) {
@@ -570,7 +591,7 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.3.2",
+    "チビ（GBxCart RW v1.3）", "0.4.0",
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH,
     "gb,gbc",
 };

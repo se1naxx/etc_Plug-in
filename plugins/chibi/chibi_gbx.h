@@ -59,6 +59,8 @@ int gbx_cart_write(const GbxIo *io, uint32_t addr, uint8_t v);
 /* ROM の側（0x0000〜0x7FFF）を読む */
 int gbx_rom_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len);
 /* RAM の側（0xA000〜0xBFFF）を読む。addr は 0xA000 からのずれ */
+/* MBC7 の EEPROM を 32 バイトずつ読む（読むだけ。書く命令は使わない） */
+int gbx_mbc7_eeprom_read(const GbxIo *io, uint8_t *buf, uint32_t len);
 int gbx_ram_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len);
 
 /* 機械の変数を決める（size は 1・2・4） */
@@ -76,6 +78,7 @@ enum {
     GBX_CMD_DMG_CART_READ   = 0xB1,
     GBX_CMD_DMG_CART_WRITE  = 0xB2,
     GBX_CMD_DMG_MBC_RESET   = 0xB4,
+    GBX_CMD_DMG_MBC7_READ_EEPROM = 0xB5,
     GBX_CMD_DMG_MMSA_WRITE  = 0xB7,
     GBX_CMD_OFW_FW_VER      = 0x56,
     GBX_CMD_OFW_PCB_VER     = 0x68,

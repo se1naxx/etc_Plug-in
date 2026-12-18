@@ -27,7 +27,7 @@ static int npass, nfail;
 
 /* ------------------------------------------------------------------ 偽のカート */
 
-typedef enum { CART_MBC5, CART_MBC1, CART_MBC1M, CART_GBMEM, CART_MMM01, CART_HUC1 } CartKind;
+typedef enum { CART_MBC5, CART_MBC1, CART_MBC1M, CART_GBMEM, CART_MMM01, CART_HUC1, CART_MBC7 } CartKind;
 
 typedef struct Cart {
     CartKind kind;
@@ -45,6 +45,7 @@ typedef struct Cart {
     int mmmMapped; uint32_t mmmBase, mmmSel; int winTouch; uint8_t lastLow;
     /* 記録（書いてはいけないもの） */
     int flashProgram, flashErase, ramWrites, idReads;
+    uint8_t eeprom[512]; int mbc7Ram2, eepromReads;
 } Cart;
 
 static void gbm_flash(Cart *c, uint16_t a, uint8_t d) {
@@ -116,6 +117,7 @@ static void cart_write(Cart *c, uint32_t a, uint8_t v) {
         else if (a < 0x8000) c->mbc1Mode = v & 1;
         return;
     }
+    if (c->kind == CART_MBC7 && a >= 0x4000 && a < 0x6000) { c->mbc7Ram2 = v == 0x40; return; }
     if (a < 0x3000) c->bankLo = v;
     else if (a < 0x4000) c->bankHi = v & 1;
     else if (a < 0x6000) c->ramBank = v & 0x0F;
@@ -211,6 +213,16 @@ static void *dev_main(void *arg) {
             }
             d->addr += d->tsize;
             break;
+        case GBX_CMD_DMG_MBC7_READ_EEPROM: {
+            uint8_t o[32];
+            Cart *c = d->cart;
+            int ok = c->kind == CART_MBC7 && c->ramOn && c->mbc7Ram2;
+            for (uint32_t i = 0; i < 32; i++) o[i] = ok ? c->eeprom[(d->addr + i) % 512] : 0xFF;
+            c->eepromReads++;
+            wrb(d->fd, o, 32);
+            d->addr += 32;
+            break;
+        }
         case GBX_CMD_DMG_MMSA_WRITE: {
             uint8_t data[0x100], ack = 1;
             if (d->tsize > sizeof data || rd(d->fd, data, d->tsize)) return 0;
@@ -277,6 +289,7 @@ static Cart *new_cart(CartKind k, uint32_t romLen, uint8_t type, uint8_t romSize
     if (k == CART_MBC1M)   /* 区画ごとに、それぞれのゲームのヘッダー（ロゴの欄は同じ） */
         for (uint32_t g = 1; g < 4; g++) memcpy(c->rom + g * 0x40000 + 0x100, c->rom + 0x100, 0x50);
     for (uint32_t i = 0; i < sizeof c->ram; i++) c->ram[i] = (uint8_t)(i ^ 0x5A);
+    for (uint32_t i = 0; i < sizeof c->eeprom; i++) c->eeprom[i] = (uint8_t)(i * 7 + 3);
     for (uint32_t i = 0; i < sizeof c->map; i++) c->map[i] = (uint8_t)(0x30 + i);
     c->bankLo = 1;
     return c;
@@ -557,6 +570,19 @@ static void t_huc1_save(void) {
     A->close(s); dev_stop(&d2); free_cart(m);
 }
 
+static void t_mbc7(void) {
+    reset_host();
+    Dev d = { 0 }; Cart *c = new_cart(CART_MBC7, 0x100000, 0x22, 5, 0, "KORO2 KIRBY");
+    int rc; DumperSession *s = open_dev(&d, c, &rc);
+    uint8_t buf[0x200]; uint32_t size = 0;
+    rc = A->dumpSave(s, &H, 0, buf, sizeof buf, &size);
+    CHECK(rc == DUMPER_OK && size == 256 && memcmp(buf, c->eeprom, 256) == 0, "MBC7 セーブ rc=%d size=%u %s", rc, size, lastLog);
+    settle();
+    CHECK(c->ramWrites == 0 && !c->ramOn, "MBC7 は EEPROM に書かず、読んだら閉じる");
+    CHECK(c->winTouch == 0, "MBC7 に GB メモリの問い合わせを送らない");
+    A->close(s); dev_stop(&d); free_cart(c);
+}
+
 int main(void) {
     signal(SIGPIPE, SIG_IGN);
     A = dumper_api();
@@ -569,6 +595,7 @@ int main(void) {
     t_rom(CART_MMM01, 0x100000, 0x0B, 5, "MOMOCOL2");
     t_rom(CART_HUC1, 0x100000, 0xFF, 5, "POKECARD");
     t_rom(CART_GBMEM, 0x100000, 0x19, 5, "NP M-MENU MENU");
+    t_rom(CART_MBC7, 0x100000, 0x22, 5, "KORO2 KIRBY");
     t_rom_badheader();
     t_rom_cancel();
     t_rom_recover(0); t_rom_recover(1); t_rom_recover(2);
@@ -576,6 +603,7 @@ int main(void) {
     t_map();
     t_write();
     t_huc1_save();
+    t_mbc7();
     printf("chibi_test: %d OK, %d NG\n", npass, nfail);
     return nfail ? 1 : 0;
 }
