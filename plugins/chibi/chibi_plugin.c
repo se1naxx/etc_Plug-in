@@ -214,7 +214,7 @@ static int prepare(const DumperHost *h, uint8_t *hdr, int *isGbm) {
     return DUMPER_OK;
 }
 
-typedef enum { MBC_NONE, MBC_1, MBC_1M, MBC_2, MBC_3, MBC_5, MBC_MMM01, MBC_HUC1, MBC_HUC3, MBC_7, MBC_UNKNOWN } Mbc;
+typedef enum { MBC_NONE, MBC_1, MBC_1M, MBC_2, MBC_3, MBC_5, MBC_MMM01, MBC_HUC1, MBC_HUC3, MBC_7, MBC_TAMA5, MBC_UNKNOWN } Mbc;
 static Mbc mbc_of(uint8_t t) {
     switch (t) {
     case 0x00: case 0x08: case 0x09: return MBC_NONE;
@@ -224,6 +224,7 @@ static Mbc mbc_of(uint8_t t) {
     case 0xFF: return MBC_HUC1;
     case 0x22: return MBC_7;
     case 0xFE: return MBC_HUC3;
+    case 0xFD: return MBC_TAMA5;
     case 0x0F: case 0x10: case 0x11: case 0x12: case 0x13: return MBC_3;
     case 0x19: case 0x1A: case 0x1B: case 0x1C: case 0x1D: case 0x1E: return MBC_5;
     default: return MBC_UNKNOWN;
@@ -254,6 +255,39 @@ static int read_bank(const DumperHost *h, uint32_t addr, uint8_t *dst, uint32_t 
     if (h && h->progress) h->progress(h->user, done + 0x4000, total);
     return DUMPER_OK;
 }
+
+/* TAMA5（たまごっち 3）。MBC の代わりにマイコンがいて、0xA001 で番号を選び、0xA000 で値を書く。
+ * 書き込みは CS の線を出す口（B3）を使う（FlashGBX の Mapper.py・LK_Device.py と同じ形）。
+ * 読むための命令だけを使う。マイコンの RAM へ書く命令（0 番）は送らない。 */
+static int t5w(uint32_t a, uint8_t v) { return gbx_sram_write(&S.io, a, v); }
+static int t5_read_a000(uint8_t *v) {   /* 2 回続けて同じ値になるまで読む */
+    uint8_t a, b;
+    int r = gbx_ram_read(&S.io, 0, &a, 1);
+    for (int n = 0; !r && n < 50; n++) {
+        if ((r = gbx_ram_read(&S.io, 0, &b, 1))) break;
+        if (a == b) { *v = a; return GBX_OK; }
+        a = b;
+    }
+    return r ? r : GBX_E_BADREPLY;
+}
+static int t5_enable(void) {
+    uint8_t v = 0;
+    int r = t5_read_a000(&v);
+    for (int lives = 0; !r && (v & 3) != 1; lives++) {
+        if (lives > 20) return GBX_E_BADREPLY;
+        if ((r = t5w(0xA001, 0x0A))) return r;
+        r = t5_read_a000(&v);
+    }
+    return r;
+}
+static int t5_rom_bank(uint32_t b) {
+    int r = t5w(0xA001, 0x00);
+    if (!r) r = t5w(0xA000, (uint8_t)(b & 0x0F));
+    if (!r) r = t5w(0xA001, 0x01);
+    if (!r) r = t5w(0xA000, (uint8_t)((b >> 4) & 0x0F));
+    return r;
+}
+static void t5_done(void) { gbx_set_var(&S.io, 1, GBX_VAR8_DMG_WRITE_CS, 0); gbx_set_var(&S.io, 1, GBX_VAR8_DMG_READ_CS, 0); }
 
 static int c_dumpRom(DumperSession *s, const DumperHost *h, const DumperCart *cart,
                      uint8_t *buf, uint32_t cap, uint32_t *size) {
@@ -286,6 +320,10 @@ static int c_dumpRom(DumperSession *s, const DumperHost *h, const DumperCart *ca
     }
     uint32_t total = banks * 0x4000u;
     if (cap < total) { *size = total; return DUMPER_E_TOO_SMALL; }
+    if (m == MBC_TAMA5) {
+        int e = t5_enable();
+        if (e) { t5_done(); return fail(h, e, "TAMA5 を開けません"); }
+    }
 
     if (m == MBC_MMM01) {
         /* 電源を入れたあとの MMM01 は、メニュー（最後の 32KB）しか見えない。区画を決めてから読む */
@@ -322,6 +360,7 @@ static int c_dumpRom(DumperSession *s, const DumperHost *h, const DumperCart *ca
             break;
         case MBC_2: e = wr(0x2100, (uint8_t)(b & 0x0F)); break;
         case MBC_HUC1: case MBC_HUC3: case MBC_7: e = wr(0x2100, (uint8_t)b); break;
+        case MBC_TAMA5: e = t5_rom_bank(b); break;
         case MBC_MMM01:
             /* 32 バンク（512KB）ごとに、リセットしてから区画の先頭を決め直す。
              * 一度決めると MMM01 は固定されるので、区画をまたぐときはリセットが要る */
@@ -347,6 +386,7 @@ static int c_dumpRom(DumperSession *s, const DumperHost *h, const DumperCart *ca
     }
     if ((m == MBC_1 || m == MBC_1M) && !isGbm) { wr(0x4000, 0); wr(0x6000, 0); }
     if (m == MBC_MMM01) gbx_mbc_reset(&S.io);   /* メニューが見える初めの状態に戻す */
+    if (m == MBC_TAMA5) t5_done();
     if (gbx_stat.retries) {
         char d[120]; Str t; s_init(&t, d, sizeof d);
         s_s(&t, "チビ：途中で "); s_u(&t, gbx_stat.retries); s_s(&t, " 回読み直しました（一度に読む量 ");
@@ -413,6 +453,30 @@ static int mbc7_save(const DumperHost *h, const uint8_t *hdr, uint8_t *buf, uint
     return DUMPER_OK;
 }
 
+/* TAMA5 のセーブ：マイコンの RAM 32 バイト。1 バイトずつ、上の 4 ビットと下の 4 ビットを読む（FlashGBX と同じ手順）。
+ * 0xA000 へ書く値の 1〜3 ビット目は命令で、ここでは 1（読む）だけを使う。時計は読まない。 */
+static int tama5_save(const DumperHost *h, uint8_t *buf, uint32_t cap, uint32_t *size) {
+    if (cap < 32) { *size = 32; return DUMPER_E_TOO_SMALL; }
+    int e = t5_enable();
+    for (uint32_t i = 0; !e && i < 32; i++) {
+        uint8_t hi = 0, lo = 0;
+        e = t5w(0xA001, 0x06);
+        if (!e) e = t5w(0xA000, (uint8_t)((i >> 4) | (1 << 1)));
+        if (!e) e = t5w(0xA001, 0x07);
+        if (!e) e = t5w(0xA000, (uint8_t)(i & 0x0F));
+        if (!e) e = t5w(0xA001, 0x0D);
+        if (!e) e = t5_read_a000(&hi);
+        if (!e) e = t5w(0xA001, 0x0C);
+        if (!e) e = t5_read_a000(&lo);
+        buf[i] = (uint8_t)((hi & 0x0F) << 4 | (lo & 0x0F));
+        if (!e && h && h->progress) h->progress(h->user, i + 1, 32);
+    }
+    t5_done();
+    if (e) return fail(h, e, "TAMA5 のセーブを読めません");
+    *size = 32;
+    return DUMPER_OK;
+}
+
 static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *cart,
                       uint8_t *buf, uint32_t cap, uint32_t *size) {
     uint8_t hdr[0x50];
@@ -431,6 +495,7 @@ static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *c
     }
     Mbc m = mbc_of(hdr[0x47]);
     if (m == MBC_7) return mbc7_save(h, hdr, buf, cap, size);
+    if (m == MBC_TAMA5) return tama5_save(h, buf, cap, size);
     uint32_t want = (m == MBC_2) ? 0x200 : ram_size_of(hdr[0x49]);
     if (cart && cart->saveSize) want = cart->saveSize;
     if (m == MBC_UNKNOWN || m == MBC_NONE || m == MBC_MMM01) {
@@ -627,7 +692,7 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.5.0",
+    "チビ（GBxCart RW v1.3）", "0.6.0",
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH,
     "gb,gbc",
 };

@@ -27,7 +27,7 @@ static int npass, nfail;
 
 /* ------------------------------------------------------------------ 偽のカート */
 
-typedef enum { CART_MBC5, CART_MBC1, CART_MBC1M, CART_GBMEM, CART_MMM01, CART_HUC1, CART_MBC7 } CartKind;
+typedef enum { CART_MBC5, CART_MBC1, CART_MBC1M, CART_GBMEM, CART_MMM01, CART_HUC1, CART_MBC7, CART_TAMA5 } CartKind;
 
 typedef struct Cart {
     CartKind kind;
@@ -46,6 +46,7 @@ typedef struct Cart {
     /* 記録（書いてはいけないもの） */
     int flashProgram, flashErase, ramWrites, idReads;
     uint8_t eeprom[512]; int mbc7Ram2, eepromReads;
+    uint8_t t5reg, t5regs[16], t5ram[32]; int t5on, t5WriteCmd, t5Plain;
 } Cart;
 
 static void gbm_flash(Cart *c, uint16_t a, uint8_t d) {
@@ -123,7 +124,20 @@ static void cart_write(Cart *c, uint32_t a, uint8_t v) {
     else if (a < 0x6000) c->ramBank = v & 0x0F;
 }
 
+static void tama5_sram_write(Cart *c, uint32_t a, uint8_t v) {
+    if (a == 0xA001) { c->t5reg = v & 0x0F; if (v == 0x0A) c->t5on = 1; return; }
+    if (a == 0xA000) {
+        c->t5regs[c->t5reg] = v & 0x0F;
+        if (c->t5reg == 6 && ((v >> 1) & 7) == 0) c->t5WriteCmd++;   /* 0 番の命令 = RAM へ書く */
+    }
+}
+
 static uint8_t cart_read_rom(Cart *c, uint32_t a) {
+    if (c->kind == CART_TAMA5) {
+        if (a < 0x4000) return c->rom[a];
+        uint32_t bank = (uint32_t)(c->t5regs[1] << 4 | c->t5regs[0]);
+        return c->rom[(bank * 0x4000 + a - 0x4000) % c->romLen];
+    }
     if (c->kind == CART_MMM01) {
         uint32_t nb = c->romLen / 0x4000, bank;
         if (!c->mmmMapped) return c->rom[(nb - 2) * 0x4000 + a];   /* メニュー（最後の 32KB） */
@@ -151,6 +165,12 @@ static uint8_t cart_read_rom(Cart *c, uint32_t a) {
     return c->rom[(bank * 0x4000 + a) % c->romLen];
 }
 static uint8_t cart_read_ram(Cart *c, uint32_t a) {
+    if (c->kind == CART_TAMA5) {
+        uint32_t i = (uint32_t)((c->t5regs[6] & 1) << 4 | c->t5regs[7]) & 31;
+        if (c->t5reg == 0x0D) return (uint8_t)(0xF0 | (c->t5ram[i] >> 4));
+        if (c->t5reg == 0x0C) return (uint8_t)(0xF0 | (c->t5ram[i] & 15));
+        return (uint8_t)(c->t5on ? 0xF1 : 0xF0);
+    }
     if (!c->ramOn || a < 0xA000 || a >= 0xC000) return 0xFF;
     return c->ram[(c->ramBank * 0x2000 + (a - 0xA000)) % 0x8000];
 }
@@ -213,6 +233,14 @@ static void *dev_main(void *arg) {
             }
             d->addr += d->tsize;
             break;
+        case GBX_CMD_DMG_CART_WRITE_SRAM: {
+            uint8_t v, ack = 1;
+            if (rd(d->fd, &v, 1)) return 0;
+            if (d->cart->kind == CART_TAMA5) tama5_sram_write(d->cart, d->addr, v);
+            else d->cart->ramWrites++;
+            wrb(d->fd, &ack, 1);
+            break;
+        }
         case GBX_CMD_DMG_MBC7_READ_EEPROM: {
             uint8_t o[32];
             Cart *c = d->cart;
@@ -290,6 +318,7 @@ static Cart *new_cart(CartKind k, uint32_t romLen, uint8_t type, uint8_t romSize
     if (k == CART_MBC1M)   /* 区画ごとに、それぞれのゲームのヘッダー（ロゴの欄は同じ） */
         for (uint32_t g = 1; g < 4; g++) memcpy(c->rom + g * 0x40000 + 0x100, c->rom + 0x100, 0x50);
     for (uint32_t i = 0; i < sizeof c->ram; i++) c->ram[i] = (uint8_t)(i ^ 0x5A);
+    for (uint32_t i = 0; i < sizeof c->t5ram; i++) c->t5ram[i] = (uint8_t)(0x91 + i * 13);
     for (uint32_t i = 0; i < sizeof c->eeprom; i++) c->eeprom[i] = (uint8_t)(i * 7 + 3);
     for (uint32_t i = 0; i < sizeof c->map; i++) c->map[i] = (uint8_t)(0x30 + i);
     c->bankLo = 1;
@@ -608,6 +637,7 @@ int main(void) {
     t_rom(CART_GBMEM, 0x100000, 0x19, 5, "NP M-MENU MENU");
     t_rom(CART_MBC7, 0x100000, 0x22, 5, "KORO2 KIRBY");
     t_rom(CART_MBC5, 0x100000, 0xFE, 5, "ROBOPON SUN");
+    t_rom(CART_TAMA5, 0x80000, 0xFD, 4, "GB TAMAGOTCHI 3");
     t_rom_badheader();
     t_rom_cancel();
     t_rom_recover(0); t_rom_recover(1); t_rom_recover(2);
@@ -616,6 +646,17 @@ int main(void) {
     t_write();
     t_huc1_save();
     t_mbc7();
+    {   /* TAMA5 のセーブ：読む命令だけ、RAM へは書かない */
+        reset_host();
+        Dev d = { 0 }; Cart *c = new_cart(CART_TAMA5, 0x80000, 0xFD, 4, 0, "GB TAMAGOTCHI 3");
+        int rc; DumperSession *s = open_dev(&d, c, &rc);
+        uint8_t buf[64]; uint32_t size = 0;
+        rc = A->dumpSave(s, &H, 0, buf, sizeof buf, &size);
+        CHECK(rc == DUMPER_OK && size == 32 && memcmp(buf, c->t5ram, 32) == 0, "TAMA5 セーブ rc=%d size=%u %s", rc, size, lastLog);
+        settle();
+        CHECK(c->t5WriteCmd == 0 && c->ramWrites == 0 && c->winTouch == 0, "TAMA5 は書く命令を送らない (%d)", c->t5WriteCmd);
+        A->close(s); dev_stop(&d); free_cart(c);
+    }
     {   /* HuC-3 のセーブ（時計の命令は送らない：0x0000 には 0x0A と 0x00 だけ） */
         reset_host();
         Dev d = { 0 }; Cart *c = new_cart(CART_MBC5, 0x100000, 0xFE, 5, 3, "ROBOPON SUN");

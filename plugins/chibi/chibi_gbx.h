@@ -62,6 +62,8 @@ int gbx_rom_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len);
 /* MBC7 の EEPROM を 32 バイトずつ読む（読むだけ。書く命令は使わない） */
 /* モードの命令だけを送る（FlashGBX のセーブの準備と同じ） */
 int gbx_mode_dmg_only(const GbxIo *io);
+/* RAM 側（0xA000〜）へ、CS の線を出しながら 1 バイト書く（TAMA5 の命令の口）。返事を待つ */
+int gbx_sram_write(const GbxIo *io, uint32_t addr, uint8_t v);
 int gbx_mbc7_eeprom_read(const GbxIo *io, uint8_t *buf, uint32_t len);
 int gbx_mbc7_eeprom_read_way(const GbxIo *io, int way, uint8_t *buf, uint32_t len);
 int gbx_ram_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len);
@@ -80,6 +82,7 @@ enum {
     GBX_CMD_SET_VARIABLE    = 0xA6,
     GBX_CMD_DMG_CART_READ   = 0xB1,
     GBX_CMD_DMG_CART_WRITE  = 0xB2,
+    GBX_CMD_DMG_CART_WRITE_SRAM = 0xB3,
     GBX_CMD_DMG_MBC_RESET   = 0xB4,
     GBX_CMD_DMG_MBC7_READ_EEPROM = 0xB5,
     GBX_CMD_DMG_MMSA_WRITE  = 0xB7,

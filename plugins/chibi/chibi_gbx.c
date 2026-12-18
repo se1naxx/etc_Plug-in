@@ -98,6 +98,18 @@ int gbx_cart_write(const GbxIo *io, uint32_t addr, uint8_t v) {
     return send(io, b, sizeof b);
 }
 
+int gbx_sram_write(const GbxIo *io, uint32_t addr, uint8_t v) {
+    int r;
+    uint8_t ack;
+    if ((r = gbx_set_var(io, 1, GBX_VAR8_DMG_WRITE_CS, 1))) return r;
+    if ((r = gbx_set_var(io, 4, GBX_VAR32_ADDRESS, addr))) return r;
+    if ((r = gbx_set_var(io, 2, GBX_VAR16_TRANSFER_SIZE, 1))) return r;
+    if ((r = send1(io, GBX_CMD_DMG_CART_WRITE_SRAM))) return r;
+    if ((r = send1(io, v))) return r;
+    if ((r = recv_exact(io, &ack, 1, WAIT_READ_MS))) return r;
+    return (ack == 0x01 || ack == 0x03) ? GBX_OK : GBX_E_BADREPLY;
+}
+
 /* 途中まで来たら、来た分の数を返す（読み直しの判断に使う） */
 static int recv_some(const GbxIo *io, uint8_t *b, uint32_t n, uint32_t waitMs, uint32_t *got) {
     uint64_t end = io->now(io->ctx) + waitMs;
