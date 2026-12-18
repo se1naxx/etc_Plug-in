@@ -62,7 +62,8 @@ def seq(notes, frames, gate=None):
 
 
 # ---------------------------------------------------------------- Canon (DMG)
-Q = 30            # a quarter note, in frames (about 120 per minute)
+BEAT = 42         # one beat in frames, the same for both pieces (about 85 per minute)
+Q = BEAT          # Canon: a quarter note is a beat
 E = Q // 2
 CANON_GROUND = 'D3 A2 B2 F#2 G2 D2 G2 A2'
 C1 = seq('F#5 E5 D5 C#5 B4 A4 B4 C#5', Q, Q - 3)         # sung, let go just before the next
@@ -79,7 +80,7 @@ def canon():
 
 
 # ---------------------------------------------------------------- Jesu, Joy (CGB)
-T = 12            # one triplet eighth
+T = BEAT // 3     # Jesu: three triplet eighths make a beat
 JESU = ('G4 A4 B4 D5 C5 C5 E5 D5 D5 G5 F#5 G5 D5 B4 G4 A4 B4 C5 '
         'D5 E5 D5 C5 B4 A4 B4 G4 A4 F#4 G4 A4 D4 F#4 A4 C5 B4 A4')
 JESU_BASS = 'G2 G2 C3 B2 G2 A2 B2 C3 D3 D3 D3 D2'
