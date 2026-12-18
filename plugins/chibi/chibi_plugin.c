@@ -570,17 +570,11 @@ static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *c
 }
 
 /* GB メモリの隠れた地図（256 バイト）を読む。読むだけ */
-static int c_dumpMap(DumperSession *s, const DumperHost *h, const DumperCart *cart,
-                     uint8_t *buf, uint32_t cap, uint32_t *size) {
-    uint8_t hdr[0x50], rom[0x100];
-    int isGbm, r;
-    (void)cart;
-    *size = 0;
-    if (s != &S || !sOpen) return DUMPER_E_NO_DEVICE;
-    if (cap < 0x100) { *size = 0x100; return DUMPER_E_TOO_SMALL; }
-    if ((r = prepare(h, hdr, &isGbm))) return r;
-    if (!isGbm) { log1(h, "チビ：GB メモリカートリッジではないので、地図はありません"); return DUMPER_E_UNSUPPORTED; }
-
+/* 地図を読む（準備は済んでいる前提）。*got = 0 は「読む形に切り替わったか分からない」
+ * （ROM の頭と同じ中身しか読めなかった）。空のカートでは、消えた地図もこうなる */
+static int gbm_read_map_raw(const DumperHost *h, uint8_t *buf, int *got) {
+    uint8_t rom[0x100];
+    *got = 0;
     for (int tries = 0; tries < 5; tries++) {
         int e = gbx_rom_read(&S.io, 0, rom, 0x100);
         if (!e) e = gbm_open_window();
@@ -597,14 +591,26 @@ static int c_dumpMap(DumperSession *s, const DumperHost *h, const DumperCart *ca
         if (e) return fail(h, e, "地図を読めません");
         int same = 1;
         for (uint32_t i = 0; i < 0x100; i++) if (buf[i] != rom[i]) { same = 0; break; }
-        if (!same) {
-            log1(h, "チビ：GB メモリの地図を読みました");
-            *size = 0x100;
-            return DUMPER_OK;
-        }
+        if (!same) { *got = 1; return DUMPER_OK; }
     }
-    log1(h, "チビ：地図を読む形に切り替わりませんでした（5 回試しました）");
-    return DUMPER_E_DEVICE;
+    return DUMPER_OK;
+}
+
+static int c_dumpMap(DumperSession *s, const DumperHost *h, const DumperCart *cart,
+                     uint8_t *buf, uint32_t cap, uint32_t *size) {
+    uint8_t hdr[0x50];
+    int isGbm, got, r;
+    (void)cart;
+    *size = 0;
+    if (s != &S || !sOpen) return DUMPER_E_NO_DEVICE;
+    if (cap < 0x100) { *size = 0x100; return DUMPER_E_TOO_SMALL; }
+    if ((r = prepare(h, hdr, &isGbm))) return r;
+    if (!isGbm) { log1(h, "チビ：GB メモリカートリッジではないので、地図はありません"); return DUMPER_E_UNSUPPORTED; }
+    if ((r = gbm_read_map_raw(h, buf, &got))) return r;
+    if (!got) { log1(h, "チビ：地図を読む形に切り替わりませんでした（5 回試しました）"); return DUMPER_E_DEVICE; }
+    log1(h, "チビ：GB メモリの地図を読みました");
+    *size = 0x100;
+    return DUMPER_OK;
 }
 
 /* ------------------------------------------------------------------ W1：空きブロックに書く */
@@ -744,6 +750,50 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
     return DUMPER_OK;
 }
 
+/* 地図に書く。erase=0 は消さずに書く（W2）、erase=1 は地図を消してから書く（rewriteAll）。
+ * 手順は FlashGBX の UnlockForWriting（地図の保護を外す所）と EraseHiddenSector と同じ並び */
+static int gbm_wait_ready(uint32_t lives, uint32_t stepMs) {
+    for (uint32_t i = 0;; i++) {   /* 状態：bit7 が立てば終わり */
+        uint8_t sr;
+        int r = gbx_rom_read(&S.io, 0, &sr, 1);
+        if (r) return r;
+        if (sr & 0x80) return GBX_OK;
+        if (i >= lives) return GBX_E_TIMEOUT;
+        cdj_port_sleep_ms(stepMs);
+    }
+}
+static int gbm_map_cmd(uint8_t last) {
+    int r = gbm_flash_cmd(0x5555, 0xAA);
+    if (!r) r = gbm_flash_cmd(0x2AAA, 0x55);
+    if (!r) r = gbm_flash_cmd(0x5555, 0x60);
+    if (!r) r = gbm_flash_cmd(0x5555, 0xAA);
+    if (!r) r = gbm_flash_cmd(0x2AAA, 0x55);
+    if (!r) r = gbm_flash_cmd(last == 0x40 ? 0x0000 : 0x5555, last);
+    return r;
+}
+static int gbm_map_program(const DumperHost *h, const uint8_t *data, int erase) {
+    /* 書く準備（W1 と同じ）＋前の消去の中断＋地図の保護を外す */
+    int r = gbm_unlock_for_write();
+    if (!r) r = gbm_flash_cmd(0x0000, 0xB0);
+    if (!r) r = gbm_map_cmd(0x40);
+    if (!r) r = gbm_wait_ready(20, 100);
+    if (r) { gbm_enable_full(); return fail(h, r, "地図の保護を外せません"); }
+    if (erase) {   /* 地図を消す（60 → 04） */
+        r = gbm_map_cmd(0x04);
+        if (!r) r = gbm_wait_ready(20, 500);
+        if (r) { gbm_enable_full(); return fail(h, r, "地図を消せません"); }
+    }
+    /* 地図に書く形にする（60 → E0） */
+    r = gbm_map_cmd(0xE0);
+    if (!r) r = wr(0x2100, 0x01);
+    if (!r) r = gbm_write_page_at(0x0000, 0x01, data, 2000);
+    if (!r) r = gbm_win(0x10, 0, 0);
+    if (!r) r = gbm_win(0x08, 0, 0);
+    int e2 = gbm_enable_full();
+    if (r || e2) return fail(h, r ? r : e2, "地図に書けません");
+    return GBX_OK;
+}
+
 /* ------------------------------------------------------------------ W2：地図の空き項目に書く */
 
 /* 地図（隠れた場所）を、消さずに書く。data は 128 バイトの地図まるごと。
@@ -772,36 +822,7 @@ static int c_writeMap(DumperSession *s, const DumperHost *h, const DumperCart *c
     }
     if (same) { log1(h, "チビ：地図はもう同じ中身なので、書きません"); *written = GBM_PAGE; return DUMPER_OK; }
 
-    /* 書く準備（W1 と同じ）＋前の消去の中断＋地図の保護を外す */
-    r = gbm_unlock_for_write();
-    if (!r) r = gbm_flash_cmd(0x0000, 0xB0);
-    if (!r) r = gbm_flash_cmd(0x5555, 0xAA);
-    if (!r) r = gbm_flash_cmd(0x2AAA, 0x55);
-    if (!r) r = gbm_flash_cmd(0x5555, 0x60);
-    if (!r) r = gbm_flash_cmd(0x5555, 0xAA);
-    if (!r) r = gbm_flash_cmd(0x2AAA, 0x55);
-    if (!r) r = gbm_flash_cmd(0x0000, 0x40);
-    for (int lives = 0; !r; lives++) {   /* 状態：bit7 が立てば終わり */
-        uint8_t sr;
-        if ((r = gbx_rom_read(&S.io, 0, &sr, 1))) break;
-        if (sr & 0x80) break;
-        if (lives >= 20) { r = GBX_E_TIMEOUT; break; }
-        cdj_port_sleep_ms(100);
-    }
-    if (r) { gbm_enable_full(); return fail(h, r, "地図の保護を外せません"); }
-    /* 地図に書く形にする（60 → E0）。消す命令（60 → 04）は送らない */
-    r = gbm_flash_cmd(0x5555, 0xAA);
-    if (!r) r = gbm_flash_cmd(0x2AAA, 0x55);
-    if (!r) r = gbm_flash_cmd(0x5555, 0x60);
-    if (!r) r = gbm_flash_cmd(0x5555, 0xAA);
-    if (!r) r = gbm_flash_cmd(0x2AAA, 0x55);
-    if (!r) r = gbm_flash_cmd(0x5555, 0xE0);
-    if (!r) r = wr(0x2100, 0x01);
-    if (!r) r = gbm_write_page_at(0x0000, 0x01, data, 2000);
-    if (!r) r = gbm_win(0x10, 0, 0);
-    if (!r) r = gbm_win(0x08, 0, 0);
-    int e2 = gbm_enable_full();
-    if (r || e2) return fail(h, r ? r : e2, "地図に書けません");
+    if ((r = gbm_map_program(h, data, 0))) return r;
     /* 読み戻して確かめる */
     if ((r = c_dumpMap(s, h, cart, cur, sizeof cur, &n)) != DUMPER_OK) return r;
     for (uint32_t i = 0; i < GBM_PAGE; i++)
@@ -811,12 +832,141 @@ static int c_writeMap(DumperSession *s, const DumperHost *h, const DumperCart *c
     return DUMPER_OK;
 }
 
+/* ------------------------------------------------------------------ まるごと消して書き直す */
+
+/* 1 バンク（16KB）を読む。0 番は 0x0000 側、ほかは 0x2000 で選んで 0x4000 側 */
+static int gbm_read_bank(uint32_t b, uint8_t *dst) {
+    int r = 0;
+    if (b) r = wr(0x2000, (uint8_t)b);
+    return r ? r : gbx_rom_read(&S.io, b ? 0x4000u : 0x0000u, dst, 0x4000);
+}
+
+/* チップを消す（FlashGBX の GB メモリの ChipErase と同じ並び：80 → 10、0 番地の状態を待つ、
+ * F0 で読み出しに戻す、窓 04 で全体を見えるようにする） */
+static int gbm_chip_erase(const DumperHost *h) {
+    int r = gbm_unlock_for_write();
+    if (!r) r = gbm_flash_cmd(0x0000, 0xB0);
+    if (!r) r = wr(0x2100, 0x01);
+    if (!r) r = gbm_flash_cmd(0x5555, 0xAA);
+    if (!r) r = gbm_flash_cmd(0x2AAA, 0x55);
+    if (!r) r = gbm_flash_cmd(0x5555, 0x80);
+    if (!r) r = gbm_flash_cmd(0x5555, 0xAA);
+    if (!r) r = gbm_flash_cmd(0x2AAA, 0x55);
+    if (!r) r = gbm_flash_cmd(0x5555, 0x10);
+    if (!r) r = gbm_wait_ready(60, 500);   /* 30 秒まで（FlashGBX は 5 秒） */
+    if (!r) r = gbm_flash_cmd(0x4080, 0xF0);
+    if (!r) r = gbm_win(0x04, 0, 0);
+    int e2 = gbm_enable_full();
+    if (r || e2) return fail(h, r ? r : e2, "チップを消せません");
+    return GBX_OK;
+}
+
+/* 書き直し・戻すための準備。ヘッダーがまるごと FF（消えたカート）でも、
+ * フラッシュの ID が GB メモリなら受ける（途中で失敗したカートを控えから戻すため）。*blank に 1 */
+static int prepare_rewrite(const DumperHost *h, uint8_t *hdr, int *isGbm, int *blank) {
+    int r = gbx_mode_dmg(&S.io);
+    if (r) return fail(h, r, "ゲームボーイのモードにできません");
+    if ((r = gbx_rom_read(&S.io, 0x100, hdr, 0x50))) return fail(h, r, "ヘッダーを読めません");
+    *blank = all_ff(hdr, 0x50);
+    if (!*blank) return prepare(h, hdr, isGbm);
+    if ((r = probe_gbmem(isGbm))) return fail(h, r, "カートを調べられません");
+    if ((r = gbx_mbc_reset(&S.io))) return fail(h, r, "カートをリセットできません");
+    if (*isGbm && (r = gbm_enable_full())) return fail(h, r, "GB メモリを読む準備ができません");
+    log1(h, *isGbm ? "チビ：中身が空の GB メモリカートリッジです" : "チビ：ヘッダーが読めません（空のカートか、差し込みが浅いかもしれません）");
+    return DUMPER_OK;
+}
+
+static int c_rewriteAll(DumperSession *s, const DumperHost *h, const DumperCart *cart,
+                        const uint8_t *flash, uint32_t flashSize,
+                        const uint8_t *map, uint32_t mapSize, uint32_t *written) {
+    static uint8_t cur[0x4000];
+    uint8_t hdr[0x50];
+    uint32_t n = 0;
+    int isGbm, r;
+    *written = 0;
+    if (s != &S || !sOpen) return DUMPER_E_NO_DEVICE;
+    if (!flash || flashSize != GBM_SIZE || !map || mapSize != GBM_PAGE) {
+        log1(h, "チビ：書き直しは、フラッシュ 1MB と地図 128 バイトのまるごとで渡してください。何も消しません");
+        return DUMPER_E_UNSUPPORTED;
+    }
+    if (!header_ok(flash + 0x100)) {
+        log1(h, "チビ：書く中身のメニューのヘッダーが正しくありません。何も消しません");
+        return DUMPER_E_UNSUPPORTED;
+    }
+    int blank = 0, got = 0;
+    if ((r = prepare_rewrite(h, hdr, &isGbm, &blank))) return r;
+    if (!isGbm) { log1(h, "チビ：GB メモリカートリッジではないので消しません"); return DUMPER_E_UNSUPPORTED; }
+
+    /* 消す前の確かめ：メニューの頭（ロゴ）と、地図の後ろ（カートの番号など）が今のカートと同じこと。
+     * 途中で失敗して消えているところ（全部 FF）は、比べずに受ける（控えから戻すため） */
+    if (!blank) {
+        if ((r = gbm_read_bank(0, cur))) return fail(h, r, "消す前の確かめができません");
+        for (uint32_t i = 0x0104; i < 0x0134; i++)
+            if (cur[i] != flash[i]) { log1(h, "チビ：書く中身のメニューの頭が、今のカートと違います。何も消しません"); return DUMPER_E_UNSUPPORTED; }
+    }
+    if ((r = gbm_read_map_raw(h, cur, &got))) return r;
+    if (!got && !blank) { log1(h, "チビ：地図を読む形に切り替わりませんでした。何も消しません"); return DUMPER_E_DEVICE; }
+    if (got && !all_ff(cur + 0x6E, GBM_PAGE - 0x6E))
+        for (uint32_t i = 0x6E; i < GBM_PAGE; i++)
+            if (cur[i] != map[i]) { log1(h, "チビ：地図の後ろ（0x6E〜0x7F）が今のカートと違います。何も消しません"); return DUMPER_E_UNSUPPORTED; }
+    if (h && h->cancelled && h->cancelled(h->user)) return DUMPER_E_CANCELLED;
+
+    log1(h, "チビ：これからカートをまるごと消して書き直します。チビはいっぱい頑張るので、数分かかります。途中でケーブルを抜かないでください");
+    const uint32_t total = GBM_SIZE * 3;   /* 空の確かめ・書く・読み戻し */
+    if ((r = gbm_chip_erase(h))) return r;
+    log1(h, "チビ：消しました。全部空になったか確かめます");
+    for (uint32_t b = 0; b < GBM_SIZE / 0x4000; b++) {
+        if ((r = gbm_read_bank(b, cur))) return fail(h, r, "消したあとの確かめができません");
+        if (!all_ff(cur, 0x4000)) { log1(h, "チビ：消したはずの所に FF でない所があります。ここで止めます"); return DUMPER_E_DEVICE; }
+        if (h && h->progress) h->progress(h->user, (b + 1) * 0x4000, total);
+    }
+    log1(h, "チビ：書いています");
+    if ((r = gbm_unlock_for_write())) return fail(h, r, "書く準備ができません");
+    for (uint32_t o = 0; o < GBM_SIZE; o += GBM_PAGE) {
+        if (!all_ff(flash + o, GBM_PAGE)) {
+            uint32_t bank = o >> 14, cpu = bank ? 0x4000u + (o & 0x3FFFu) : o;
+            if (bank && (r = wr(0x2000, (uint8_t)bank))) return fail(h, r, "書けません");
+            if ((r = gbm_write_page_at(cpu, (uint8_t)bank, flash + o, 1000))) {
+                wr(0x4000 + 0x3FFF, 0xF0); gbm_enable_full();
+                return fail(h, r, "書けません");
+            }
+        }
+        if (h && h->progress && (o & 0x3FFF) == 0x3F80) h->progress(h->user, GBM_SIZE + o + GBM_PAGE, total);
+    }
+    wr(0x4000 + 0x3FFF, 0xF0);
+    if ((r = gbm_enable_full())) return fail(h, r, "読み出しの状態に戻せません");
+    log1(h, "チビ：地図を書き直しています");
+    if ((r = gbm_map_program(h, map, 1))) return r;
+
+    log1(h, "チビ：読み戻して確かめています");
+    for (uint32_t b = 0; b < GBM_SIZE / 0x4000; b++) {
+        if ((r = gbm_read_bank(b, cur))) return fail(h, r, "読み戻しができません");
+        for (uint32_t i = 0; i < 0x4000; i++)
+            if (cur[i] != flash[b * 0x4000 + i]) {
+                uint32_t a = b * 0x4000 + i;
+                char m[128]; Str t; s_init(&t, m, sizeof m);
+                s_s(&t, "チビ：読み戻しが合いません（0x"); s_x2(&t, (uint8_t)(a >> 16));
+                s_x2(&t, (uint8_t)(a >> 8)); s_x2(&t, (uint8_t)a); s_s(&t, "）。ここで止めます");
+                log1(h, m);
+                return DUMPER_E_DEVICE;
+            }
+        if (h && h->progress) h->progress(h->user, GBM_SIZE * 2 + (b + 1) * 0x4000, total);
+    }
+    if ((r = c_dumpMap(s, h, cart, cur, 0x100, &n)) != DUMPER_OK) return r;
+    for (uint32_t i = 0; i < GBM_PAGE; i++)
+        if (cur[i] != map[i]) { log1(h, "チビ：地図の読み戻しが合いません。ここで止めます"); return DUMPER_E_DEVICE; }
+    *written = GBM_SIZE;
+    log1(h, "チビ：まるごと書き直して、読み戻しも合いました");
+    return DUMPER_OK;
+}
+
 /* ------------------------------------------------------------------ 口 */
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.7.0",
-    DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH | DUMPER_CAP_MAPW,
+    "チビ（GBxCart RW v1.3）", "0.8.1",
+    DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH | DUMPER_CAP_MAPW |
+    DUMPER_CAP_REWRITE,
     "gb,gbc",
 };
 
@@ -828,6 +978,7 @@ static const DumperApi kApi = {
     c_writeFlash,   /* W1：空きブロックに書く（消さない） */
     c_dumpMap,
     c_writeMap,
+    c_rewriteAll,   /* まるごと消して書き直す（控えと確認画面は本体） */
 };
 
 DUMPER_EXPORT uint32_t dumper_api_version(void) { return DUMPER_API_VERSION; }
