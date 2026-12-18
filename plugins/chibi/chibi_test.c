@@ -75,8 +75,9 @@ static void cart_write(Cart *c, uint32_t a, uint8_t v) {
     if (a >= 0x0120 && a <= 0x013F && c->kind != CART_GBMEM) c->winTouch++;
     if (c->kind == CART_MMM01) {
         if (a >= 0xA000 && a < 0xC000) { c->ramWrites++; return; }
+        if (a >= 0x4000 && a < 0x6000) c->ramBank = v & 3;
         if (!c->mmmMapped) {
-            if (a < 0x2000) { if (v & 0x40) c->mmmMapped = 1; }
+            if (a < 0x2000) { c->ramOn = (v & 0x0F) == 0x0A; if (v & 0x40) c->mmmMapped = 1; }
             else if (a < 0x4000) c->mmmBase = v & 0xE0;
         } else if (a >= 0x2000 && a < 0x4000) c->mmmSel = v & 0x1F;
         return;
@@ -595,8 +596,20 @@ static void t_huc1_save(void) {
     reset_host();
     Dev d2 = { 0 }; Cart *m = new_cart(CART_MMM01, 0x100000, 0x0D, 5, 3, "MOMOCOL2");
     s = open_dev(&d2, m, &rc);
-    rc = A->dumpSave(s, &H, 0, buf, sizeof buf, &size);
-    CHECK(rc == DUMPER_E_UNSUPPORTED, "MMM01 のセーブはまだ rc=%d", rc);
+    /* 1 つ目のゲームのヘッダーは、メニューとは違う（吸い出した ROM の先頭はこれ） */
+    memcpy(m->rom + 0x134, "FIRSTGAME", 9);
+    m->rom[0x147] = 0x01;
+    { uint8_t x = 0; for (int i = 0x134; i < 0x14D; i++) x = (uint8_t)(x - m->rom[i] - 1); m->rom[0x14D] = x; }
+    DumperCart dc = { sizeof dc, "gb", m->rom, 0x150, 0x8000 };
+    rc = A->dumpSave(s, &H, &dc, buf, sizeof buf, &size);
+    CHECK(rc == DUMPER_OK && size == 0x8000 && memcmp(buf, m->ram, 0x8000) == 0, "MMM01 セーブ rc=%d %s", rc, allLogs);
+    settle();
+    CHECK(m->ramWrites == 0 && !m->mmmMapped, "MMM01 は RAM に書かず、メニューに戻す");
+    /* 違うカートなら断る */
+    uint8_t other[0x150]; memcpy(other, m->rom, 0x150); other[0x134] ^= 1;
+    DumperCart dc2 = { sizeof dc2, "gb", other, 0x150, 0x8000 };
+    rc = A->dumpSave(s, &H, &dc2, buf, sizeof buf, &size);
+    CHECK(rc == DUMPER_E_NO_CART, "MMM01 で違うゲームなら断る rc=%d", rc);
     A->close(s); dev_stop(&d2); free_cart(m);
 }
 
