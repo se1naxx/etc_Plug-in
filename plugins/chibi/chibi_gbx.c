@@ -25,7 +25,8 @@ static int recv_exact(const GbxIo *io, uint8_t *b, uint32_t n, uint32_t waitMs) 
     while (n) {
         uint64_t t = io->now(io->ctx);
         if (t > end) return GBX_E_TIMEOUT;
-        int r = io->read(io->ctx, b, n, (uint32_t)(end - t) + 1);
+        /* 待ち時間はいつも同じ値で渡す（Windows の層が設定をし直さずに済む） */
+        int r = io->read(io->ctx, b, n, 50);
         if (r < 0) return GBX_E_IO;
         b += r; n -= (uint32_t)r;
     }
