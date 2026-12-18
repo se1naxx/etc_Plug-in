@@ -370,9 +370,24 @@ static int mbc7_save(const DumperHost *h, const uint8_t *hdr, uint8_t *buf, uint
     if (cap < want) { *size = want; return DUMPER_E_TOO_SMALL; }
     int e = wr(0x0000, 0x0A);
     if (!e) e = wr(0x4000, 0x40);
-    if (!e) e = gbx_mbc7_eeprom_read(&S.io, buf, want);
+    /* 2 回読んで、同じになるまで（最大 4 回）。合わないときは、まちがったセーブを渡さずに止める */
+    static uint8_t prev[512];
+    int same = 0;
+    if (!e) e = gbx_mbc7_eeprom_read(&S.io, prev, want);
+    for (int t = 0; !e && t < 3 && !same; t++) {
+        e = gbx_mbc7_eeprom_read(&S.io, buf, want);
+        if (e) break;
+        same = 1;
+        for (uint32_t i = 0; i < want; i++) if (buf[i] != prev[i]) { same = 0; break; }
+        if (!same) for (uint32_t i = 0; i < want; i++) prev[i] = buf[i];
+    }
     wr(0x0000, 0x00);
     if (e) return fail(h, e, "MBC7 の EEPROM を読めません");
+    if (!same) {
+        log1(h, "チビ：MBC7 の EEPROM を読むたびに中身が変わります（読み取りが安定しません）。セーブは渡しません");
+        log1(h, "チビ：GBxCart RW の電圧のスイッチが 5V になっているか、カートの端子がきれいかを確かめてください");
+        return DUMPER_E_DEVICE;
+    }
     if (h && h->progress) h->progress(h->user, want, want);
     *size = want;
     return DUMPER_OK;
@@ -592,7 +607,7 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.4.1",
+    "チビ（GBxCart RW v1.3）", "0.4.2",
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH,
     "gb,gbc",
 };

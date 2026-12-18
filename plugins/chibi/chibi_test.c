@@ -164,7 +164,7 @@ typedef struct Dev {
     int silent;
     uint32_t addr, tsize; uint8_t access, cartMode, wePin; int programmed, failProgram;
     int modeDmg, volt5, mbcResets, reads;
-    int dropAt, dropBig, dropAll;   /* 受け取りこぼしのまね：その回だけ／0x80 より大きいとき／いつも半分しか送らない */
+    int dropAt, dropBig, dropAll, flaky;   /* 受け取りこぼしのまね：その回だけ／0x80 より大きいとき／いつも半分しか送らない */
     pthread_t th;
 } Dev;
 
@@ -218,6 +218,7 @@ static void *dev_main(void *arg) {
             Cart *c = d->cart;
             int ok = c->kind == CART_MBC7 && c->ramOn && c->mbc7Ram2;
             for (uint32_t i = 0; i < 32; i++) o[i] = ok ? c->eeprom[(d->addr + i) % 512] : 0xFF;
+            if (d->flaky) o[(c->eepromReads * 5) % 32] ^= 0x55;
             c->eepromReads++;
             wrb(d->fd, o, 32);
             d->addr += 32;
@@ -581,6 +582,16 @@ static void t_mbc7(void) {
     CHECK(c->ramWrites == 0 && !c->ramOn, "MBC7 は EEPROM に書かず、読んだら閉じる");
     CHECK(c->winTouch == 0, "MBC7 に GB メモリの問い合わせを送らない");
     A->close(s); dev_stop(&d); free_cart(c);
+
+    /* 読むたびに中身が変わるなら、セーブを渡さない */
+    reset_host();
+    Dev d2 = { 0 }; Cart *c2 = new_cart(CART_MBC7, 0x100000, 0x22, 5, 0, "KORO2 KIRBY");
+    d2.flaky = 1;
+    s = open_dev(&d2, c2, &rc);
+    size = 0;
+    rc = A->dumpSave(s, &H, 0, buf, sizeof buf, &size);
+    CHECK(rc != DUMPER_OK && size == 0 && strstr(allLogs, "安定しません") != 0, "不安定なら止める rc=%d %s", rc, allLogs);
+    A->close(s); dev_stop(&d2); free_cart(c2);
 }
 
 int main(void) {
