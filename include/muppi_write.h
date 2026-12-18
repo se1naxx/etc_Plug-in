@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: MIT
  * Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
  * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
-/* muppi_write.h — ムッピーが本体に渡す「書き込みの計画」（★下書き v1、2026-12-12 Claude、ミューズと合意した形）
+/* muppi_write.h — ムッピーが本体に渡す「書き込みの計画」v1（2026-12-12 Claude、ミューズと合意した形。
+ * etc_Plug-in include/ と MusashiGB sdk/ で同じファイル。ずれが出たら連絡帳で合わせる）
  *
  * 流れ：Muppi が計画を作る → 本体が確かめる（控え・確認画面）→ ダンパーの writeFlash → ファーム（MusashiRipper）。
  * 三層の境界：
@@ -23,6 +24,12 @@
 #define MUPPI_W_DELETE  0x04u   /* 消す・入れ替える（2026-12-19 本体と合意）。DELETE だけ＝dirSlot の欄を消す。
                                    DELETE|HAS_MAP|HAS_DIR＋data＝入れ替え（mapIndex は dirSlot と同じ）。
                                    本体が控え・確認画面のあと、まるごと消して書き直す */
+#define MUPPI_W_CUSTOM_MENU 0x08u /* 自作のメニューを書く（2026-12-19）。元のメニューがないカート
+                                   （8 ブロック全部で 1 本など）だけが相手。data はフラッシュ全部（1 MB）で、
+                                   ブロック 0 が自作のメニュー（MUPPI MENU、ロゴは今のカートから写したもの）、
+                                   mapData は地図の前半 128 バイト（項目 0 は A8 00 00、項目 1〜7 はゲーム）。
+                                   本体が控え・確認画面のあと、まるごと消して書き直す（rewriteAll）。
+                                   元のメニューがあるカート・自作のメニューがもうあるカートには書かない */
 
 #define MUPPI_W_BLOCK   0x20000u   /* 128 KB */
 #define MUPPI_W_PAGE    128u
@@ -52,6 +59,11 @@ typedef struct MuppiWritePlan {
     /* W3（今は使わない。flags に MUPPI_W_HAS_DIR がなければ見ない） */
     uint32_t dirSlot;      /* 欄の番号（1〜7） */
     const uint8_t *dirRecord;   /* 512 バイト。+0x1BF〜の 26 バイトに日時と MUPPI001 の印 */
+
+    /* ↓ 2026-12-19 追加：自作のメニュー（MUPPI_W_CUSTOM_MENU のときだけ見る） */
+    const uint8_t *mapData;     /* 地図の前半 128 バイトまるごと。項目の外（0x18〜0x7F）は今の地図と同じにすること
+                                   （書いた日時の欄 0x54〜0x6D は本体が書き直す。0x6E〜は温存） */
+    uint32_t mapLen;            /* = 128 */
 } MuppiWritePlan;
 
 /* 計画の形と W1 の範囲を確かめる（本体が使う。ダンパー・ファームの確認とは別に、本体の段で断るため）。
@@ -87,7 +99,13 @@ typedef struct MuppiWriter {
        kind：MUPPI_BK_ROM（フラッシュ全部、1 MB）・MUPPI_BK_SAVE（セーブ 128 KB）・MUPPI_BK_MAP（隠れた地図 256 バイト）。
        0 = 読めた（*size に大きさ）、負 = 読めない（message に理由）。読むだけ。保存先と名前はムッピーが決める */
     int (*readBackup)(void *user, uint32_t kind, uint8_t *buf, uint32_t cap, uint32_t *size, char *message, uint32_t messageCap);
+
+    /* ↓ 2026-12-19 追加：本体の言語。自作のメニューを日本語と英語のどちらで書くかを決める。
+       0 = 日本語、1 = English（本体の設定と同じ番号）。欄がない古い本体では日本語にする */
+    uint32_t language;
 } MuppiWriter;
+#define MUPPI_WRITER_HAS_FIELD(w, field) \
+    ((w)->structSize >= offsetof(MuppiWriter, field) + sizeof((w)->field))
 enum { MUPPI_BK_ROM = 0, MUPPI_BK_SAVE = 1, MUPPI_BK_MAP = 2 };
 #define MUPPI_WRITER_HAS(w, field) \
     ((w)->structSize >= offsetof(MuppiWriter, field) + sizeof((w)->field) && (w)->field != NULL)

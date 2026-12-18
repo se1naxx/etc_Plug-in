@@ -160,7 +160,15 @@ static void t_cart(void) {
     CHECK(muppi_cart_from_flash(f, sizeof f, &p) == -2, "はみ出すディレクトリは -2");
     s1[3] = 2; f[0x134] = 'X';
     CHECK(muppi_cart_from_flash(f, sizeof f, &p) == -1, "GB メモリのメニューでなければ -1");
+    CHECK(muppi_flash_menu_kind(f, sizeof f) == MUPPI_MENU_NONE, "メニューがないカートは NONE（自作メニューを書ける相手）");
     CHECK(muppi_cart_from_flash(f, 0x80000, &p) == -1, "1 MB でなければ -1");
+    /* 自作のメニュー（MUPPI MENU）も、元のメニューと同じ形で読める */
+    memset(f + 0x134, 0, 15); memcpy(f + 0x134, "MUPPI MENU", 10);
+    CHECK(muppi_flash_menu_kind(f, sizeof f) == MUPPI_MENU_CUSTOM, "自作のメニューは CUSTOM");
+    CHECK(muppi_cart_from_flash(f, sizeof f, &p) == 1 && p.menuKind == MUPPI_MENU_CUSTOM
+          && p.count == 1 && strcmp(p.names[0], "HOSHINOKA-BI") == 0, "自作のメニューの中身も読める");
+    memset(f + 0x134, 0, 15); memcpy(f + 0x134, "NP M-MENU  MENU", 15);
+    CHECK(muppi_flash_menu_kind(f, sizeof f) == MUPPI_MENU_STORE, "元のメニューは STORE");
 }
 
 int main(void) {

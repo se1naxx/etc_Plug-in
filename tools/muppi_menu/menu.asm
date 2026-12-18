@@ -439,10 +439,23 @@ readlist:
     ld [hl],a
     pop hl
     inc hl
-    ld a,[hl]               ; [5] save size (8 KiB, low byte of a 16-bit count)
-    cp 17
-    jr c,.bs
-    ld a,16
+    ld a,[hl+]              ; [5..6] save size, in 128-byte units (0, 4=MBC2, 64=8 KiB, 256=32 KiB)
+    ld b,a
+    ld a,[hl]
+    or a
+    jr z,.bslo
+    ld a,4                  ; 256 units of 128 bytes = 32 KiB = four 8 KiB frames
+    jr .bs
+.bslo:
+    ld a,b
+    or a
+    jr z,.bs                ; no save
+    cp 65
+    jr c,.bs1               ; 4 (MBC2) or 64 (8 KiB): one 8 KiB frame
+    ld a,16                 ; a size this menu does not know: show it all as used
+    jr .bs
+.bs1:
+    ld a,1
 .bs:
     push hl
     ld hl,wBsize

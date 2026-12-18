@@ -147,12 +147,23 @@ void muppi_layout(const MuppiPlan *p, MuppiLayout *o) {
     }
 }
 
+static int title_is(const uint8_t *f, const char *t) {
+    for (int i = 0; t[i]; i++) if (f[0x134 + i] != (uint8_t)t[i]) return 0;
+    return 1;
+}
+
+int muppi_flash_menu_kind(const uint8_t *f, uint32_t size) {
+    if (!f || size != MUPPI_BLOCKS * MUPPI_BLOCK_SIZE) return MUPPI_MENU_NONE;
+    if (title_is(f, "NP M-MENU")) return MUPPI_MENU_STORE;
+    if (title_is(f, "MUPPI MENU")) return MUPPI_MENU_CUSTOM;
+    return MUPPI_MENU_NONE;
+}
+
 int muppi_cart_from_flash(const uint8_t *f, uint32_t size, MuppiPlan *p) {
-    static const char menu[] = "NP M-MENU";
     for (unsigned i = 0; i < sizeof *p; i++) ((uint8_t *)p)[i] = 0;
     p->mode = MUPPI_MODE_MENU;
-    if (!f || size != MUPPI_BLOCKS * MUPPI_BLOCK_SIZE) return -1;
-    for (int i = 0; menu[i]; i++) if (f[0x134 + i] != (uint8_t)menu[i]) return -1;
+    p->menuKind = (uint8_t)muppi_flash_menu_kind(f, size);
+    if (p->menuKind == MUPPI_MENU_NONE) return -1;
     int next = 1;
     for (int n = 1; n <= MUPPI_MAX_TITLES; n++) {
         const uint8_t *slot = f + 0x1C000 + 0x200 * n;

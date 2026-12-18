@@ -581,6 +581,36 @@ static void t_rewrite(void) {
     A->close(s); dev_stop(&d2); free_cart(c);
 }
 
+/* 自作のメニューを書く：メニューがないカート（8 ブロック全部で 1 本）を、まるごと書き直す。
+   書く中身のブロック 0 は MUPPI MENU で、ロゴは今のカートから写したもの。地図の項目 0 は A8 00 00 */
+static void t_rewrite_custom(void) {
+    reset_host();
+    Dev d = { 0 }; Cart *g = new_cart(CART_GBMEM, 0x100000, 0x1B, 5, 3, "BIG GAME");
+    memset(g->map + 3, 0xFF, 0x6E - 3);
+    g->map[0] = 0xB8; g->map[1] = 0x00; g->map[2] = 0x00;   /* 項目 0：今の 1 本（MBC5 1 MB） */
+    for (int i = 0x6E; i < 0x80; i++) g->map[i] = (uint8_t)(0x30 + i);
+    static uint8_t img[0x100000];
+    memset(img, 0xFF, sizeof img);
+    memcpy(img + 0x104, g->rom + 0x104, 0x30);              /* ロゴは今のカートから写す */
+    memset(img + 0x134, 0, 15); memcpy(img + 0x134, "MUPPI MENU", 10);
+    img[0x143] = 0x80; img[0x147] = 0x19; img[0x148] = 0x02; img[0x149] = 0x00; img[0x14B] = 0x33;
+    { uint8_t x = 0; for (int i = 0x134; i <= 0x14C; i++) x = (uint8_t)(x - img[i] - 1); img[0x14D] = x; }
+    for (int i = 0; i < 0x8000; i++) img[0x20000 + i] = (uint8_t)(i * 5 + 1);   /* ブロック 1 のゲーム */
+    uint8_t m[128]; memcpy(m, g->map, 128);
+    m[0] = 0xA8; m[1] = 0x00; m[2] = 0x00;                 /* 項目 0：自作のメニュー */
+    m[3] = 0x00; m[4] = 0x04; m[5] = 0x00;                 /* 項目 1：ROM のみ 32 KB、ブロック 1 */
+    int rc; uint32_t w = 0; DumperSession *s = open_dev(&d, g, &rc);
+    img[0x0110] ^= 0xFF;                                    /* ロゴを写し忘れた形 */
+    rc = A->rewriteAll(s, &H, 0, img, 0x100000, m, 128, &w);
+    CHECK(rc == DUMPER_E_UNSUPPORTED && g->chipErases == 0, "ロゴが今のカートと違えば消さない（自作のメニューでも）");
+    img[0x0110] ^= 0xFF;
+    rc = A->rewriteAll(s, &H, 0, img, 0x100000, m, 128, &w);
+    CHECK(rc == DUMPER_OK && w == 0x100000, "自作のメニューの書き直し rc=%d %s", rc, lastLog);
+    CHECK(memcmp(g->rom, img, 0x100000) == 0 && memcmp(g->map, m, 128) == 0, "フラッシュと地図が書いた中身と同じ");
+    CHECK(memcmp(g->rom + 0x134, "MUPPI MENU", 10) == 0 && g->map[0] == 0xA8, "メニューは MUPPI MENU、項目 0 は A8 00 00");
+    A->close(s); dev_stop(&d); free_cart(g);
+}
+
 /* 途中で失敗して空になったカートを、控えから戻す */
 static void t_restore(void) {
     reset_host();
@@ -789,6 +819,7 @@ int main(void) {
     t_write();
     t_w2w3();
     t_rewrite();
+    t_rewrite_custom();
     t_restore();
     t_huc1_save();
     t_mbc7();

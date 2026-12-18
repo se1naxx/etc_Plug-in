@@ -24,6 +24,23 @@ muppi v0.2（ムッピー）— ニンテンドウパワー GB メモリカー�
      メニューに出す名前、大きさ、カートの種類の判定、ヘッダーのチェックサムを直すか、書けない理由
   3. 確認と書き込み中：確認のあと、保存 → 消す → 書く → 確かめる の 4 段（プレビューは見せかけ）
 
+■ 自作のメニューを書く（0.5.0、2026-12-19）
+  ・相手は、元のメニューがない GB メモリカートリッジ（8 ブロック全部で 1 本など）。
+    「更新」で読むと「メニューがないカート」と出て、計画の画面でゲームを並べると、
+    ブロック 0 に自作のメニュー（Muppi メニュー、tools/muppi_menu）を置いた
+    フラッシュ全部と地図を組み立てて、本体に渡す
+  ・本体は控え（rom・sav・map の 3 点セット）を取って確認画面を出し、
+    カートをまるごと消して書き直す（吸い出し機の rewriteAll）。今の中身は消えるが、控えから戻せる。
+    セーブ（SRAM）には触らない
+  ・メニューの言葉は本体の言語設定に従う（日本語／英語）
+  ・ロゴ（$0104〜$0133）はメニューの ROM では 0 のままで、書き込む先のカートから写す。
+    本体と吸い出し機が、消す前にロゴの一致を確かめる
+  ・メニューに出す名前には「(M)」のような印を付けない。自作のメニューそのものが目印になるため。
+    ディレクトリの記録の MUPPI001 と、地図の書き込み記録は今までどおり入る
+  ・元のメニューがあるカートには書かない（元のメニューは上書きしない）。
+    自作のメニューがもうあるカートでは、ふつうの書き込み・消す・入れ替えるを使う
+  ・地図が読めないカートには書かない。地図が読めることが、GB メモリカートリッジである証拠になる
+
 ■ ムッピーの印（W3 でディレクトリに書くとき）
   ・ムッピーがメニューに登録したゲームには、ディレクトリの記録の欄に「書いた日時 + MUPPI001」を入れる。
     お店の書き込み機は、同じ場所に日時とお店の記録を入れていた。ムッピーはそこに、いつも MUPPI001 を入れる（変える設定はない）
@@ -52,6 +69,15 @@ muppi v0.2（ムッピー）— ニンテンドウパワー GB メモリカー�
 ```
 
 ## English
+
+Since 0.5.0 (2026-12-19) Muppi can write its own menu (MUPPI MENU, from `tools/muppi_menu`)
+onto a GB Memory cartridge that has no menu: it builds the whole flash and map, and the host
+keeps a rom/sav/map backup, asks, then erases and rewrites the whole cart (the dumper's
+`rewriteAll`); the SRAM is not touched. The menu language follows the host setting. The logo
+area is zero in the menu ROM and is copied from the target cartridge. Game names on the custom
+menu carry no "(M)" mark -- the custom menu itself is the mark -- while the MUPPI001 directory
+record and the map write stamp stay. A cart with the original menu is never overwritten.
+
 
 `muppi.dll` 0.2 is a UI-only preview of Muppi, the writer for Nintendo Power GB Memory cartridges (G-MMC1).
 It does not talk to a dumper and never writes to a cartridge. MusashiGB opens it with `MuppiPreview(hwnd)` and passes ROMs dropped from its sidebar with
