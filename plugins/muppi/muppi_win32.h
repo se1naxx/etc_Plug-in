@@ -56,6 +56,7 @@ __declspec(dllimport) BOOL WINAPI SetWindowPos(HWND, HWND, int, int, int, int, U
 #define SWP_NOACTIVATE 0x0010
 __declspec(dllimport) BOOL WINAPI UpdateWindow(HWND);
 __declspec(dllimport) BOOL WINAPI GetMessageW(MSG *, HWND, UINT, UINT);
+__declspec(dllimport) BOOL WINAPI PeekMessageW(MSG *, HWND, UINT, UINT, UINT);
 __declspec(dllimport) BOOL WINAPI TranslateMessage(const MSG *);
 __declspec(dllimport) LRESULT WINAPI DispatchMessageW(const MSG *);
 __declspec(dllimport) BOOL WINAPI IsDialogMessageW(HWND, MSG *);
@@ -113,6 +114,8 @@ __declspec(dllimport) BOOL WINAPI DeleteFileW(const WCHAR *);
 typedef struct { WORD wYear, wMonth, wDayOfWeek, wDay, wHour, wMinute, wSecond, wMilliseconds; } SYSTEMTIME;
 __declspec(dllimport) void WINAPI GetLocalTime(SYSTEMTIME *);
 __declspec(dllimport) DWORD WINAPI GetFileAttributesW(const WCHAR *);
+__declspec(dllimport) HINSTANCE WINAPI LoadLibraryW(const WCHAR *);
+__declspec(dllimport) void *WINAPI GetProcAddress(HINSTANCE, const char *);
 
 #define RGB(r, g, b) ((COLORREF)((r) | ((g) << 8) | ((b) << 16)))
 #define LOWORD(x) ((WORD)((uintptr_t)(x) & 0xFFFF))
@@ -126,6 +129,12 @@ __declspec(dllimport) DWORD WINAPI GetFileAttributesW(const WCHAR *);
 #define WM_SETFONT 0x0030
 #define WM_COMMAND 0x0111
 #define WM_TIMER 0x0113
+#define PM_REMOVE 0x0001
+#define GWL_STYLE (-16)
+#define PBS_MARQUEE 0x08u
+#define PBM_SETPOS 0x0402
+#define PBM_SETRANGE32 0x0406
+#define PBM_SETMARQUEE 0x040A
 #define WM_CTLCOLORSTATIC 0x0138
 #define WM_LBUTTONDOWN 0x0201
 #define WM_RBUTTONUP 0x0205
