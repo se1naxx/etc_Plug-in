@@ -238,7 +238,8 @@ static const DumperInfo kInfo = {
 
 static const DumperApi kApi = {
     DUMPER_API_VERSION, sizeof(DumperApi),
-    api_open, api_close, api_dump_rom, api_dump_save, api_dump_clock, api_restore, api_write_flash, api_dump_map, api_write_map
+    api_open, api_close, api_dump_rom, api_dump_save, api_dump_clock, api_restore, api_write_flash, api_dump_map, api_write_map,
+    0   /* rewriteAll: not on this dumper */
 };
 
 DUMPER_EXPORT uint32_t dumper_api_version(void) { return DUMPER_API_VERSION; }
