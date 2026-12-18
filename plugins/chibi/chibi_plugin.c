@@ -38,8 +38,16 @@ struct DumperSession {
 static DumperSession S;
 static int sOpen;
 
-static int io_write(void *c, const uint8_t *b, uint32_t n) { return cdj_port_write(c, b, n); }
-static int io_read(void *c, uint8_t *b, uint32_t cap, uint32_t w) { return cdj_port_read(c, b, cap, w); }
+/* 返事を待たない命令が続くときは、命令と命令の間を少し空ける。
+ * GBxCart RW v1.3 のマイコン（ATmega8515）は受け取りの箱が小さく、続けて速く送るとこぼすことがある。
+ * 読む命令（返事を待つもの）のあとは隙間が自然にできるので、空けない（吸い出しが遅くならないように）。 */
+static int lastWasWrite;
+static int io_write(void *c, const uint8_t *b, uint32_t n) {
+    if (lastWasWrite) cdj_port_sleep_ms(1);
+    lastWasWrite = 1;
+    return cdj_port_write(c, b, n);
+}
+static int io_read(void *c, uint8_t *b, uint32_t cap, uint32_t w) { lastWasWrite = 0; return cdj_port_read(c, b, cap, w); }
 static uint64_t io_now(void *c) { return cdj_port_now_ms(c); }
 
 static int map_err(int r) {
@@ -226,13 +234,12 @@ static int probe_mbc1m(const uint8_t *hdr, int *isM) {
     return GBX_OK;
 }
 
+/* 1 バンク（16KB）を、番地を一度決めてから続けて読む（決め直しの命令を減らす） */
 static int read_bank(const DumperHost *h, uint32_t addr, uint8_t *dst, uint32_t done, uint32_t total) {
-    for (uint32_t o = 0; o < 0x4000; o += 0x1000) {
-        if (h && h->cancelled && h->cancelled(h->user)) return DUMPER_E_CANCELLED;
-        int r = gbx_rom_read(&S.io, addr + o, dst + o, 0x1000);
-        if (r) return fail(h, r, "ROM を読めません");
-        if (h && h->progress) h->progress(h->user, done + o + 0x1000, total);
-    }
+    if (h && h->cancelled && h->cancelled(h->user)) return DUMPER_E_CANCELLED;
+    int r = gbx_rom_read(&S.io, addr, dst, 0x4000);
+    if (r) return fail(h, r, "ROM を読めません");
+    if (h && h->progress) h->progress(h->user, done + 0x4000, total);
     return DUMPER_OK;
 }
 
@@ -549,7 +556,7 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.3.0",
+    "チビ（GBxCart RW v1.3）", "0.3.1",
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH,
     "gb,gbc",
 };
