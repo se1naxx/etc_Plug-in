@@ -121,7 +121,7 @@ int main(void) {
 
     /* W3（形だけ）：ディレクトリの欄 */
     {
-        static uint8_t rec[512], bm[256];
+        static uint8_t rec[512], bm[MUPPI_DIR_TITLE_BYTES];
         for (int i = 0; i < 256; i++) bm[i] = (uint8_t)(i & 1 ? bm[i - 1] : i * 3);
         static const uint8_t sj[] = { 0x83, 0x65, 0x83, 0x67, 0x83, 0x8A, 0x83, 0x58 };   /* テトリス */
         const uint8_t tet[3] = { 0x00, 0x0C, 0x00 };   /* 地図の項目：ROM のみ 32 KB、ブロック 3、セーブなし */
