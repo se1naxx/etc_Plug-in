@@ -386,6 +386,31 @@ static int c_dumpRom(DumperSession *s, const DumperHost *h, const DumperCart *ca
     }
     if ((m == MBC_1 || m == MBC_1M) && !isGbm) { wr(0x4000, 0); wr(0x6000, 0); }
     if (m == MBC_MMM01) gbx_mbc_reset(&S.io);   /* メニューが見える初めの状態に戻す */
+    if (m == MBC_MMM01) {
+        /* 確かめ：読んだ最後の 32KB（メニュー）のヘッダーが、電源を入れたときに見えたヘッダーと同じか。
+         * 違えば、区画の切り替えがうまくいっていない。形だけをログに出す（中身は出さない） */
+        const uint8_t *menu = buf + total - 0x8000 + 0x100;
+        int same = 1;
+        for (uint32_t i = 0x34; i < 0x50; i++) if (menu[i] != hdr[i]) { same = 0; break; }
+        uint32_t half = total / 2, dupHalf = 1;
+        for (uint32_t i = 0; i < half; i++) if (buf[i] != buf[half + i]) { dupHalf = 0; break; }
+        char d[200]; Str t; s_init(&t, d, sizeof d);
+        s_s(&t, "チビ：MMM01 の確かめ：最後の 32KB のヘッダーが電源のときと"); s_s(&t, same ? "同じ" : "違う");
+        s_s(&t, "、前半と後半が"); s_s(&t, dupHalf ? "同じ" : "違う");
+        s_s(&t, "、ヘッダーの ROM の大きさの値 "); s_x2(&t, hdr[0x48]); s_s(&t, "/"); s_x2(&t, menu[0x48]);
+        log1(h, d);
+        uint32_t chunks = total / 0x80000u;
+        for (uint32_t c = 0; c < chunks; c++) {   /* 512KB ずつ、先頭にヘッダーの形があるか */
+            const uint8_t *g = buf + c * 0x80000u + 0x100;
+            s_init(&t, d, sizeof d);
+            s_s(&t, "チビ：区画 "); s_u(&t, c); s_s(&t, " の先頭：種類 "); s_x2(&t, g[0x47]); s_s(&t, "、大きさの値 "); s_x2(&t, g[0x48]);
+            log1(h, d);
+        }
+        if (!same) {
+            log1(h, "チビ：MMM01 の区画の切り替えがうまくいかなかったので、この ROM は渡しません");
+            return DUMPER_E_DEVICE;
+        }
+    }
     if (m == MBC_TAMA5) t5_done();
     if (gbx_stat.retries) {
         char d[120]; Str t; s_init(&t, d, sizeof d);
@@ -694,7 +719,7 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.6.1",
+    "チビ（GBxCart RW v1.3）", "0.6.2",
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH,
     "gb,gbc",
 };
