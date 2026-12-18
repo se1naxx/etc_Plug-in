@@ -37,7 +37,7 @@ wFrame = $C005
 wTmp = $C006            ; 2 bytes
 wBar = $C008            ; 1 while drawing the selected game
 wSrc = $C00A            ; 2 bytes
-wMtmp = $C00C           ; 2 bytes, music only
+wMtmp = $C00C           ; 3 bytes, music only
 wSlot = $C010
 wFirst = $C018
 wNblk = $C020
@@ -935,8 +935,10 @@ dmacode:
     ret
 dmaend:
 
-; ---- music: three streams (pulse 1, pulse 2, wave); events (frames, lo, hi), hi $FF = rest, frames 0 = loop
-wMus = $C060                ; per channel: ptr(2) start(2) timer(1), 8 bytes apart
+; ---- music: three streams (pulse 1, pulse 2, wave); events (frames, gate, lo, hi):
+; the note sounds `gate` frames and is cut; hi $FF = rest; frames 0 = loop
+wMus = $C060                ; per channel: ptr(2) start(2) timer(1) cut(1), 8 bytes apart
+wEnv = $C078                ; NR12, NR22, NR32 of the song
 
 music_init:
     ld a,$80
@@ -983,11 +985,20 @@ music_init:
     ld [hl+],a              ; start hi
     ld a,1
     ld [hl+],a              ; timer
-    inc hl
+    xor a
+    ld [hl+],a              ; cut
     inc hl
     inc hl
     dec b
     jr nz,.c
+    ld hl,wEnv
+    ld b,3
+.e:
+    ld a,[de]
+    ld [hl+],a
+    inc de
+    dec b
+    jr nz,.e
     ret
 
 music_tick:
@@ -1010,12 +1021,19 @@ music_tick:
 ; hl = channel state, c = channel
 chan:
     push hl
-    ld de,4
+    ld de,5
     add hl,de
+    ld a,[hl]               ; cut
+    or a
+    jr z,.nc
     dec [hl]
+    jr nz,.nc
+    call silence
+.nc:
+    dec hl
+    dec [hl]                ; timer
     pop hl
     ret nz
-.ev:
     ld a,[hl+]
     ld e,a
     ld a,[hl-]
@@ -1031,14 +1049,13 @@ chan:
     ld d,a
     dec hl
     dec hl
-    ld a,e
-    ld [hl+],a
-    ld a,d
-    ld [hl-],a
     ld a,[de]
 .ok:
     push hl
     ld b,a                  ; frames
+    inc de
+    ld a,[de]
+    ld [wMtmp+2],a          ; gate
     inc de
     ld a,[de]
     ld [wMtmp],a            ; lo
@@ -1053,14 +1070,17 @@ chan:
     inc hl
     inc hl
     ld [hl],b               ; timer
+    inc hl
+    ld a,[wMtmp+2]
+    ld [hl],a               ; cut
     pop hl
     ld a,[wMtmp+1]
     cp $FF
-    jr z,.rest
+    jr z,silence
     ld a,c
     or a
     jr nz,.n2
-    ld a,$A4
+    ld a,[wEnv]
     ldh [$12],a
     ld a,[wMtmp]
     ldh [$13],a
@@ -1071,7 +1091,7 @@ chan:
 .n2:
     dec a
     jr nz,.n3
-    ld a,$72
+    ld a,[wEnv+1]
     ldh [$17],a
     ld a,[wMtmp]
     ldh [$18],a
@@ -1082,15 +1102,17 @@ chan:
 .n3:
     ld a,$80
     ldh [$1A],a
-    ld a,$40
-    ldh [$1C],a             ; NR32 50%
+    ld a,[wEnv+2]
+    ldh [$1C],a
     ld a,[wMtmp]
     ldh [$1D],a
     ld a,[wMtmp+1]
     or $80
     ldh [$1E],a
     ret
-.rest:
+
+; channel c quiet (DAC off; the next note turns it on again)
+silence:
     ld a,c
     or a
     jr nz,.r2
@@ -1112,8 +1134,10 @@ wavetab:
     db $01,$23,$45,$67,$89,$AB,$CD,$EF,$FE,$DC,$BA,$98,$76,$54,$32,$10
 song_dmg:
     dw canon1, canon2, canon3
+    db ENV_CANON
 song_cgb:
     dw jesu1, jesu2, jesu3
+    db ENV_JESU
 canon1:
     incbin canon1
 canon2:

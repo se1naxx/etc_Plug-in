@@ -325,6 +325,8 @@ def main(lang, path):
     src = '\n'.join('%s = %d' % kv for kv in eq.items()) + '\n' + open(
         os.path.join(os.path.dirname(os.path.abspath(__file__)), 'menu.asm'), encoding='utf-8').read()
     src = src.replace('    LABEL_OAM\n', '\n'.join(lab) + '\n')
+    for name, env in music.ENV.items():
+        src = src.replace('ENV_' + name.upper(), ','.join(str(v) for v in env))
     out = Asm(bins).assemble(src)
 
     rom = bytearray(b'\xFF' * 0x20000)

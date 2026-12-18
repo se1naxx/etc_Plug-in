@@ -9,8 +9,9 @@ or published edition is copied.
   CGB: J. S. Bach, "Jesu, Joy of Man's Desiring" (BWV 147), the opening triplet line
        over a simple bass.
 
-Stream format, per channel: events of 3 bytes (frames, lo, hi); hi = $FF is a rest;
-frames = 0 ends the stream (it loops).
+Stream format, per channel: events of 4 bytes (frames, gate, lo, hi); the note sounds for
+`gate` frames and is then cut, so notes are let go before the next one (phrasing);
+hi = $FF is a rest; frames = 0 ends the stream (it loops).
 """
 
 NAMES = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
@@ -34,15 +35,12 @@ def gbval(m, wave=False):
 
 
 def stream(events, wave=False):
-    """events: list of (note or None, frames)"""
+    """events: list of (note or None, frames, gate)"""
     out = bytearray()
-    for note, frames in events:
-        while frames > 255:
-            out += bytes((255,)) + (bytes((0, 0xFF)) if note is None else enc(note, wave))
-            frames -= 255
-            note = None if note is None else note   # a long note simply retriggers
-        out += bytes((frames,)) + (bytes((0, 0xFF)) if note is None else enc(note, wave))
-    out += bytes((0, 0, 0))
+    for note, frames, gate in events:
+        assert 0 < frames < 256 and 0 < gate <= frames
+        out += bytes((frames, gate)) + (bytes((0, 0xFF)) if note is None else enc(note, wave))
+    out += bytes((0, 0, 0, 0))
     return bytes(out)
 
 
@@ -51,24 +49,32 @@ def enc(note, wave):
     return bytes((x & 0xFF, x >> 8))
 
 
-def seq(notes, frames):
-    return [(n, frames) for n in notes.split()]
+def seq(notes, frames, gate=None):
+    """notes separated by spaces; 'X~' holds a note one more step (tie), '-' is a rest"""
+    out = []
+    for n in notes.split():
+        steps = 1 + n.count('~')
+        n = n.rstrip('~')
+        f = frames * steps
+        g = f - (frames - gate if gate else 0)
+        out.append((None if n == '-' else n, f, f if n == '-' else g))
+    return out
 
 
 # ---------------------------------------------------------------- Canon (DMG)
 Q = 30            # a quarter note, in frames (about 120 per minute)
 E = Q // 2
 CANON_GROUND = 'D3 A2 B2 F#2 G2 D2 G2 A2'
-C1 = seq('F#5 E5 D5 C#5 B4 A4 B4 C#5', Q)
-C2 = seq('D5 C#5 B4 A4 G4 F#4 G4 E4', Q)
-C3 = seq('D4 F#4 A4 G4 F#4 D4 F#4 E4 D4 B3 D4 A4 G4 B4 A4 G4', E)
-C4 = seq('F#4 D4 E4 C#5 D5 F#5 A5 A4 B4 G4 A4 F#4 D4 D5 D5 C#5', E)
+C1 = seq('F#5 E5 D5 C#5 B4 A4 B4 C#5', Q, Q - 3)         # sung, let go just before the next
+C2 = seq('D5 C#5 B4 A4 G4 F#4 G4 E4', Q, Q - 3)
+C3 = seq('D4 F#4 A4 G4 F#4 D4 F#4 E4 D4 B3 D4 A4 G4 B4 A4 G4', E, E - 4)   # lighter, detached
+C4 = seq('F#4 D4 E4 C#5 D5 F#5 A5 A4 B4 G4 A4 F#4 D4 D5 D5 C#5', E, E - 4)
 
 
 def canon():
     v1 = C1 + C2 + C3 + C4
     v2 = C4 + C1 + C2 + C3          # the same lines, two bars later
-    bass = seq(' '.join([CANON_GROUND] * 4), Q)
+    bass = seq(' '.join([CANON_GROUND] * 4), Q, Q - 8)     # the ground, stepped
     return stream(v1), stream(v2), stream(bass, wave=True)
 
 
@@ -81,10 +87,12 @@ JESU_MID = 'B3 B3 E4 D4 D4 C4 D4 E4 F#4 F#4 F#4 F#4'
 
 
 def jesu():
-    v1 = seq(JESU, T)
-    v2 = seq(JESU_MID, 3 * T)
-    bass = seq(JESU_BASS, 3 * T)
+    v1 = seq(JESU, T, T - 3)                # flowing, each note let go a little
+    v2 = seq(JESU_MID, 3 * T, 3 * T - 2)    # held under the line
+    bass = seq(JESU_BASS, 3 * T, 3 * T - 10)
     return stream(v1), stream(v2), stream(bass, wave=True)
 
 
 SONGS = {'canon': canon, 'jesu': jesu}
+# envelope (NRx2) for pulse 1 and pulse 2, wave volume (NR32) per song
+ENV = {'canon': (0xB7, 0x77, 0x40), 'jesu': (0xA7, 0x60, 0x40)}
