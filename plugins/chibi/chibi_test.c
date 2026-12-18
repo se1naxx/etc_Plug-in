@@ -162,6 +162,7 @@ typedef struct Dev {
     int silent;
     uint32_t addr, tsize; uint8_t access, cartMode, wePin; int programmed, failProgram;
     int modeDmg, volt5, mbcResets, reads;
+    int dropAt, dropBig, dropAll;   /* 受け取りこぼしのまね：その回だけ／0x80 より大きいとき／いつも半分しか送らない */
     pthread_t th;
 } Dev;
 
@@ -203,7 +204,11 @@ static void *dev_main(void *arg) {
             d->reads++;
             for (uint32_t i = 0; i < d->tsize && i < sizeof out; i++)
                 out[i] = d->access == GBX_ACCESS_RAM_READ ? cart_read_ram(d->cart, d->addr + i) : cart_read_rom(d->cart, d->addr + i);
-            wrb(d->fd, out, d->tsize);
+            {
+                uint32_t n = d->tsize;
+                if ((d->dropAt && d->reads == d->dropAt) || (d->dropBig && n > 0x80) || d->dropAll) n /= 2;
+                wrb(d->fd, out, n);
+            }
             d->addr += d->tsize;
             break;
         case GBX_CMD_DMG_MMSA_WRITE: {
@@ -396,6 +401,25 @@ static void t_rom_cancel(void) {
     free(buf); A->close(s); dev_stop(&d); free_cart(c);
 }
 
+/* 途中で届かない分があっても、立て直して最後まで正しく読む */
+static void t_rom_recover(int mode) {
+    reset_host();
+    Dev d = { 0 }; Cart *c = new_cart(CART_MBC5, 0x20000, 0x1B, 2, 0, "RECOVER");
+    if (mode == 0) d.dropAt = 12; else if (mode == 1) d.dropBig = 1; else d.dropAll = 1;
+    int rc; DumperSession *s = open_dev(&d, c, &rc);
+    uint8_t *buf = malloc(0x20000); uint32_t size = 0;
+    rc = A->dumpRom(s, &H, 0, buf, 0x20000, &size);
+    if (mode < 2) {
+        CHECK(rc == DUMPER_OK && size == 0x20000 && memcmp(buf, c->rom, 0x20000) == 0, "立て直し%d rc=%d log=%s", mode, rc, allLogs);
+        CHECK(strstr(allLogs, "回読み直しました") != 0, "読み直しをログに出す: %s", allLogs);
+    } else {
+        CHECK(rc != DUMPER_OK, "ずっと足りないなら失敗にする");
+        CHECK(strstr(allLogs, "くわしく：番地 0x") != 0, "どこで止まったかをログに出す: %s", allLogs);
+    }
+    free(buf);
+    A->close(s); dev_stop(&d); free_cart(c);
+}
+
 static void t_save(void) {
     reset_host();
     Dev d = { 0 }; Cart *c = new_cart(CART_MBC5, 0x40000, 0x1B, 3, 3, "SAVE5");
@@ -547,6 +571,7 @@ int main(void) {
     t_rom(CART_GBMEM, 0x100000, 0x19, 5, "NP M-MENU MENU");
     t_rom_badheader();
     t_rom_cancel();
+    t_rom_recover(0); t_rom_recover(1); t_rom_recover(2);
     t_save();
     t_map();
     t_write();

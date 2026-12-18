@@ -14,6 +14,15 @@
 
 #define GBX_BAUD        1000000u
 #define GBX_READ_CHUNK  0x100u
+#define GBX_READ_MIN    0x40u
+#define GBX_READ_LIVES  20u
+
+/* 読み取りの立て直しの記録（ログに出す。中身のバイトは持たない） */
+typedef struct GbxReadStat {
+    uint32_t chunkMax, retries, lastAddr, lastWant, lastGot;
+} GbxReadStat;
+extern GbxReadStat gbx_stat;
+void gbx_stat_reset(void);
 
 /* 送り方・受け方（COM ポートの層を差し込む） */
 typedef struct GbxIo {

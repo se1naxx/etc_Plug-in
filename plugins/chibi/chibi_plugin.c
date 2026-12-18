@@ -59,6 +59,13 @@ static int fail(const DumperHost *h, int r, const char *what) {
     s_s(&s, "チビ："); s_s(&s, what);
     s_s(&s, r == GBX_E_TIMEOUT ? "（GBxCart RW が答えません）" : "（GBxCart RW との通信に失敗しました）");
     log1(h, b);
+    if (r == GBX_E_TIMEOUT && gbx_stat.lastWant) {   /* どこで足りなかったか（中身は書かない） */
+        char d[160]; Str t; s_init(&t, d, sizeof d);
+        s_s(&t, "チビ：くわしく：番地 0x"); s_x2(&t, (uint8_t)(gbx_stat.lastAddr >> 8)); s_x2(&t, (uint8_t)gbx_stat.lastAddr);
+        s_s(&t, "、"); s_u(&t, gbx_stat.lastWant); s_s(&t, " バイトのうち "); s_u(&t, gbx_stat.lastGot);
+        s_s(&t, " バイト届いた、立て直し "); s_u(&t, gbx_stat.retries); s_s(&t, " 回");
+        log1(h, d);
+    }
     return map_err(r);
 }
 
@@ -174,6 +181,7 @@ static int header_ok(const uint8_t *hdr) {   /* hdr はカートの 0x100 から
 /* 準備：ゲームボーイのモード、ヘッダーを読む、チェックサムを確かめる */
 static int prepare(const DumperHost *h, uint8_t *hdr, int *isGbm) {
     char b[160]; Str s;
+    gbx_stat_reset();
     int r = gbx_mode_dmg(&S.io);
     if (r) return fail(h, r, "ゲームボーイのモードにできません");
     *isGbm = 0;
@@ -335,6 +343,12 @@ static int c_dumpRom(DumperSession *s, const DumperHost *h, const DumperCart *ca
     }
     if ((m == MBC_1 || m == MBC_1M) && !isGbm) { wr(0x4000, 0); wr(0x6000, 0); }
     if (m == MBC_MMM01) gbx_mbc_reset(&S.io);   /* メニューが見える初めの状態に戻す */
+    if (gbx_stat.retries) {
+        char d[120]; Str t; s_init(&t, d, sizeof d);
+        s_s(&t, "チビ：途中で "); s_u(&t, gbx_stat.retries); s_s(&t, " 回読み直しました（一度に読む量 ");
+        s_u(&t, gbx_stat.chunkMax); s_s(&t, " バイト）");
+        log1(h, d);
+    }
     *size = total;
     return DUMPER_OK;
 }
@@ -556,7 +570,7 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.3.1",
+    "チビ（GBxCart RW v1.3）", "0.3.2",
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH,
     "gb,gbc",
 };

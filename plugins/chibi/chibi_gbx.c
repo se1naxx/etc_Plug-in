@@ -96,24 +96,64 @@ int gbx_cart_write(const GbxIo *io, uint32_t addr, uint8_t v) {
     return send(io, b, sizeof b);
 }
 
-/* 番地を決めて、0x100 ずつ読む（番地は機械の側で進む） */
-static int read_run(const GbxIo *io, uint32_t addr, uint8_t mode, uint8_t *buf, uint32_t len) {
+/* 途中まで来たら、来た分の数を返す（読み直しの判断に使う） */
+static int recv_some(const GbxIo *io, uint8_t *b, uint32_t n, uint32_t waitMs, uint32_t *got) {
+    uint64_t end = io->now(io->ctx) + waitMs;
+    *got = 0;
+    while (*got < n) {
+        if (io->now(io->ctx) > end) return GBX_E_TIMEOUT;
+        int r = io->read(io->ctx, b + *got, n - *got, 50);
+        if (r < 0) return GBX_E_IO;
+        *got += (uint32_t)r;
+    }
+    return GBX_OK;
+}
+
+GbxReadStat gbx_stat;
+
+static int read_setup(const GbxIo *io, uint32_t addr, uint8_t mode, uint32_t chunk) {
     int r;
-    uint32_t chunk = len < GBX_READ_CHUNK ? len : GBX_READ_CHUNK;
     if ((r = gbx_set_var(io, 2, GBX_VAR16_TRANSFER_SIZE, chunk))) return r;
     if ((r = gbx_set_var(io, 4, GBX_VAR32_ADDRESS, addr))) return r;
-    if ((r = gbx_set_var(io, 1, GBX_VAR8_DMG_ACCESS_MODE, mode))) return r;
+    return gbx_set_var(io, 1, GBX_VAR8_DMG_ACCESS_MODE, mode);
+}
+
+/* 番地を決めて、0x100 ずつ読む（番地は機械の側で進む）。
+ * 途中で足りなかったら、FlashGBX と同じ考え方で立て直す：
+ * 残りを捨てて少し待ち、読む量を半分（64 まで）にして、足りなかった所から決め直す。 */
+static int read_run(const GbxIo *io, uint32_t addr, uint8_t mode, uint8_t *buf, uint32_t len) {
+    int r;
+    uint32_t chunk = len < gbx_stat.chunkMax ? len : gbx_stat.chunkMax;
+    if ((r = read_setup(io, addr, mode, chunk))) return r;
     while (len) {
-        uint32_t n = len < chunk ? len : chunk;
+        uint32_t n = len < chunk ? len : chunk, got = 0;
         if (n != chunk) {
             chunk = n;
             if ((r = gbx_set_var(io, 2, GBX_VAR16_TRANSFER_SIZE, chunk))) return r;
         }
         if ((r = send1(io, GBX_CMD_DMG_CART_READ))) return r;
-        if ((r = recv_exact(io, buf, n, WAIT_READ_MS))) return r;
-        buf += n; len -= n;
+        r = recv_some(io, buf, n, WAIT_READ_MS, &got);
+        if (r == GBX_E_TIMEOUT) {
+            gbx_stat.lastAddr = addr; gbx_stat.lastWant = n; gbx_stat.lastGot = got;
+            if (gbx_stat.retries >= GBX_READ_LIVES) return r;
+            gbx_stat.retries++;
+            uint64_t t = io->now(io->ctx) + 300;
+            while (io->now(io->ctx) < t) drain(io);
+            drain(io);
+            if (gbx_stat.chunkMax > GBX_READ_MIN) gbx_stat.chunkMax >>= 1;
+            chunk = len < gbx_stat.chunkMax ? len : gbx_stat.chunkMax;
+            if ((r = read_setup(io, addr, mode, chunk))) return r;
+            continue;
+        }
+        if (r) return r;
+        buf += n; len -= n; addr += n;
     }
     return GBX_OK;
+}
+
+void gbx_stat_reset(void) {
+    gbx_stat.chunkMax = GBX_READ_CHUNK;
+    gbx_stat.retries = 0; gbx_stat.lastAddr = 0; gbx_stat.lastWant = 0; gbx_stat.lastGot = 0;
 }
 
 int gbx_rom_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len) {
