@@ -269,7 +269,9 @@ static void test_exports(void) {
     CHECK(DUMPER_INFO_HAS(i, systems) && strcmp(i->systems, "gb,gbc") == 0, "systems");
     CHECK(DUMPER_HAS(a, open) && DUMPER_HAS(a, close) && DUMPER_HAS(a, dumpRom) && DUMPER_HAS(a, dumpSave) &&
           DUMPER_HAS(a, dumpClock) && DUMPER_HAS(a, restoreSave) && DUMPER_HAS(a, writeFlash) && DUMPER_HAS(a, dumpMap) && DUMPER_HAS(a, writeMap), "all functions present");
-    CHECK(offsetof(DumperApi, dumpMap) == 64 && offsetof(DumperApi, writeMap) == 72 && sizeof(DumperApi) == 80, "dumpMap は offset 64、writeMap は 72、大きさ 80（★下書き）");
+    CHECK(offsetof(DumperApi, dumpMap) == 64 && offsetof(DumperApi, writeMap) == 72 && offsetof(DumperApi, rewriteAll) == 80 &&
+          sizeof(DumperApi) == 88, "dumpMap は offset 64、writeMap は 72、rewriteAll は 80、大きさ 88");
+    CHECK(!DUMPER_HAS(a, rewriteAll), "この吸い出し機は rewriteAll を持たない（0）");
 }
 
 static void test_open_rules(void) {
