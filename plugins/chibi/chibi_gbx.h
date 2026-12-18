@@ -50,6 +50,12 @@ int gbx_rom_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len);
 /* RAM の側（0xA000〜0xBFFF）を読む。addr は 0xA000 からのずれ */
 int gbx_ram_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len);
 
+/* 機械の変数を決める（size は 1・2・4） */
+int gbx_set_var(const GbxIo *io, uint8_t size, uint32_t key, uint32_t val);
+/* GB メモリのフラッシュに、機械の側から n バイト（128 まで）を書かせる。
+ * 番地（ADDRESS）と長さ（TRANSFER_SIZE）は先に決めておく。返事（01 か 03）を待つ */
+int gbx_mmsa_write(const GbxIo *io, const uint8_t *data, uint32_t n);
+
 /* テスト用：命令の番号（偽の機械が使う） */
 enum {
     GBX_CMD_QUERY_FW_INFO   = 0xA1,
@@ -59,6 +65,7 @@ enum {
     GBX_CMD_DMG_CART_READ   = 0xB1,
     GBX_CMD_DMG_CART_WRITE  = 0xB2,
     GBX_CMD_DMG_MBC_RESET   = 0xB4,
+    GBX_CMD_DMG_MMSA_WRITE  = 0xB7,
     GBX_CMD_OFW_FW_VER      = 0x56,
     GBX_CMD_OFW_PCB_VER     = 0x68,
 };
@@ -68,6 +75,10 @@ enum {
     GBX_VAR16_TRANSFER_SIZE  = 0x00,
     GBX_VAR8_CART_MODE       = 0x00,
     GBX_VAR8_DMG_ACCESS_MODE = 0x01,
+    GBX_VAR8_FLASH_WE_PIN    = 0x04,
+    GBX_VAR8_FLASH_PULSE_RESET = 0x05,
+    GBX_VAR8_FLASH_CMDS_BANK1  = 0x06,
+    GBX_VAR8_FLASH_DOUBLE_DIE  = 0x0A,
     GBX_VAR8_DMG_READ_CS     = 0x08,
     GBX_VAR8_DMG_WRITE_CS    = 0x09,
     GBX_VAR8_DMG_READ_METHOD = 0x0B,

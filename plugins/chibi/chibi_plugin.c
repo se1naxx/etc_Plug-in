@@ -3,9 +3,9 @@
  * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
 /* chibi_plugin.c — チビ（GBxCart RW v1.3 用の吸い出し機プラグイン）。設計は DESIGN.md
  *
- * 段階1〜3：つなぐ、ROM とセーブを読む、GB メモリの地図を読む。どれも読むだけ。
- * カートに送るのは、MBC の切り替えと、GB メモリの窓の命令（読むためのもの）だけ。
- * 書き込み（セーブの書き戻し、フラッシュ、地図）はまだ作っていない。
+ * 段階1〜3：つなぐ、ROM とセーブを読む、GB メモリの地図を読む。
+ * 段階4の一部：GB メモリの空きブロックに書く（W1、writeFlash）。消さない。今 FF の所にだけ書く。
+ * まだないもの：セーブの書き戻し、地図への書き込み（W2）。
  */
 #include "dumper_plugin.h"
 #include "chibi_gbx.h"
@@ -349,12 +349,139 @@ static int c_dumpMap(DumperSession *s, const DumperHost *h, const DumperCart *ca
     return DUMPER_E_DEVICE;
 }
 
+/* ------------------------------------------------------------------ W1：空きブロックに書く */
+
+#define GBM_FREE_START 0x60000u
+#define GBM_SIZE       0x100000u
+#define GBM_PAGE       128u
+
+/* フラッシュの番地のバンクを選び、CPU から見た番地を返す（0x60000 以上なので 0x4000〜0x7FFF 側） */
+static int gbm_select(uint32_t faddr, uint32_t *cpu) {
+    *cpu = 0x4000u + (faddr & 0x3FFFu);
+    return wr(0x2000, (uint8_t)(faddr >> 14));
+}
+
+/* 書く前の準備：WE ピン、/WP をはずす（FlashGBX の UnlockForWriting のうち、地図の保護に触る所は使わない） */
+static int gbm_unlock_for_write(void) {
+    int r = gbx_set_var(&S.io, 1, GBX_VAR8_FLASH_WE_PIN, 0x01);
+    if (!r) r = gbx_set_var(&S.io, 1, GBX_VAR8_FLASH_PULSE_RESET, 0);
+    if (!r) r = gbx_set_var(&S.io, 1, GBX_VAR8_FLASH_DOUBLE_DIE, 0);
+    if (!r) r = gbx_set_var(&S.io, 1, GBX_VAR8_FLASH_CMDS_BANK1, 0);
+    if (!r) r = wr(0x2100, 0x01);
+    if (!r) r = gbm_open_window();
+    if (!r) r = wr(0x0120, 0x0A);
+    if (!r) r = wr(0x0125, 0x62);
+    if (!r) r = wr(0x0126, 0x04);
+    if (!r) r = wr(0x013F, 0xA5);
+    if (!r) r = gbm_win(0x02, 0, 0);
+    if (!r) r = wr(0x2100, 0x01);
+    return r;
+}
+
+/* 128 バイトを1ページ書いて、終わるのを待つ */
+static int gbm_write_page(uint32_t faddr, const uint8_t *data, uint32_t waitMs) {
+    uint32_t cpu;
+    uint8_t bank = (uint8_t)(faddr >> 14);
+    int r = gbm_select(faddr, &cpu);
+    if (!r) r = gbx_set_var(&S.io, 2, GBX_VAR16_TRANSFER_SIZE, GBM_PAGE);
+    if (!r) r = gbx_set_var(&S.io, 4, GBX_VAR32_ADDRESS, cpu);
+    if (!r) r = gbm_open_window();
+    if (!r) r = wr(0x2100, 0x01);
+    if (!r) r = gbm_flash_cmd(0x5555, 0xAA);
+    if (!r) r = gbm_flash_cmd(0x2AAA, 0x55);
+    if (!r) r = gbm_flash_cmd(0x5555, 0xA0);
+    if (!r) r = wr(0x2100, bank);
+    if (!r) r = gbm_win(0x10, 0, 0);
+    if (!r) r = gbm_win(0x08, 0, 0);
+    if (!r) r = gbx_mmsa_write(&S.io, data, GBM_PAGE);
+    if (r) return r;
+    /* 状態を読む：bit7 が立てば終わり */
+    if ((r = wr(cpu + GBM_PAGE - 1, 0xFF))) return r;
+    uint64_t end = S.io.now(S.io.ctx) + waitMs;
+    for (;;) {
+        uint8_t sr;
+        if ((r = gbx_rom_read(&S.io, cpu + GBM_PAGE - 1, &sr, 1))) return r;
+        if (sr & 0x80) return GBX_OK;
+        if (S.io.now(S.io.ctx) > end) return GBX_E_TIMEOUT;
+        cdj_port_sleep_ms(1);
+    }
+}
+
+static int all_ff(const uint8_t *b, uint32_t n) { for (uint32_t i = 0; i < n; i++) if (b[i] != 0xFF) return 0; return 1; }
+
+static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart *cart,
+                        uint32_t start, const uint8_t *data, uint32_t size, uint32_t *written) {
+    uint8_t hdr[0x50], cur[GBM_PAGE];
+    int isGbm, r;
+    (void)cart;
+    *written = 0;
+    if (s != &S || !sOpen) return DUMPER_E_NO_DEVICE;
+    if (!data || size == 0 || size % GBM_PAGE || start % GBM_PAGE ||
+        start < GBM_FREE_START || start > GBM_SIZE || size > GBM_SIZE - start) {
+        log1(h, "チビ：書く範囲が空きブロック（0x60000〜0xFFFFF、128 バイト単位）の外です。何も書きません");
+        return DUMPER_E_UNSUPPORTED;
+    }
+    if ((r = prepare(h, hdr, &isGbm))) return r;
+    if (!isGbm) { log1(h, "チビ：GB メモリカートリッジではないので書きません"); return DUMPER_E_UNSUPPORTED; }
+
+    /* 先に全部を読んで、FF 以外があれば何も書かない（消さない約束）。
+     * もう同じ中身が入っているページと、書く中身が全部 FF のページは書かない（skip に印） */
+    static uint8_t skip[(GBM_SIZE - GBM_FREE_START) / GBM_PAGE / 8];
+    for (uint32_t i = 0; i < sizeof skip; i++) skip[i] = 0;
+    for (uint32_t o = 0; o < size; o += GBM_PAGE) {
+        uint32_t cpu, pg = o / GBM_PAGE;
+        if ((r = gbm_select(start + o, &cpu)) || (r = gbx_rom_read(&S.io, cpu, cur, GBM_PAGE)))
+            return fail(h, r, "書く前の確かめができません");
+        int same = 1;
+        for (uint32_t i = 0; i < GBM_PAGE; i++) if (cur[i] != data[o + i]) { same = 0; break; }
+        if (same || all_ff(data + o, GBM_PAGE)) { skip[pg >> 3] |= (uint8_t)(1u << (pg & 7)); if (same) continue; }
+        if (!all_ff(cur, GBM_PAGE)) {
+            char b[128]; Str t; s_init(&t, b, sizeof b);
+            s_s(&t, "チビ：書く場所が空いていません（0x"); s_x2(&t, (uint8_t)((start + o) >> 16));
+            s_x2(&t, (uint8_t)((start + o) >> 8)); s_x2(&t, (uint8_t)(start + o)); s_s(&t, "）。何も書きません");
+            log1(h, b);
+            return DUMPER_E_UNSUPPORTED;
+        }
+    }
+
+    if ((r = gbm_unlock_for_write())) return fail(h, r, "書く準備ができません");
+    uint32_t done = 0;
+    int stop = 0;
+    for (uint32_t o = 0; o < size; o += GBM_PAGE) {
+        if (h && h->cancelled && h->cancelled(h->user)) { stop = DUMPER_E_CANCELLED; break; }
+        uint32_t pg = o / GBM_PAGE;
+        if (!(skip[pg >> 3] & (1u << (pg & 7))) && (r = gbm_write_page(start + o, data + o, 1000))) { stop = fail(h, r, "書けません"); break; }
+        done = o + GBM_PAGE;
+        if (h && h->progress) h->progress(h->user, done, size);
+    }
+    /* 読み出しの状態に戻してから、書いた所を読み戻して確かめる */
+    wr(0x4000 + 0x3FFF, 0xF0);
+    if ((r = gbm_enable_full())) return fail(h, r, "読み出しの状態に戻せません");
+    for (uint32_t o = 0; o < done; o += GBM_PAGE) {
+        uint32_t cpu;
+        if ((r = gbm_select(start + o, &cpu)) || (r = gbx_rom_read(&S.io, cpu, cur, GBM_PAGE))) return fail(h, r, "読み戻しができません");
+        for (uint32_t i = 0; i < GBM_PAGE; i++)
+            if (cur[i] != data[o + i]) {
+                char b[128]; Str t; s_init(&t, b, sizeof b);
+                s_s(&t, "チビ：読み戻しが合いません（0x"); s_x2(&t, (uint8_t)((start + o + i) >> 16));
+                s_x2(&t, (uint8_t)((start + o + i) >> 8)); s_x2(&t, (uint8_t)(start + o + i)); s_s(&t, "）。ここで止めます");
+                log1(h, b);
+                *written = o;
+                return DUMPER_E_DEVICE;
+            }
+    }
+    *written = done;
+    if (stop) return stop;
+    log1(h, "チビ：書いて、読み戻しも合いました");
+    return DUMPER_OK;
+}
+
 /* ------------------------------------------------------------------ 口 */
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.1.0",
-    DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP,
+    "チビ（GBxCart RW v1.3）", "0.2.0",
+    DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH,
     "gb,gbc",
 };
 
@@ -363,7 +490,7 @@ static const DumperApi kApi = {
     c_open, c_close, c_dumpRom, c_dumpSave,
     0,   /* dumpClock：まだ */
     0,   /* restoreSave：まだ（段階2の最後に別に確かめる） */
-    0,   /* writeFlash：段階4（別に決める） */
+    c_writeFlash,   /* W1：空きブロックに書く（消さない） */
     c_dumpMap,
     0,   /* writeMap：段階4（別に決める） */
 };

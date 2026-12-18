@@ -61,7 +61,7 @@ int gbx_info_supported(const GbxInfo *inf) {
     return inf->pcb == 4 && inf->ofw == 0 && inf->cfwId == 'L' && inf->fwVer == 1;
 }
 
-static int set_var(const GbxIo *io, uint8_t size, uint32_t key, uint32_t val) {
+int gbx_set_var(const GbxIo *io, uint8_t size, uint32_t key, uint32_t val) {
     uint8_t b[10];
     b[0] = GBX_CMD_SET_VARIABLE; b[1] = size;
     be32(b + 2, key); be32(b + 6, val);
@@ -73,15 +73,15 @@ int gbx_mode_dmg(const GbxIo *io) {
     uint8_t ack;
     if ((r = send1(io, GBX_CMD_SET_MODE_DMG))) return r;
     if ((r = send1(io, GBX_CMD_SET_VOLTAGE_5V))) return r;
-    if ((r = set_var(io, 1, GBX_VAR8_DMG_READ_METHOD, 1))) return r;
-    if ((r = set_var(io, 1, GBX_VAR8_CART_MODE, 1))) return r;
-    if ((r = set_var(io, 4, GBX_VAR32_ADDRESS, 0))) return r;
+    if ((r = gbx_set_var(io, 1, GBX_VAR8_DMG_READ_METHOD, 1))) return r;
+    if ((r = gbx_set_var(io, 1, GBX_VAR8_CART_MODE, 1))) return r;
+    if ((r = gbx_set_var(io, 4, GBX_VAR32_ADDRESS, 0))) return r;
     /* MBC を初めの状態に戻す。これだけは返事を待つ（FlashGBX も待つ） */
     if ((r = send1(io, GBX_CMD_DMG_MBC_RESET))) return r;
     if ((r = recv_exact(io, &ack, 1, WAIT_READ_MS))) return r;
     if (ack != 0x01 && ack != 0x03) return GBX_E_BADREPLY;
-    if ((r = set_var(io, 1, GBX_VAR8_DMG_READ_CS, 0))) return r;
-    return set_var(io, 1, GBX_VAR8_DMG_WRITE_CS, 0);
+    if ((r = gbx_set_var(io, 1, GBX_VAR8_DMG_READ_CS, 0))) return r;
+    return gbx_set_var(io, 1, GBX_VAR8_DMG_WRITE_CS, 0);
 }
 
 int gbx_cart_write(const GbxIo *io, uint32_t addr, uint8_t v) {
@@ -94,14 +94,14 @@ int gbx_cart_write(const GbxIo *io, uint32_t addr, uint8_t v) {
 static int read_run(const GbxIo *io, uint32_t addr, uint8_t mode, uint8_t *buf, uint32_t len) {
     int r;
     uint32_t chunk = len < GBX_READ_CHUNK ? len : GBX_READ_CHUNK;
-    if ((r = set_var(io, 2, GBX_VAR16_TRANSFER_SIZE, chunk))) return r;
-    if ((r = set_var(io, 4, GBX_VAR32_ADDRESS, addr))) return r;
-    if ((r = set_var(io, 1, GBX_VAR8_DMG_ACCESS_MODE, mode))) return r;
+    if ((r = gbx_set_var(io, 2, GBX_VAR16_TRANSFER_SIZE, chunk))) return r;
+    if ((r = gbx_set_var(io, 4, GBX_VAR32_ADDRESS, addr))) return r;
+    if ((r = gbx_set_var(io, 1, GBX_VAR8_DMG_ACCESS_MODE, mode))) return r;
     while (len) {
         uint32_t n = len < chunk ? len : chunk;
         if (n != chunk) {
             chunk = n;
-            if ((r = set_var(io, 2, GBX_VAR16_TRANSFER_SIZE, chunk))) return r;
+            if ((r = gbx_set_var(io, 2, GBX_VAR16_TRANSFER_SIZE, chunk))) return r;
         }
         if ((r = send1(io, GBX_CMD_DMG_CART_READ))) return r;
         if ((r = recv_exact(io, buf, n, WAIT_READ_MS))) return r;
@@ -115,9 +115,18 @@ int gbx_rom_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len) {
 }
 
 int gbx_ram_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len) {
-    int r = set_var(io, 1, GBX_VAR8_DMG_READ_CS, 1);
+    int r = gbx_set_var(io, 1, GBX_VAR8_DMG_READ_CS, 1);
     if (r) return r;
     r = read_run(io, 0xA000u + addr, GBX_ACCESS_RAM_READ, buf, len);
-    int r2 = set_var(io, 1, GBX_VAR8_DMG_READ_CS, 0);
+    int r2 = gbx_set_var(io, 1, GBX_VAR8_DMG_READ_CS, 0);
     return r ? r : r2;
+}
+
+int gbx_mmsa_write(const GbxIo *io, const uint8_t *data, uint32_t n) {
+    int r;
+    uint8_t ack;
+    if ((r = send1(io, GBX_CMD_DMG_MMSA_WRITE))) return r;
+    if ((r = send(io, data, n))) return r;
+    if ((r = recv_exact(io, &ack, 1, WAIT_READ_MS))) return r;
+    return (ack == 0x01 || ack == 0x03) ? GBX_OK : GBX_E_BADREPLY;
 }
