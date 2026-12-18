@@ -1,6 +1,11 @@
 ; SPDX-License-Identifier: MIT
 ; Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
 ; Muppi menu, bank 0. Assembled by sm83asm.py (build_menu.py puts the layout constants above).
+;
+; The game list is a small bitmap (14 x 8 tiles, column by column) so the 7 games sit
+; 9 dots apart, with the highlight bar drawn into the bitmap itself. VRAM is written only
+; when the PPU lets it (vput waits for mode 0/1 with interrupts off), so drawing can run
+; at any time; the music runs in the vblank interrupt and never waits for drawing.
 
 ; ---- hardware
 rP1 = $00
@@ -29,9 +34,10 @@ wOld = $C002
 wPrev = $C003
 wRepeat = $C004
 wFrame = $C005
-wTmp = $C006
-wStride = $C009         ; rows between games: 2 when 4 or fewer, else 1
-wDirty = $C008          ; bit 0 rows+info+cursor, bit 1 boxes, bit 2 dots (one per vblank)
+wTmp = $C006            ; 2 bytes
+wBar = $C008            ; 1 while drawing the selected game
+wSrc = $C00A            ; 2 bytes
+wMtmp = $C00C           ; 2 bytes, music only
 wSlot = $C010
 wFirst = $C018
 wNblk = $C020
@@ -47,6 +53,7 @@ hScroll = $FFA2
 hStub = $FFB0
 
 MAP = $9800
+BMP = $8800             ; list bitmap: column j at BMP + j*128, dot line y at + 2*y
 
 org $0040
     jp vblank
@@ -75,10 +82,7 @@ start:
     xor a
     ldh [rLCDC],a
     ldh [rIF],a
-    ld a,$80
-    ldh [rNR52],a           ; sound on (music later)
 
-    ; tiles
     ld hl,$9000
     ld de,bgtiles
     ld bc,2048
@@ -91,7 +95,6 @@ start:
     ld de,objtiles
     ld bc,OBJ_N*16
     call copy
-    ; map
     ld hl,MAP
     ld de,bgmap
     ld bc,18*32
@@ -138,7 +141,6 @@ start:
     ld a,$E0
     ldh [rOBP1],a
 
-    ; OAM shadow and the DMA routine
     ld hl,wOAM
     ld b,160
     xor a
@@ -174,7 +176,6 @@ start:
     jr nz,.od
 .oamc:
 
-    ; clear variables
     ld hl,$C000
     ld b,$80
     xor a
@@ -186,21 +187,30 @@ start:
     ld [wBlkUsed],a         ; block 0 is the menu
 
     call readlist
-    ld a,[wCount]
-    cp 5
-    ld a,2
-    jr c,.st
-    dec a
-.st:
-    ld [wStride],a
-    call drawlist
-    call music_init
-    xor a
-    ld [wSel],a
-    ld [wOld],a
+    call drawlabels
     ld a,[wCount]
     or a
-    call nz,drawall
+    jr z,.nog
+    ld c,0
+.g:
+    xor a
+    ld [wBar],a
+    ld a,c
+    or a
+    jr nz,.g1
+    inc a
+    ld [wBar],a             ; game 0 starts selected
+.g1:
+    push bc
+    call drawgame
+    pop bc
+    inc c
+    ld a,[wCount]
+    cp c
+    jr nz,.g
+    call drawinfo
+.nog:
+    call music_init
 
     ld a,TICK_ROW*8
     ldh [rLYC],a
@@ -223,62 +233,64 @@ main:
     jr z,main
     xor a
     ldh [hVbl],a
-    call stage              ; VRAM work first, while the vblank lasts
-    call music_tick
+    ld a,[wFrame]
+    inc a
+    ld [wFrame],a
+    and 1
+    jr nz,.nt
+    ldh a,[hScroll]
+    inc a
+    ldh [hScroll],a
+.nt:
     call joypad             ; b = pressed now (with repeat for up/down)
     ld a,[wCount]
     or a
-    jr z,.tick
+    jr z,main
+    ld a,[wSel]
+    ld d,a
     bit 6,b
     jr z,.nup
-    ld a,[wSel]
     or a
     jr z,.nup
-    ld [wOld],a
-    dec a
-    ld [wSel],a
-    ld a,7
-    ld [wDirty],a
-    jr .tick
+    dec d
 .nup:
     bit 7,b
     jr z,.ndn
     ld a,[wCount]
     dec a
-    ld c,a
-    ld a,[wSel]
-    cp c
-    jr nc,.ndn
-    ld [wOld],a
-    inc a
-    ld [wSel],a
-    ld a,7
-    ld [wDirty],a
-    jr .tick
+    cp d
+    jr z,.ndn
+    inc d
 .ndn:
+    ld a,[wSel]
+    cp d
+    jr z,.nmove
+    ld [wOld],a
+    ld a,d
+    ld [wSel],a
+    call drawsel
+    jr main
+.nmove:
     ld a,b
     and $09                 ; A or START
-    jr z,.tick
+    jr z,main
     jp launch
-.tick:
-    ld a,[wFrame]
-    inc a
-    ld [wFrame],a
-    and 1
-    jr nz,main
-    ldh a,[hScroll]
-    inc a
-    ldh [hScroll],a
-    jr main
 
 ; ---- interrupts
 vblank:
     push af
+    push bc
+    push de
+    push hl
     call hDMA
     xor a
     ldh [rSCX],a
     inc a
     ldh [hVbl],a
+    call music_tick
+    pop hl
+    pop de
+    pop bc
     pop af
     reti
 stat:
@@ -287,6 +299,45 @@ stat:
     ldh [rSCX],a
     pop af
     reti
+
+; ---- VRAM writes that wait for the PPU: [hl] = a (vput), attribute bank (vputa)
+vput:
+    di
+    push af
+.w:
+    ldh a,[rSTAT]
+    and 2
+    jr nz,.w
+    pop af
+    ld [hl],a
+    ei
+    ret
+vputa:
+    di
+    push af
+.w:
+    ldh a,[rSTAT]
+    and 2
+    jr nz,.w
+    ld a,1
+    ldh [rVBK],a
+    pop af
+    ld [hl],a
+    push af
+    xor a
+    ldh [rVBK],a
+    pop af
+    ei
+    ret
+; copy b bytes from de to hl with vput
+vcopy:
+    ld a,[de]
+    call vput
+    inc hl
+    inc de
+    dec b
+    jr nz,vcopy
+    ret
 
 ; ---- joypad: b = newly pressed (A B Sel Start R L U D = bits 0..7); up/down repeat
 joypad:
@@ -335,7 +386,7 @@ joypad:
     ld [wRepeat],a
     ret
 
-; ---- read the name list (bank 7 = flash $1C000) into the tables and VRAM (LCD off)
+; ---- read the name list (bank 7 = flash $1C000) into the tables
 readlist:
     ld a,7
     ld [$2000],a
@@ -449,34 +500,6 @@ readlist:
 .msx:
     pop hl
     pop bc
-    ; title picture: record + $3F, TITLE_TILES tiles -> $8800 + e * TITLE_TILES * 16
-    push bc
-    ld a,l
-    and $00
-    add a,$3F
-    ld l,a                  ; hl = record + $3F (record is $200-aligned)
-    push hl
-    ld hl,$8800
-    ld a,e
-    or a
-    jr z,.t0
-    ld bc,TITLE_TILES*16
-.tm:
-    add hl,bc
-    dec a
-    jr nz,.tm
-.t0:
-    ld d,h
-    ld e,l
-    pop hl
-    ld b,TITLE_TILES*16
-.tc:
-    ld a,[hl+]
-    ld [de],a
-    inc de
-    dec b
-    jr nz,.tc
-    pop bc
     ld a,[wCount]
     inc a
     ld [wCount],a
@@ -489,57 +512,16 @@ readlist:
     ld [$2000],a
     ret
 
-; ---- list rows: titles and the info labels (LCD off)
-drawlist:
+; ---- the info labels (or the "no games" line)
+drawlabels:
     ld a,[wCount]
     or a
     jr nz,.have
-    ld hl,MAP+LIST_ROW0*32+2
+    ld hl,MAP+LIST_MSG_ROW*32+2
     ld de,empty
     ld bc,EMPTY_N
     jp copy
 .have:
-    ld c,0                  ; k
-.row:
-    call rowaddr            ; hl = MAP + (LIST_ROW0+k)*32
-    push hl
-    ld de,BADGE_COL
-    add hl,de
-    ld a,c
-    add a,badge&255
-    ld e,a
-    ld a,0
-    adc a,badge>>8
-    ld d,a
-    ld a,[de]
-    ld [hl],a
-    pop hl
-    ld de,TITLE_COL
-    add hl,de
-    ; first tile id = TITLE0 + k*TITLE_TILES
-    ld a,c
-    ld b,a
-    xor a
-.mul:
-    inc b
-    dec b
-    jr z,.md
-    add a,TITLE_TILES
-    dec b
-    jr .mul
-.md:
-    add a,TITLE0
-    ld b,TITLE_TILES
-.tl:
-    ld [hl+],a
-    inc a
-    dec b
-    jr nz,.tl
-    inc c
-    ld a,[wCount]
-    cp c
-    jr nz,.row
-    ; labels of the info line
     ld hl,MAP+INFO_ROW*32+INFO_LB
     ld de,lab_b
     ld bc,LAB_B_N
@@ -549,41 +531,143 @@ drawlist:
     ld bc,LAB_S_N
     jp copy
 
-; hl = MAP + (LIST_ROW0 + c) * 32
-rowaddr:
-    call rowof
-    add a,LIST_ROW0
-    ld l,a
-    ld h,0
-    add hl,hl
-    add hl,hl
-    add hl,hl
-    add hl,hl
-    add hl,hl
-    ld de,MAP
+; ---- draw game c into the list bitmap (9 dot lines at y = c*9); wBar = 1 draws the bar
+drawgame:
+    ld a,7
+    ld [$2000],a
+    ; source record: $4000 + slot*$200 + $3F
+    ld e,c
+    ld d,0
+    ld hl,wSlot
     add hl,de
-    ret
-
-; a = c * stride
-rowof:
-    ld a,[wStride]
-    dec a
-    ld a,c
-    ret z
+    ld a,[hl]
     add a,a
+    add a,$40
+    ld [wSrc+1],a
+    ld a,$3F
+    ld [wSrc],a
+    ; y*2 = c*18 -> e
+    ld a,c
+    add a,a
+    ld e,a
+    add a,a
+    add a,a
+    add a,a
+    add a,e
+    ld e,a                  ; e = 2*9*c
+    ld b,0                  ; column j
+.col:
+    ; hl = BMP + j*128 + e
+    ld a,b
+    rrca                    ; j*128: high byte j/2, low (j&1)*128
+    and $80
+    add a,e
+    ld l,a
+    ld a,b
+    srl a
+    add a,BMP>>8
+    ld h,a
+    ; de' = source tile for this column
+    push bc
+    push de
+    ld a,b
+    or a
+    jr nz,.c1
+    ; badge digit c+1
+    ld a,c
+    swap a
+    add a,bdig&255
+    ld e,a
+    ld a,0
+    adc a,bdig>>8
+    ld d,a
+    jr .src
+.c1:
+    cp 1
+    jr nz,.c2
+    ld de,zero16
+    jr .src
+.c2:
+    sub 2
+    swap a                  ; (j-2)*16, j < LIST_COLS
+    ld e,a
+    ld a,[wSrc]
+    add a,e
+    ld e,a
+    ld a,[wSrc+1]
+    adc a,0
+    ld d,a
+.src:
+    ; line 0: empty (or bar)
+    ld a,[wBar]
+    or a
+    jr z,.l0
+    ld a,$FF
+.l0:
+    call vput
+    inc hl
+    xor a
+    call vput
+    inc hl
+    ld b,8
+.ln:
+    inc de
+    ld a,[de]               ; hi
+    ld c,a
+    dec de
+    ld a,[wBar]
+    or a
+    ld a,[de]               ; lo
+    jr z,.nb
+    ld a,c
+    cpl
+    push hl
+    ld h,d
+    ld l,e
+    or [hl]
+    pop hl
+.nb:
+    call vput
+    inc hl
+    ld a,c
+    call vput
+    inc hl
+    inc de
+    inc de
+    dec b
+    jr nz,.ln
+    pop de
+    pop bc
+    inc b
+    ld a,b
+    cp LIST_COLS
+    jr nz,.col
+    ld a,1
+    ld [$2000],a
     ret
 
-; ---- selection: rows old/new, info line, boxes, dots, cursor
+; ---- selection changed: old row without the bar, new row with it, then the rest
 drawsel:
-    ld a,[wCount]
-    or a
-    ret z
+    xor a
+    ld [wBar],a
     ld a,[wOld]
     ld c,a
-    call drawrow
+    call drawgame
+    ld a,1
+    ld [wBar],a
     ld a,[wSel]
     ld c,a
-    call drawrow
+    call drawgame
+drawinfo:
+    ; cursor sprite (OAM 4): y = 16 + LIST_Y0 + sel*9 + 1
+    ld a,[wSel]
+    ld c,a
+    add a,a
+    add a,a
+    add a,a
+    add a,c
+    add a,16+LIST_Y0
+    ld [wOAM+4*4],a
     ; info: blocks
     ld a,[wSel]
     ld e,a
@@ -596,34 +680,30 @@ drawsel:
     ld c,[hl]               ; count
     ld hl,MAP+INFO_ROW*32+INFO_B0
     ld a,b
-    add a,digits&255
-    push hl
-    ld l,a
-    ld h,digits>>8
-    ld a,[hl]
-    pop hl
-    ld [hl+],a
+    call digit
+    call vput
+    inc hl
     ld a,c
     cp 1
     jr nz,.range
-    ld a,T_BLANK
-    ld [hl+],a
-    ld [hl+],a
+    ld a,T_IBLANK
+    call vput
+    inc hl
+    call vput
     jr .save
 .range:
     ld a,T_DASH
-    ld [hl+],a
+    call vput
+    inc hl
     ld a,b
     add a,c
     dec a
-    push hl
-    add a,digits&255
-    ld l,a
-    ld h,digits>>8
-    ld a,[hl]
-    pop hl
-    ld [hl+],a
+    call digit
+    call vput
 .save:
+    ld a,[wSel]
+    ld e,a
+    ld d,0
     ld hl,wBsize
     add hl,de
     ld a,[hl]               ; 0..16
@@ -638,108 +718,19 @@ drawsel:
     ld d,h
     ld e,l
     ld hl,MAP+INFO_ROW*32+INFO_S0
-    ld bc,5
-    call copy
-    ; cursor sprite (OAM 4): y = (LIST_ROW0+sel)*8+16, x = 18*8+8
-    ld a,[wSel]
-    ld c,a
-    call rowof
-    add a,LIST_ROW0
-    add a,a
-    add a,a
-    add a,a
-    add a,16
-    ld [wOAM+4*4],a
-    ret
-
-drawall:
-    call drawsel
+    ld b,5
+    call vcopy
     call drawboxes
     jp drawdots
 
-stage:
-    ld a,[wDirty]
-    or a
-    ret z
-    ld a,[wCount]
-    or a
-    jr nz,.go
-    xor a
-    ld [wDirty],a
-    ret
-.go:
-    ld a,[wDirty]
-    bit 0,a
-    jr z,.s1
-    res 0,a
-    ld [wDirty],a
-    jp drawsel
-.s1:
-    bit 1,a
-    jr z,.s2
-    res 1,a
-    ld [wDirty],a
-    jp drawboxes
-.s2:
-    res 2,a
-    ld [wDirty],a
-    jp drawdots
-
-; draw row c: badge tile; on CGB the row's palette
-drawrow:
-    ld a,[wCount]
-    cp c
-    ret z
-    ret c
-    push bc
-    call rowaddr
-    ld de,BADGE_COL
-    add hl,de
-    ld a,[wSel]
-    cp c
-    ld de,badge
-    jr nz,.nb
-    ld de,badge_sel
-.nb:
-    ld a,e
-    add a,c
-    ld e,a
-    ld a,d
-    adc a,0
-    ld d,a
-    ld a,[de]
-    ld [hl],a
-    ldh a,[hIsCGB]
-    or a
-    jr z,.done
-    pop bc
-    push bc
-    call rowaddr
-    inc hl                  ; col 1
-    ld a,1
-    ldh [rVBK],a
-    ld a,[wSel]
-    cp c
-    ld b,PAL_PANEL
-    ld c,PAL_PANEL
-    jr nz,.np
-    ld b,PAL_HL
-    ld c,PAL_RED
-.np:
-    ld a,b
-    ld [hl+],a              ; col 1
-    ld a,c
-    ld [hl+],a              ; col 2 badge
-    ld a,b
-    ld e,16                 ; cols 3..18
-.pa:
-    ld [hl+],a
-    dec e
-    jr nz,.pa
-    xor a
-    ldh [rVBK],a
-.done:
-    pop bc
+; a = digit tile for 0..9
+digit:
+    push hl
+    add a,digits&255
+    ld l,a
+    ld h,digits>>8
+    ld a,[hl]
+    pop hl
     ret
 
 ; boxes: block 0..7 at BOX_ROW, 2 tiles each from BOX_COL
@@ -760,7 +751,6 @@ drawboxes:
     ld c,0                  ; block
     ld hl,MAP+BOX_ROW*32+BOX_COL
 .b:
-    ; state in d: 0 free 1 used 2 sel
     ld d,0
     push hl
     ld a,c
@@ -797,21 +787,19 @@ drawboxes:
     ld a,T_BOXS_L
     ld e,PAL_SEL
 .put:
-    ld [hl+],a
+    call vput
+    inc hl
     inc a
-    ld [hl-],a
+    call vput
     ldh a,[hIsCGB]
     or a
     jr z,.np
-    ld a,1
-    ldh [rVBK],a
     ld a,e
-    ld [hl+],a
-    ld [hl-],a
-    xor a
-    ldh [rVBK],a
-.np:
+    call vputa
+    dec hl
+    call vputa
     inc hl
+.np:
     inc hl
     inc c
     ld a,c
@@ -873,15 +861,12 @@ drawdots:
     ld a,T_DOTS
     ld e,PAL_SEL
 .put:
-    ld [hl],a
+    call vput
     ldh a,[hIsCGB]
     or a
     jr z,.np
-    ld a,1
-    ldh [rVBK],a
-    ld [hl],e
-    xor a
-    ldh [rVBK],a
+    ld a,e
+    call vputa
 .np:
     inc hl
     inc c
@@ -1056,10 +1041,10 @@ chan:
     ld b,a                  ; frames
     inc de
     ld a,[de]
-    ld [wTmp],a             ; lo
+    ld [wMtmp],a            ; lo
     inc de
     ld a,[de]
-    ld [wTmp+1],a           ; hi
+    ld [wMtmp+1],a          ; hi
     inc de
     ld a,e
     ld [hl+],a
@@ -1069,7 +1054,7 @@ chan:
     inc hl
     ld [hl],b               ; timer
     pop hl
-    ld a,[wTmp+1]
+    ld a,[wMtmp+1]
     cp $FF
     jr z,.rest
     ld a,c
@@ -1077,9 +1062,9 @@ chan:
     jr nz,.n2
     ld a,$A4
     ldh [$12],a
-    ld a,[wTmp]
+    ld a,[wMtmp]
     ldh [$13],a
-    ld a,[wTmp+1]
+    ld a,[wMtmp+1]
     or $80
     ldh [$14],a
     ret
@@ -1088,9 +1073,9 @@ chan:
     jr nz,.n3
     ld a,$72
     ldh [$17],a
-    ld a,[wTmp]
+    ld a,[wMtmp]
     ldh [$18],a
-    ld a,[wTmp+1]
+    ld a,[wMtmp+1]
     or $80
     ldh [$19],a
     ret
@@ -1099,9 +1084,9 @@ chan:
     ldh [$1A],a
     ld a,$40
     ldh [$1C],a             ; NR32 50%
-    ld a,[wTmp]
+    ld a,[wMtmp]
     ldh [$1D],a
-    ld a,[wTmp+1]
+    ld a,[wMtmp+1]
     or $80
     ldh [$1E],a
     ret
@@ -1163,23 +1148,23 @@ oaminit:
     db 16+1, 8+12, 1, 0
     db 16+9, 8+4, 2, 1
     db 16+9, 8+12, 3, 1
-    db 0, 8+18*8, 4, 2          ; cursor (y set by drawsel)
+    db 0, 8+17*8+1, 4, 2        ; cursor (y set by drawinfo)
     LABEL_OAM
 oamend:
 
 align 256
 digits:
     incbin digits
-badge:
-    incbin badge
-badge_sel:
-    incbin badge_sel
+savetxt:
+    incbin savetxt
+bdig:
+    incbin bdig
+zero16:
+    ds 16
 lab_b:
     incbin lab_b
 lab_s:
     incbin lab_s
-savetxt:
-    incbin savetxt
 empty:
     incbin empty
 tick:

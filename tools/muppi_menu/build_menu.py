@@ -22,17 +22,20 @@ from gfx import C, BG_PALS, OBJ_PALS  # noqa: E402
 from sm83asm import Asm  # noqa: E402
 import music  # noqa: E402
 
-PAL_BG, PAL_HEAD, PAL_PANEL, PAL_HL, PAL_RED, PAL_TICK, PAL_USED, PAL_SEL = range(8)
+PAL_BG, PAL_HEAD, PAL_PANEL, PAL_LIST, PAL_RED, PAL_TICK, PAL_USED, PAL_SEL = range(8)
 BG_PALS[:] = [
     [C['bg'], C['bg2'], C['ink2'], C['ink']],
     [C['white'], C['band'], C['band2'], C['edge']],
     [C['panel'], C['panel2'], C['ink2'], C['ink']],
-    [C['hl'], C['hl2'], C['accent'], C['ink']],
+    [C['panel'], C['hl'], C['ink2'], C['ink']],      # 3 list bitmap: idx1 = the bar
     [C['white'], C['accent2'], C['accent'], C['edge']],
     [C['white'], C['hl'], C['band'], C['edge']],
     [C['bg'], C['accent2'], C['accent'], C['edge']],
     [C['bg'], C['hl'], C['hl2'], C['edge']],
 ]
+
+
+LIST_ROW0, LIST_COL0, LIST_COLS, INFO_ROW = 4, 2, 15, 12
 
 
 def pal_of(c, r):
@@ -47,10 +50,11 @@ def pal_of(c, r):
 
 class Tiles:
     """256 BG tile slots ($8800 addressing): ids 128.. are $8800, 0..127 are $9000.
-    Titles take 128..211; everything else fills 0..127 then 212..255."""
+    The list bitmap takes 128..247 (15 columns x 8 rows, column by column);
+    everything else fills 0..127 then 248..255."""
     def __init__(self):
         self.data = [bytes(16)] * 256
-        self.free = list(range(0, 128)) + list(range(212, 256))
+        self.free = list(range(0, 128)) + list(range(248, 256))
         self.index = {}
 
     def add(self, t, share=True):
@@ -101,23 +105,34 @@ def build_graphics(lang):
     remap = [tiles.add(t) for t in st]
     bgmap = [[remap[smap[r][c]] for c in range(20)] for r in range(18)]
     attr = [row[:] for row in sattr]
-    blank_panel = tiles.add(tile_from_rows(['0' * 8] * 8, None))   # index 0 everywhere
     g = {}
-    # ---- badges 1..7: normal (PANEL: square idx1, digit idx3), selected (RED: square idx2, digit idx0)
-    g['badge'] = [tiles.add(tile_from_rows(glyph_rows(str(n), 3, 1), None), share=False) for n in range(1, 8)]
-    g['badge_sel'] = [tiles.add(tile_from_rows(glyph_rows(str(n), 0, 2), None), share=False) for n in range(1, 8)]
-    # ---- info line glyphs (PANEL: idx3 on idx0)
-    g['digit'] = [tiles.add(tile_from_rows(glyph_rows(str(n), 3, 0), None)) for n in range(10)]
-    g['dash'] = tiles.add(tile_from_rows(glyph_rows('-', 3, 0), None))
-    g['K'] = tiles.add(tile_from_rows(glyph_rows('K', 3, 0), None))
-    g['B'] = tiles.add(tile_from_rows(glyph_rows('B', 3, 0), None))
-    g['blank'] = blank_panel
+    # list bitmap: rows 4..11, cols 2..15 -> ids 128 + (c-2)*8 + (r-4)
+    for r in range(LIST_ROW0, LIST_ROW0 + 8):
+        for c in range(LIST_COL0, LIST_COL0 + LIST_COLS):
+            bgmap[r][c] = 128 + (c - LIST_COL0) * 8 + (r - LIST_ROW0)
+            attr[r][c] = PAL_LIST
+    # badge digits 1..7 as raw tiles for the bitmap (idx3 on idx0)
+    g['bdig'] = b''.join(tile_from_rows(glyph_rows(str(n), 3, 0), None) for n in range(1, 8))
+
+    # info line glyphs on row 12: idx3 on idx0, with the panel's bottom frame line
+    def lined(rows):
+        return rows
+    def itile(ch):
+        return tiles.add(tile_from_rows(lined(glyph_rows(ch, 3, 0)), None))
+    g['digit'] = [itile(str(n)) for n in range(10)]
+    g['dash'] = itile('-')
+    g['K'] = itile('K')
+    g['B'] = itile('B')
+    g['iblank'] = tiles.add(tile_from_rows(lined(['0' * 8] * 8), None))
 
     def label(s):
         if lang == 'ja':
-            return [tiles.add(tile_from_rows(glyph_rows(ch, 3, 0), None)) for ch in s]
+            return [itile(ch) for ch in s]
         n = (gfx.Canvas(200, 8, 0).ptext(0, 0, s, 3) + 7) // 8
-        return [tiles.add(t) for t in strip_tiles(lang, lambda cv: cv.ptext(0, 0, s, 3), n, 3, 0)]
+        out = []
+        for t in strip_tiles(lang, lambda cv: cv.ptext(0, 0, s, 3), n, 3, 0):
+            out.append(tiles.add(t))
+        return out
     g['lab_b'] = label(T['info_b'])
     g['lab_s'] = label(T['info_s'])
     g['none'] = label(T['none'])
@@ -231,7 +246,6 @@ def ticker_offsets():
 def main(lang, path):
     tiles, bgmap, attr, g = build_graphics(lang)
     stiles, lab_n = sprite_tiles(lang)
-    TITLE0 = 128
 
     # ---- data blocks
     bins = {}
@@ -259,13 +273,13 @@ def main(lang, path):
     for name, fn in music.SONGS.items():
         for i, st in enumerate(fn(), 1):
             bins['%s%d' % (name, i)] = st
-    bins['badge'] = bytes(g['badge'])
-    bins['badge_sel'] = bytes(g['badge_sel'])
+    bins['bdig'] = g['bdig']
     bins['digits'] = bytes(g['digit'])
     bins['empty'] = bytes(g['empty'])
     # info line: layout in columns from INFO_COL
     lb, ls = g['lab_b'], g['lab_s']
     col = gfx.INFO_COL
+    assert INFO_ROW == 12
     info_lb = col; col += len(lb)
     if lang == 'ja':
         pass
@@ -282,33 +296,32 @@ def main(lang, path):
     st = bytearray()
     for n in range(17):
         if n == 0:
-            t = list(g['none']) + [g['blank']] * (5 - len(g['none']))
+            t = list(g['none']) + [g['iblank']] * (5 - len(g['none']))
         else:
             s = str(n * 8)
-            t = [g['blank']] * (3 - len(s)) + [g['digit'][int(ch)] for ch in s] + [g['K'], g['B']]
+            t = [g['iblank']] * (3 - len(s)) + [g['digit'][int(ch)] for ch in s] + [g['K'], g['B']]
         assert len(t) == 5
         st += bytes(t)
     bins['savetxt'] = bytes(st)
 
     eq = dict(
-        TITLE0=TITLE0, LIST_ROW0=gfx.LIST_ROW0, TITLE_COL=gfx.TITLE_COL, TITLE_TILES=gfx.TITLE_TILES,
-        BADGE_COL=gfx.BADGE_COL, INFO_ROW=gfx.INFO_ROW, INFO_LB=info_lb, INFO_B0=info_b0,
+        LIST_Y0=LIST_ROW0 * 8, LIST_COLS=LIST_COLS, LIST_MSG_ROW=LIST_ROW0, INFO_ROW=INFO_ROW, INFO_LB=info_lb, INFO_B0=info_b0,
         INFO_LS=info_ls, INFO_S0=info_s0, LAB_B_N=len(lb), LAB_S_N=len(ls),
         BOX_ROW=gfx.BOX_ROW, BOX_COL=gfx.BOX_COL, SAVE_ROW=gfx.SAVE_ROW, SAVE_COL=gfx.SAVE_COL,
         TICK_ROW=gfx.TICK_ROW, EMPTY_N=len(g['empty']),
-        T_DASH=g['dash'], T_BLANK=g['blank'],
+        T_DASH=g['dash'], T_IBLANK=g['iblank'],
         T_BOXF_L=g['box_free'][0], T_BOXF_R=g['box_free'][1],
         T_BOXU_L=g['box_used'][0], T_BOXU_R=g['box_used'][1],
         T_BOXS_L=g['box_sel'][0], T_BOXS_R=g['box_sel'][1],
         T_DOTF=g['dot_free'], T_DOTU=g['dot_used'], T_DOTS=g['dot_sel'],
-        PAL_BG=PAL_BG, PAL_PANEL=PAL_PANEL, PAL_HL=PAL_HL, PAL_RED=PAL_RED,
+        PAL_BG=PAL_BG,
         PAL_USED=PAL_USED, PAL_SEL=PAL_SEL,
         LAB_N=lab_n, OBJ_N=len(stiles),
     )
     lab = []
     for row in range(2):
         for i in range(lab_n):
-            lab.append('    db %d, %d, %d, 3' % (16 + 128 + 8 * row, 8 + 1 + 8 * i, 5 + row * lab_n + i))
+            lab.append('    db %d, %d, %d, 3' % (16 + 128 + 8 * row, 8 + 8 * i, 5 + row * lab_n + i))
     src = '\n'.join('%s = %d' % kv for kv in eq.items()) + '\n' + open(
         os.path.join(os.path.dirname(os.path.abspath(__file__)), 'menu.asm'), encoding='utf-8').read()
     src = src.replace('    LABEL_OAM\n', '\n'.join(lab) + '\n')
@@ -340,7 +353,7 @@ def main(lang, path):
     rom[0x14F] = gc & 0xFF
     code_end = max(a for a in out if a < 0x4000)
     open(path, 'wb').write(rom)
-    print('wrote %s (%s), bank 0 used up to $%04X, BG tiles used %d' % (path, lang, code_end, 256 - len(tiles.free) - 84))
+    print('wrote %s (%s), bank 0 used up to $%04X, BG tiles used %d (+120 list)' % (path, lang, code_end, 256 - len(tiles.free) - 120))
 
 
 if __name__ == '__main__':

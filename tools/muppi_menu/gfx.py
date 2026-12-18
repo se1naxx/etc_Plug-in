@@ -219,11 +219,11 @@ def draw_background(lang):
     else:
         cv.ptext(24, 4, head, C['white'], C['edge'])
     # list panel: x 4..155, rows 3..12 (y 24..103)
-    cv.rect(0, 24, W, 80, C['edge'])
-    cv.rect(1, 25, W - 2, 78, C['panel'])
+    cv.rect(0, 24, W, 81, C['edge'])
+    cv.rect(1, 25, W - 2, 79, C['panel'])
     # labels
     put = cv.text if lang == 'ja' else cv.ptext
-    put(4, BLK_LABEL_ROW * 8, T['blk'], C['ink'])
+    put(4, BLK_LABEL_ROW * 8 + 1, T['blk'], C['ink'])
     put(4, SAVE_ROW * 8, T['save'], C['ink'])
     # ticker band rows 16-17
     cv.rect(0, 16 * 8, W, 16, C['edge'])
