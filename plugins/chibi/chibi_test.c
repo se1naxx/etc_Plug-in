@@ -27,7 +27,7 @@ static int npass, nfail;
 
 /* ------------------------------------------------------------------ 偽のカート */
 
-typedef enum { CART_MBC5, CART_MBC1, CART_GBMEM } CartKind;
+typedef enum { CART_MBC5, CART_MBC1, CART_MBC1M, CART_GBMEM } CartKind;
 
 typedef struct Cart {
     CartKind kind;
@@ -94,7 +94,7 @@ static void cart_write(Cart *c, uint32_t a, uint8_t v) {
     }
     if (c->kind == CART_GBMEM && c->mbcOff && a >= 0x2000 && a < 0x4000) return;   /* MBC への書き込みは止められている */
     if (a < 0x2000) { c->ramOn = (v & 0x0F) == 0x0A; return; }
-    if (c->kind == CART_MBC1) {
+    if (c->kind == CART_MBC1 || c->kind == CART_MBC1M) {
         if (a < 0x4000) c->bankLo = v & 0x1F;
         else if (a < 0x6000) { c->bankHi = v & 3; c->ramBank = v & 3; }
         else if (a < 0x8000) c->mbc1Mode = v & 1;
@@ -110,6 +110,12 @@ static uint8_t cart_read_rom(Cart *c, uint32_t a) {
     if (c->kind == CART_GBMEM && c->flashMode == 1) { c->flashMode = 1; return (a & 1) ? 0x89 : 0xC2; }
     if (c->kind == CART_GBMEM && c->flashMode == 2) return c->map[a & 0xFF];
     uint32_t bank;
+    if (c->kind == CART_MBC1M) {   /* 詰め合わせの線のつなぎ方 */
+        uint32_t lo = c->bankLo ? c->bankLo : 1;
+        if (a < 0x4000) bank = c->mbc1Mode ? (c->bankHi << 4) : 0;
+        else { bank = c->bankHi << 4 | (lo & 0x0F); a -= 0x4000; }
+        return c->rom[(bank * 0x4000 + a) % c->romLen];
+    }
     if (a < 0x4000) {
         bank = (c->kind == CART_MBC1 && c->mbc1Mode) ? (c->bankHi << 5) : 0;
     } else {
@@ -238,6 +244,8 @@ static Cart *new_cart(CartKind k, uint32_t romLen, uint8_t type, uint8_t romSize
     Cart *c = calloc(1, sizeof *c);
     c->kind = k; c->romLen = romLen; c->rom = malloc(romLen);
     make_rom(c->rom, romLen, type, romSize, ramSize, title);
+    if (k == CART_MBC1M)   /* 区画ごとに、それぞれのゲームのヘッダー（ロゴの欄は同じ） */
+        for (uint32_t g = 1; g < 4; g++) memcpy(c->rom + g * 0x40000 + 0x100, c->rom + 0x100, 0x50);
     for (uint32_t i = 0; i < sizeof c->ram; i++) c->ram[i] = (uint8_t)(i ^ 0x5A);
     for (uint32_t i = 0; i < sizeof c->map; i++) c->map[i] = (uint8_t)(0x30 + i);
     c->bankLo = 1;
@@ -324,6 +332,8 @@ static void t_rom(CartKind k, uint32_t len, uint8_t type, uint8_t rs, const char
     CHECK(c->flashProgram == 0 && c->flashErase == 0 && c->ramWrites == 0, "%s 書き込みなし", title);
     CHECK(d.mbcResets == 1 && d.volt5 == 1, "%s 準備", title);
     if (k == CART_GBMEM) CHECK(strstr(allLogs, "GB メモリカートリッジ") != 0, "log: %s", allLogs);
+    if (k == CART_MBC1M) CHECK(strstr(allLogs, "MBC1M") != 0, "MBC1M と見分けた: %s", allLogs);
+    if (k == CART_MBC1) CHECK(strstr(allLogs, "MBC1M") == 0, "ふつうの MBC1 を MBC1M と間違えない");
     else { settle(); CHECK(!c->ramOn, "%s ID の問い合わせは無害", title); }
     uint32_t small = 0;
     rc = A->dumpRom(s, &H, 0, buf, len - 1, &small);
@@ -480,6 +490,7 @@ int main(void) {
     t_open_refuse();
     t_rom(CART_MBC5, 0x40000, 0x1B, 3, "TESTMBC5");
     t_rom(CART_MBC1, 0x100000, 0x03, 5, "TESTMBC1");
+    t_rom(CART_MBC1M, 0x100000, 0x01, 5, "BOMCOL");
     t_rom(CART_GBMEM, 0x100000, 0x19, 5, "NP M-MENU MENU");
     t_rom_badheader();
     t_rom_cancel();

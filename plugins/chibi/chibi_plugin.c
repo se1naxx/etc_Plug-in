@@ -184,7 +184,7 @@ static int prepare(const DumperHost *h, uint8_t *hdr, int *isGbm) {
     return DUMPER_OK;
 }
 
-typedef enum { MBC_NONE, MBC_1, MBC_2, MBC_3, MBC_5, MBC_UNKNOWN } Mbc;
+typedef enum { MBC_NONE, MBC_1, MBC_1M, MBC_2, MBC_3, MBC_5, MBC_UNKNOWN } Mbc;
 static Mbc mbc_of(uint8_t t) {
     switch (t) {
     case 0x00: case 0x08: case 0x09: return MBC_NONE;
@@ -194,6 +194,22 @@ static Mbc mbc_of(uint8_t t) {
     case 0x19: case 0x1A: case 0x1B: case 0x1C: case 0x1D: case 0x1E: return MBC_5;
     default: return MBC_UNKNOWN;
     }
+}
+
+/* 詰め合わせの MBC1（MBC1M）かどうか。1MB の MBC1 で、0x0000 側に 0x10 番のバンクが出る形にして、
+ * そこのロゴの欄（0x0104〜0x0133）が 0 番のバンクと同じなら MBC1M。
+ * ふつうの MBC1 ではそこは 0x20 番のバンクで、ロゴは入っていない。ロゴの絵そのものは持たない。 */
+static int probe_mbc1m(const uint8_t *hdr, int *isM) {
+    uint8_t logo[0x30];
+    int r = wr(0x6000, 1);
+    if (!r) r = wr(0x4000, 1);
+    if (!r) r = gbx_rom_read(&S.io, 0x0104, logo, sizeof logo);
+    int r2 = wr(0x4000, 0);
+    int r3 = wr(0x6000, 0);
+    if (r || (r = r2) || (r = r3)) return r;
+    *isM = 1;
+    for (uint32_t i = 0; i < sizeof logo; i++) if (logo[i] != hdr[4 + i]) { *isM = 0; break; }
+    return GBX_OK;
 }
 
 static int read_bank(const DumperHost *h, uint32_t addr, uint8_t *dst, uint32_t done, uint32_t total) {
@@ -229,6 +245,11 @@ static int c_dumpRom(DumperSession *s, const DumperHost *h, const DumperCart *ca
         if (hdr[0x48] > 8) { log1(h, "チビ：ROM の大きさの値が読めません"); return DUMPER_E_NO_CART; }
         banks = 2u << hdr[0x48];
         if (m == MBC_NONE) banks = 2;
+        if (m == MBC_1 && banks == 64) {
+            int isM = 0;
+            if ((r = probe_mbc1m(hdr, &isM))) return fail(h, r, "カートを調べられません");
+            if (isM) { m = MBC_1M; log1(h, "チビ：詰め合わせの MBC1（MBC1M）として読みます"); }
+        }
     }
     uint32_t total = banks * 0x4000u;
     if (cap < total) { *size = total; return DUMPER_E_TOO_SMALL; }
@@ -248,6 +269,11 @@ static int c_dumpRom(DumperSession *s, const DumperHost *h, const DumperCart *ca
                 if (!e) e = wr(0x2000, (uint8_t)(b & 0x1F));
             }
             break;
+        case MBC_1M:   /* 上の2ビットは1つ下の線に、下は4ビットだけつながっている */
+            e = wr(0x6000, 1); if (!e) e = wr(0x2000, (uint8_t)b);
+            if (!e) e = wr(0x4000, (uint8_t)(b >> 4));
+            if ((b & 0x0F) == 0) from = 0x0000;
+            break;
         case MBC_2: e = wr(0x2100, (uint8_t)(b & 0x0F)); break;
         case MBC_3: e = wr(0x2000, (uint8_t)(b & 0x7F)); break;
         default:
@@ -258,7 +284,7 @@ static int c_dumpRom(DumperSession *s, const DumperHost *h, const DumperCart *ca
         if (e) return fail(h, e, "バンクを切り替えられません");
         if ((r = read_bank(h, from, buf + b * 0x4000u, b * 0x4000u, total))) return r;
     }
-    if (m == MBC_1 && !isGbm) wr(0x6000, 0);
+    if ((m == MBC_1 || m == MBC_1M) && !isGbm) { wr(0x4000, 0); wr(0x6000, 0); }
     *size = total;
     return DUMPER_OK;
 }
@@ -480,7 +506,7 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.2.0",
+    "チビ（GBxCart RW v1.3）", "0.2.1",
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH,
     "gb,gbc",
 };
