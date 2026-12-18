@@ -40,9 +40,10 @@ extern "C" {
 #define DUMPER_CAP_CLOCK   0x04u  /* カートの時計の吸い出し */
 #define DUMPER_CAP_RESTORE 0x08u  /* セーブの書き戻し */
 #define DUMPER_CAP_PORT    0x10u  /* ポートの選択が要る（COM ポートなど） */
-#define DUMPER_CAP_FLASH   0x20u  /* ★下書き：カートのフラッシュに書く（gb は GB メモリの空きブロックだけ） */
-#define DUMPER_CAP_MAP     0x40u  /* ★下書き：GB メモリの隠れた地図（256 バイト）を読む */
-#define DUMPER_CAP_MAPW    0x80u  /* ★下書き：GB メモリの隠れた地図の FF の項目に足す（W2） */
+#define DUMPER_CAP_FLASH   0x20u  /* カートのフラッシュに書く（gb は GB メモリの空きブロックだけ、W1） */
+#define DUMPER_CAP_MAP     0x40u  /* GB メモリの隠れた地図（256 バイト）を読む */
+#define DUMPER_CAP_MAPW    0x80u  /* GB メモリの隠れた地図に書く（W2。本体はまだ呼ばない） */
+#define DUMPER_CAP_REWRITE 0x100u /* GB メモリをまるごと消して書き直す（rewriteAll） */
 
 #define DUMPER_OK             0
 #define DUMPER_E_NO_DEVICE   -1  /* ポートが開けない・機械が答えない */
@@ -106,28 +107,46 @@ typedef struct DumperApi {
     int (*restoreSave)(DumperSession *s, const DumperHost *h, const DumperCart *cart,
                        const uint8_t *data, uint32_t size, uint32_t *written);
 
-    /* ★下書き（2026-12-12 Claude、v1 のまま末尾に追加。本体 sdk に入ったら、この写しは sdk のものに合わせる）
-     * カートのフラッシュに書く。gb では GB メモリカートリッジの空きブロック（0x60000 以上）だけ（W1）。
-     * start・size はフラッシュの番地と長さ（128 の倍数）。*written に、書けて読み戻しの照合も合った大きさ。
-     * 書く前の確認と控えのチェックは本体がする（Muppi → 本体 → この関数）。
-     * DLL とファームは、書いてよいカートか・範囲の中かを、それぞれもう一度確かめる。違えば何も書かずに DUMPER_E_UNSUPPORTED。
-     * 読み戻しが合わなければ、その場で止めて DUMPER_E_DEVICE（*written はそこまで）。 */
+    /* ここから後ろは 2026-12-18 に v1 のまま末尾へ追加（append-only）。
+     * 並びは writeFlash、dumpMap、writeMap で固定。古い DLL は structSize が
+     * 短いので、本体は DUMPER_HAS で確かめてからだけ呼ぶ。欄があることと
+     * 本体が呼ぶことは別で、writeMap は W2 の約束が決まるまで本体は呼ばない。 */
+
+    /* カートのフラッシュに書く。gb では GB メモリカートリッジの空きブロック
+     * （0x60000 以上）だけ（W1）。start・size は 128 の倍数。
+     * *written に、書けて読み戻しの照合も合った大きさ。
+     * 書く前の確認（計画の検証・控え・確認画面）は本体がする。
+     * DLL とファームは、書いてよいカートか・範囲の中か・書く先が空いているかを
+     * それぞれもう一度確かめ、違えば何も書かずに DUMPER_E_UNSUPPORTED。
+     * 読み戻しが合わなければ、その場で止めて DUMPER_E_DEVICE（再試行しない）。 */
     int (*writeFlash)(DumperSession *s, const DumperHost *h, const DumperCart *cart,
                       uint32_t start, const uint8_t *data, uint32_t size, uint32_t *written);
 
-    /* ★下書き（2026-12-12 ミューズの形）：GB メモリカートリッジの隠れた地図（256 バイト）を読む。読むだけ。
-     * GB メモリ以外は DUMPER_E_UNSUPPORTED。cap が 256 より小さければ DUMPER_E_TOO_SMALL（*size = 256）。 */
+    /* GB メモリカートリッジの隠れた地図（256 バイト）を読む。読むだけ。
+     * GB メモリ以外は DUMPER_E_UNSUPPORTED。
+     * cap が 256 より小さければ DUMPER_E_TOO_SMALL（*size = 256）。 */
     int (*dumpMap)(DumperSession *s, const DumperHost *h, const DumperCart *cart,
                    uint8_t *buf, uint32_t cap, uint32_t *size);
 
-    /* ★下書き（2026-12-12 Claude、v1 のまま末尾に追加。本体 sdk に入ったら、この写しは sdk のものに合わせる）
-     * GB メモリカートリッジの隠れた地図の前半 128 バイトを書く（W2）。data は書いたあとの地図の前半そのもの（size = 128）。
-     * 今の地図と違ってよいのは、項目 1〜7 のうち今は FF の項目だけ（FF からビットを落とすだけ。消さない）。
-     * ほかの 1 バイトでも違えば、DLL とファームがそれぞれ断る（何も書かずに DUMPER_E_UNSUPPORTED）。
-     * 同じ地図なら何も送らずに 0（*written = 128）。読み戻しが合わなければ DUMPER_E_DEVICE（*written = 0）。
-     * 書く前の確認と控えのチェックは本体がする。順番は本体（writeFlash）→ 地図（これ）→ ディレクトリ（W3、まだない） */
+    /* GB メモリの隠れた地図に書く（W2）。形だけ先に固定し、本体はまだ呼ばない。
+     * 約束（消してから丸ごと書く形かどうか）が決まってから中身を決める。 */
     int (*writeMap)(DumperSession *s, const DumperHost *h, const DumperCart *cart,
                     const uint8_t *data, uint32_t size, uint32_t *written);
+
+    /* 2026-12-19 追加（append-only）。GB メモリカートリッジを、チップごと消してから
+     * まるごと書き直す（リコの決定：FlashGBX と同じ「全部消して全部書く」形）。
+     * flash はフラッシュ 1MB まるごと（flashSize = 0x100000）、map は地図の前半 128 バイト。
+     * 順番：チップを消す → 全部 FF か確かめる → flash を書く → 地図を消して書く →
+     *       フラッシュ全部と地図を読み戻して照合。
+     * 消す前の控え（rom・sav・map）と確認画面は本体の仕事で、呼ぶ前に済ませる。
+     * DLL は、GB メモリであること・大きさ・メニューの頭（0x0104〜0x0133）が今のカートと同じこと・
+     * 地図の 0x6E〜0x7F が今のカートと同じことを確かめ、違えば何も消さずに DUMPER_E_UNSUPPORTED。
+     * 消し始めたあとは取り消しを受けない（途中でやめるとカートが空になるため）。
+     * 失敗したら DUMPER_E_DEVICE / DUMPER_E_TIMEOUT で止める（再試行しない）。本体は控えから書き直せる。
+     * *written は、読み戻しまで合ったときに flashSize、それ以外は 0。セーブ（SRAM）には触らない。 */
+    int (*rewriteAll)(DumperSession *s, const DumperHost *h, const DumperCart *cart,
+                      const uint8_t *flash, uint32_t flashSize,
+                      const uint8_t *map, uint32_t mapSize, uint32_t *written);
 } DumperApi;
 
 /* 表・構造体に欄があるかを確かめる */
