@@ -44,7 +44,7 @@ int muppi_custom_begin(MuppiCustom *c, int lang, const uint8_t *curFlash, const 
 }
 
 int muppi_custom_add(MuppiCustom *c, const uint8_t *rom, uint32_t romSize, uint32_t block, int fixHeader,
-                     const uint8_t bitmap[112], const char *titleAscii,
+                     const uint8_t bitmap[256], const char *titleAscii,
                      uint32_t year, uint32_t month, uint32_t day, uint32_t hour, uint32_t minute, uint32_t second) {
     if (!c || !c->flash || !c->map || !rom || !bitmap || !titleAscii) return MUPPI_WE_FORMAT;
     if (c->count >= MUPPI_MAX_TITLES) return MUPPI_WE_RANGE;

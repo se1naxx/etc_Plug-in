@@ -35,8 +35,8 @@ static HWND g_host;   /* 本体の窓。ムッピーの窓はどれもこれが�
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-#define MUPPI_VERSION L"0.5.0"
-#define MUPPI_VERSION_A "0.5.0"   /* MUPPI_VERSION と同じに保つ（本体に出るのはこちら） */
+#define MUPPI_VERSION L"0.5.1"
+#define MUPPI_VERSION_A "0.5.1"   /* MUPPI_VERSION と同じに保つ（本体に出るのはこちら） */
 
 /* ------------------------------------------------------------------ 色と文字 */
 
@@ -699,7 +699,7 @@ static void submit_custom(HWND hw) {
         if (got != (uint32_t)size || size == 0) { MessageBoxW(hw, L"ゲームのファイルを読めませんでした", L"書き込めません — ムッピー", MB_OK | MB_ICONWARNING); return; }
         /* メニューに出す名前の絵（計画の名前そのまま。(M) の印は付けない） */
         WCHAR nm[40]; u8w(P->plan.names[g], nm, 40);
-        uint16_t u[8]; int un = 0; for (; un < 8 && nm[un]; un++) u[un] = (uint16_t)nm[un];
+        uint16_t u[MUPPI_TITLE_CHARS]; int un = 0; for (; un < MUPPI_TITLE_CHARS && nm[un]; un++) u[un] = (uint16_t)nm[un];
         uint8_t bm[MUPPI_TITLE_BYTES]; int used = 0;
         muppi_title_bitmap(u, un, bm, &used);
         const char *title = P->plan.games[g].title[0] ? P->plan.games[g].title : "GAME";
@@ -748,12 +748,12 @@ static void title_draw(HDC dc, const uint8_t *bm, int top, HBRUSH ink) {
     for (int t = 0; t < MUPPI_TITLE_CHARS; t++) for (int y = 0; y < 8; y++) {
         uint8_t v = bm[t * 16 + y * 2];
         for (int x = 0; x < 8; x++) if (v >> (7 - x) & 1) {
-            RECT r = { 4 + (t * 8 + x) * 3, top + y * 3, 4 + (t * 8 + x) * 3 + 3, top + y * 3 + 3 };
+            RECT r = { 4 + (t * 8 + x) * 2, top + y * 2, 4 + (t * 8 + x) * 2 + 2, top + y * 2 + 2 };
             FillRect(dc, &r, ink);
         }
     }
 }
-/* メニューに出す名前の見本（8×8 × 7 を 3 倍で）。上：書く名前（美咲フォント）、下：カートに入っている本物の絵（今のカートのゲームだけ） */
+/* メニューに出す名前の見本（8×8 × 16 を 2 倍で）。上：書く名前（美咲フォント）、下：カートに入っている本物の絵（今のカートのゲームだけ） */
 static LRESULT CALLBACK title_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_ERASEBKGND) return 1;
     if (m != WM_PAINT) return DefWindowProcW(hw, m, w, l);
@@ -764,7 +764,7 @@ static LRESULT CALLBACK title_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
     int sel = P->B.selected;
     if (sel >= 0 && sel < P->plan.count) {
         WCHAR nm[40]; u8w(P->plan.names[sel], nm, 40);
-        uint16_t u[8]; int n = 0; for (; n < 8 && nm[n]; n++) u[n] = (uint16_t)nm[n];
+        uint16_t u[MUPPI_TITLE_CHARS]; int n = 0; for (; n < MUPPI_TITLE_CHARS && nm[n]; n++) u[n] = (uint16_t)nm[n];
         uint8_t bm[MUPPI_TITLE_BYTES]; int used = 0;
         muppi_title_bitmap(u, n, bm, &used);
         HBRUSH ink = CreateSolidBrush(RGB(0x20, 0x28, 0x18)), old = CreateSolidBrush(RGB(0x70, 0x78, 0x68));
@@ -774,7 +774,7 @@ static LRESULT CALLBACK title_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
             int blk = P->B.layout.blockOf[sel];
             for (int nn = 1; nn <= MUPPI_MAX_TITLES; nn++) {
                 const uint8_t *slot = g_flash + 0x1C000 + 0x200 * nn;
-                if (slot[0] == nn && slot[1] == blk) { title_draw(dc, slot + 0x3F, 4 + 24 + 4, old); break; }
+                if (slot[0] == nn && slot[1] == blk) { title_draw(dc, slot + 0x3F, 4 + 16 + 4, old); break; }
             }
         }
         DeleteObject(ink); DeleteObject(old);
@@ -807,9 +807,9 @@ static LRESULT CALLBACK planner_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
         mk(hw, L"BUTTON", L"", BS_GROUPBOX, x, y, W, 150, 0);
         P->detailTitle = label(hw, L"", x + 12, y + 14, W - 24, 20); SendMessageW(P->detailTitle, WM_SETFONT, (WPARAM)g_bold, 1);
         label(hw, L"メニューに出す名前", x + 12, y + 42, 140, 20);
-        P->name = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, x + 156, y + 39, 300, 24, hw, (HMENU)(uintptr_t)ID_P_NAME, g_inst, 0);
-        SendMessageW(P->name, WM_SETFONT, (WPARAM)g_font, 1); SendMessageW(P->name, EM_LIMITTEXT, MUPPI_TITLE_CHARS, 0);   /* メニューの名前の絵は 7 字（実機のメニューで確かめた） */
-        P->titlePrev = CreateWindowExW(0, L"MuppiTitle", L"", WS_CHILD | WS_VISIBLE, x + 470, y + 36, 56 * 3 + 8, 8 * 3 * 2 + 12, hw, 0, g_inst, 0);
+        P->name = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, x + 156, y + 39, 260, 24, hw, (HMENU)(uintptr_t)ID_P_NAME, g_inst, 0);
+        SendMessageW(P->name, WM_SETFONT, (WPARAM)g_font, 1); SendMessageW(P->name, EM_LIMITTEXT, MUPPI_TITLE_CHARS, 0);   /* メニューの名前の絵は 16 字（本家・自作とも頭の 16 字まで） */
+        P->titlePrev = CreateWindowExW(0, L"MuppiTitle", L"", WS_CHILD | WS_VISIBLE, x + 424, y + 36, 128 * 2 + 8, 8 * 2 * 2 + 12, hw, 0, g_inst, 0);
         label(hw, L"大きさ", x + 12, y + 70, 140, 20); P->size = label(hw, L"", x + 156, y + 70, 306, 20);
         label(hw, L"カートの種類", x + 12, y + 94, 140, 20); P->type = label(hw, L"", x + 156, y + 94, 306, 20);
         label(hw, L"ヘッダー", x + 12, y + 118, 140, 20); P->header = label(hw, L"", x + 156, y + 118, 220, 20);
@@ -867,7 +867,7 @@ static LRESULT CALLBACK planner_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
             }
         } else if (id == ID_P_NAME && code == EN_CHANGE && sel >= 0) {
             WCHAR t[40]; GetWindowTextW(P->name, t, 40);
-            wu8(t, P->plan.names[sel], 33);
+            wu8(t, P->plan.names[sel], 49);
             InvalidateRect(P->blocks, 0, 0);
             if (P->titlePrev) InvalidateRect(P->titlePrev, 0, 0);
         } else if (id == ID_P_FIXSUM && sel >= 0) {
@@ -1255,7 +1255,7 @@ static void main_submit_replace(HWND hw, int g) {
     for (; k < 16 && g_romBuf[0x134 + k] >= 0x20 && g_romBuf[0x134 + k] < 0x7F; k++) title[k] = (char)g_romBuf[0x134 + k];
     while (k > 0 && title[k - 1] == ' ') k--; title[k] = 0;
     if (!title[0]) { title[0] = 'G'; title[1] = 'A'; title[2] = 'M'; title[3] = 'E'; title[4] = 0; }
-    uint16_t u[8]; int un = 0; for (; un < 7 && title[un]; un++) u[un] = (uint8_t)title[un];
+    uint16_t u[MUPPI_TITLE_CHARS]; int un = 0; for (; un < MUPPI_TITLE_CHARS && title[un]; un++) u[un] = (uint8_t)title[un];
     uint8_t bm[MUPPI_TITLE_BYTES]; int used = 0; muppi_title_bitmap(u, un, bm, &used);
     SYSTEMTIME st; GetLocalTime(&st);
     if (muppi_dir_record((uint32_t)slot, entry, "DMG -    -  ", (const uint8_t *)title, (uint32_t)k, bm,

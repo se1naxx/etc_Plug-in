@@ -53,7 +53,7 @@ typedef struct MuppiPlan {
     int       mode;
     int       count;                      /* ゲームの数 */
     MuppiRom  games[MUPPI_MAX_TITLES];
-    char      names[MUPPI_MAX_TITLES][33]; /* メニューに出す名前（UTF-8） */
+    char      names[MUPPI_MAX_TITLES][49]; /* メニューに出す名前（UTF-8。16 字 × 3 バイト + 終端） */
     uint8_t   reserved[MUPPI_BLOCKS];      /* 1：ディレクトリにないが FF ではない（メニューに未登録）。計画では使わない */
     uint8_t   at[MUPPI_MAX_TITLES];        /* カートで読んだゲームの本当の先頭ブロック（0 = 計画で決める）。すき間があってもずらさない */
     uint8_t   muppi[MUPPI_MAX_TITLES];     /* 1：ディレクトリの記録にムッピーの印がある（画面で「（Muppi）」と出す） */
