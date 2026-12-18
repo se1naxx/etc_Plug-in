@@ -19,8 +19,8 @@
  * EEPROM: 128 16-bit words, MSB first, a start bit then 10 command bits (2 opcode + 8 address,
  * the top address bit ignored). READ shifts out a dummy 0 then 16 bits per word, continuing
  * to the next word while CS stays high. WRITE/ERASE/WRAL/ERAL need EWEN first; after one,
- * DO reads 0 (busy) for a few accesses and then 1 (ready). Words are stored little-endian in
- * ram[0..255] (the .sav layout other emulators use).
+ * DO reads 0 (busy) for a few accesses and then 1 (ready). Words are stored big-endian in
+ * ram[0..255] (high byte first): the .sav layout of mGBA and of a FlashGBX dump of a real cart.
  *
  * No state outside ctx: everything lives in ctx->state (64 bytes) and ctx->ram.
  * No libc, no OS calls, no imports.
@@ -83,9 +83,9 @@ static uint32_t bankOff(EmuCartCtx *c, int b) {
 }
 static void m7Clear(uint8_t *p, int n) { volatile uint8_t *q = p; while (n--) *q++ = 0; }
 
-static uint16_t m7Word(EmuCartCtx *c, int i) { return (uint16_t)(c->ram[i * 2] | (c->ram[i * 2 + 1] << 8)); }
+static uint16_t m7Word(EmuCartCtx *c, int i) { return (uint16_t)((c->ram[i * 2] << 8) | c->ram[i * 2 + 1]); }
 static void m7SetWord(EmuCartCtx *c, int i, uint16_t w) {
-    c->ram[i * 2] = (uint8_t)w; c->ram[i * 2 + 1] = (uint8_t)(w >> 8);
+    c->ram[i * 2] = (uint8_t)(w >> 8); c->ram[i * 2 + 1] = (uint8_t)w;
     if (c->setDirty) c->setDirty();
 }
 
@@ -234,7 +234,7 @@ static void m7RamWrite(EmuCartCtx *c, uint16_t a, uint8_t v) {
     }
 }
 
-/* the 256-byte EEPROM is the save (.sav = 128 little-endian words) */
+/* the 256-byte EEPROM is the save (.sav = 128 big-endian words, high byte first) */
 static uint32_t m7SramSize(EmuCartCtx *c) { (void)c; return 256; }
 static uint32_t m7SramSave(EmuCartCtx *c, uint8_t *buf, uint32_t max) {
     if (max < 256) return 0;

@@ -10,7 +10,7 @@ clang --target=x86_64-pc-windows-msvc -O2 -ffreestanding -fno-builtin -nostdlib 
       -mno-stack-arg-probe -Wall -Wextra -I../../include -Wl,/entry:_DllMainCRTStartup -Wl,/Brepro \
       -o "$OUT/cart_mbc7.dll" cart_mbc7.c
 rm -f "$OUT/cart_mbc7.lib"
-# テスト（Linux / macOS）：偽のコアで 61 項目。ROM は要らない。
+# テスト（Linux / macOS）：偽のコアで 63 項目。ROM は要らない。
 if command -v cc >/dev/null 2>&1; then
   cc -O1 -I../../include -o /tmp/cart_mbc7_test cart_mbc7_test.c && /tmp/cart_mbc7_test
 fi
