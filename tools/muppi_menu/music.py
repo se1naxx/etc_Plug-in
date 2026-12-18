@@ -62,7 +62,7 @@ def seq(notes, frames, gate=None):
 
 
 # ---------------------------------------------------------------- Canon (DMG)
-BEAT = 42         # one beat in frames, the same for both pieces (about 85 per minute)
+BEAT = 48         # one beat in frames, the same for both pieces (about 75 per minute)
 Q = BEAT          # Canon: a quarter note is a beat
 E = Q // 2
 CANON_GROUND = 'D3 A2 B2 F#2 G2 D2 G2 A2'
