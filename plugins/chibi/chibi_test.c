@@ -43,6 +43,7 @@ typedef struct Cart {
     int seq; uint8_t lastCmd; int mapCount;
     int mbcOff, wpStep, wpOff, armed, status; int badWin;
     int mmmMapped; uint32_t mmmBase, mmmSel; int winTouch; uint8_t lastLow;
+    int hid60, hidUnlocked, hidWrite, hidErase, mapWrites;   /* 地図（隠れた場所）：60 のあと 40 = 保護を外す、E0 = 書く形、04 = 消す */
     /* 記録（書いてはいけないもの） */
     int flashProgram, flashErase, ramWrites, idReads;
     uint8_t eeprom[512]; int mbc7Ram2, eepromReads;
@@ -50,15 +51,19 @@ typedef struct Cart {
 } Cart;
 
 static void gbm_flash(Cart *c, uint16_t a, uint8_t d) {
-    if (d == 0xF0) { c->flashMode = 0; c->seq = 0; c->mapCount = 0; c->status = 0; return; }
+    if (d == 0xF0) { c->flashMode = 0; c->seq = 0; c->mapCount = 0; c->status = 0; c->hidWrite = 0; return; }
     if (c->seq == 0 && a == 0x5555 && d == 0xAA) { c->seq = 1; return; }
     if (c->seq == 1 && a == 0x2AAA && d == 0x55) { c->seq = 2; return; }
+    if (c->seq == 2 && a == 0x0000 && d == 0x40 && c->hid60) { c->seq = 0; c->hidUnlocked = 1; c->hid60 = 0; c->status = 1; return; }
     if (c->seq == 2 && a == 0x5555) {
         c->seq = 0;
         if (d == 0x90) { c->flashMode = 1; c->idReads++; }
         else if (d == 0x77) { if (++c->mapCount >= 2) c->flashMode = 2; }
         else if (d == 0xA0) { c->flashProgram++; c->armed = 1; }
-        else if (d == 0x60 || d == 0xE0) c->flashProgram++;
+        else if (d == 0x60) { c->hid60 = 1; }
+        else if (d == 0x40 && c->hid60) { c->hidUnlocked = 1; c->hid60 = 0; c->status = 1; }
+        else if (d == 0xE0 && c->hid60) { c->hidWrite = 1; c->hid60 = 0; }
+        else if (d == 0x04 && c->hid60) { c->hidErase++; c->hid60 = 0; }
         else if (d == 0x80) c->flashErase++;
         return;
     }
@@ -113,6 +118,8 @@ static void cart_write(Cart *c, uint32_t a, uint8_t v) {
         return;
     }
     if (c->kind == CART_GBMEM && c->mbcOff && a >= 0x2000 && a < 0x4000) return;   /* MBC への書き込みは止められている */
+    if (c->kind == CART_GBMEM && a < 0x80 && v == 0xFF && c->hidUnlocked) c->status = 1;   /* 地図に書いたあとの状態の読み */
+    if (c->kind == CART_GBMEM && a < 0x80 && v == 0xF0) { c->status = 0; c->flashMode = 0; }
     if (a < 0x2000) { c->ramOn = (v & 0x0F) == 0x0A; return; }
     if (c->kind == CART_MBC1 || c->kind == CART_MBC1M) {
         if (a < 0x4000) c->bankLo = v & 0x1F;
@@ -147,7 +154,7 @@ static uint8_t cart_read_rom(Cart *c, uint32_t a) {
         else { bank = c->mmmBase + (c->mmmSel ? c->mmmSel : 1); a -= 0x4000; }
         return c->rom[(bank * 0x4000 + a) % c->romLen];
     }
-    if (c->kind == CART_GBMEM && c->status && a >= 0x4000) return 0x80;
+    if (c->kind == CART_GBMEM && c->status && (a >= 0x4000 || a < 0x80)) return 0x80;
     if (c->kind == CART_GBMEM && c->flashMode == 1) { c->flashMode = 1; return (a & 1) ? 0x89 : 0xC2; }
     if (c->kind == CART_GBMEM && c->flashMode == 2) return c->map[a & 0xFF];
     uint32_t bank;
@@ -258,7 +265,10 @@ static void *dev_main(void *arg) {
             uint8_t data[0x100], ack = 1;
             if (d->tsize > sizeof data || rd(d->fd, data, d->tsize)) return 0;
             Cart *c = d->cart;
-            if (c->armed && c->wpOff && d->wePin == 1 && !d->failProgram && d->addr >= 0x4000 && d->addr < 0x8000) {
+            if (c->armed && c->wpOff && d->wePin == 1 && !d->failProgram && c->hidWrite && c->hidUnlocked && d->addr < 0x80 && d->tsize <= 0x80) {
+                for (uint32_t i = 0; i < d->tsize; i++) c->map[(d->addr + i) & 0xFF] &= data[i];   /* 地図に書く（ビットを落とすだけ） */
+                c->mapWrites++;
+            } else if (c->armed && c->wpOff && d->wePin == 1 && !d->failProgram && !c->hidWrite && d->addr >= 0x4000 && d->addr < 0x8000) {
                 uint32_t base = (c->bankHi << 8 | c->bankLo) * 0x4000 + (d->addr - 0x4000);
                 for (uint32_t i = 0; i < d->tsize; i++) c->rom[(base + i) % c->romLen] &= data[i];
                 d->programmed++;
@@ -345,9 +355,9 @@ static void t_info(void) {
     const DumperInfo *i = dumper_info();
     CHECK(i->apiVersion == DUMPER_API_VERSION, "api");
     CHECK(strcmp(i->systems, "gb,gbc") == 0, "systems");
-    CHECK((i->caps & (DUMPER_CAP_MAPW | DUMPER_CAP_RESTORE)) == 0 && (i->caps & DUMPER_CAP_FLASH), "W1 だけ");
+    CHECK((i->caps & DUMPER_CAP_RESTORE) == 0 && (i->caps & DUMPER_CAP_FLASH) && (i->caps & DUMPER_CAP_MAPW), "W1・W2（地図の空き項目）");
     CHECK(DUMPER_HAS(A, dumpMap), "dumpMap がある");
-    CHECK(!DUMPER_HAS(A, writeMap) && DUMPER_HAS(A, writeFlash) && !DUMPER_HAS(A, restoreSave), "地図とセーブはまだ書かない");
+    CHECK(DUMPER_HAS(A, writeMap) && DUMPER_HAS(A, writeFlash) && !DUMPER_HAS(A, restoreSave), "地図は書ける・セーブはまだ書かない");
 }
 
 static void t_open_l1(void) {
@@ -520,6 +530,44 @@ static void t_map(void) {
     A->close(s); dev_stop(&d2); free_cart(c);
 }
 
+/* W3（名前一覧の空き欄）と W2（地図の空き項目）：空きにだけ、消さずに書く */
+static void t_w2w3(void) {
+    reset_host();
+    Dev d = { 0 }; Cart *g = new_cart(CART_GBMEM, 0x100000, 0x19, 5, 0, "NP M-MENU MENU");
+    memset(g->map + 6, 0xFF, 0x100 - 6);           /* 項目 0・1 だけ使っている */
+    memset(g->rom + 0x1C400, 0xFF, 0xC00);         /* 欄 2〜7 は空き */
+    static uint8_t romBefore[0x100000]; memcpy(romBefore, g->rom, 0x100000);
+    int rc; DumperSession *s = open_dev(&d, g, &rc);
+    uint8_t rec[512]; for (int i = 0; i < 512; i++) rec[i] = (uint8_t)(i * 13 + 1);
+    uint32_t w = 0;
+    rc = A->writeFlash(s, &H, 0, 0x1C400, rec, 512, &w);
+    CHECK(rc == DUMPER_OK && w == 512 && memcmp(g->rom + 0x1C400, rec, 512) == 0, "W3 欄 2 rc=%d %s", rc, lastLog);
+    CHECK(memcmp(g->rom, romBefore, 0x1C400) == 0 && memcmp(g->rom + 0x1C600, romBefore + 0x1C600, 0x100000 - 0x1C600) == 0, "欄 2 のほかは変わらない");
+    rc = A->writeFlash(s, &H, 0, 0x1C000, rec, 512, &w);
+    CHECK(rc == DUMPER_E_UNSUPPORTED, "欄 0（メニュー自身）は断る");
+    rc = A->writeFlash(s, &H, 0, 0x1C300, rec, 512, &w);
+    CHECK(rc == DUMPER_E_UNSUPPORTED, "欄の途中からは断る");
+    rc = A->writeFlash(s, &H, 0, 0x1C200, rec, 512, &w);
+    CHECK(rc == DUMPER_E_UNSUPPORTED && memcmp(g->rom + 0x1C200, romBefore + 0x1C200, 0x200) == 0, "使っている欄 1 には書かない");
+    rc = A->writeFlash(s, &H, 0, 0x10000, rec, 512, &w);
+    CHECK(rc == DUMPER_E_UNSUPPORTED, "メニューの本体には書かない");
+
+    uint8_t m[128]; memcpy(m, g->map, 128);
+    m[6] = 0x00; m[7] = 0x0C; m[8] = 0x00;          /* 項目 2 を足す */
+    int pw = g->mapWrites;
+    rc = A->writeMap(s, &H, 0, m, 128, &w);
+    CHECK(rc == DUMPER_OK && w == 128 && memcmp(g->map, m, 128) == 0, "W2 地図 rc=%d %s", rc, lastLog);
+    CHECK(g->mapWrites == pw + 1 && g->hidErase == 0 && g->flashErase == 0, "消さずに 1 ページだけ書く");
+    rc = A->writeMap(s, &H, 0, m, 128, &w);
+    CHECK(rc == DUMPER_OK && g->mapWrites == pw + 1, "同じ地図は書かない");
+    uint8_t bad[128]; memcpy(bad, m, 128); bad[0] |= 0x01; if (bad[0] == m[0]) bad[0] = 0xFF;
+    rc = A->writeMap(s, &H, 0, bad, 128, &w);
+    CHECK(rc == DUMPER_E_UNSUPPORTED && g->mapWrites == pw + 1 && memcmp(g->map, m, 128) == 0, "ビットを立てる地図は断る");
+    rc = A->writeMap(s, &H, 0, m, 256, &w);
+    CHECK(rc == DUMPER_E_UNSUPPORTED, "128 バイトでなければ断る");
+    A->close(s); dev_stop(&d); free_cart(g);
+}
+
 static void t_write(void) {
     reset_host();
     Dev d = { 0 }; Cart *g = new_cart(CART_GBMEM, 0x100000, 0x19, 5, 0, "NP M-MENU MENU");
@@ -659,6 +707,7 @@ int main(void) {
     t_save();
     t_map();
     t_write();
+    t_w2w3();
     t_huc1_save();
     t_mbc7();
     {   /* GB メモリのセーブ：128KB を MBC5 の RAM として読む。書かない */

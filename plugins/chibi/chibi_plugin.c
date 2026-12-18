@@ -612,6 +612,9 @@ static int c_dumpMap(DumperSession *s, const DumperHost *h, const DumperCart *ca
 #define GBM_FREE_START 0x60000u
 #define GBM_SIZE       0x100000u
 #define GBM_PAGE       128u
+#define GBM_DIR_SLOT1  0x1C200u   /* 名前一覧の欄 1（欄 0 はメニュー自身なので書かない） */
+#define GBM_DIR_SLOT   0x200u
+#define GBM_DIR_END    0x1D000u   /* 欄 7 の終わり */
 
 /* フラッシュの番地のバンクを選び、CPU から見た番地を返す（0x60000 以上なので 0x4000〜0x7FFF 側） */
 static int gbm_select(uint32_t faddr, uint32_t *cpu) {
@@ -636,12 +639,15 @@ static int gbm_unlock_for_write(void) {
     return r;
 }
 
-/* 128 バイトを1ページ書いて、終わるのを待つ */
+/* 128 バイトを1ページ書いて、終わるのを待つ（FlashGBX の WriteROM_GBMEMORY と同じ順） */
+static int gbm_write_page_at(uint32_t cpu, uint8_t bank, const uint8_t *data, uint32_t waitMs);
 static int gbm_write_page(uint32_t faddr, const uint8_t *data, uint32_t waitMs) {
     uint32_t cpu;
-    uint8_t bank = (uint8_t)(faddr >> 14);
     int r = gbm_select(faddr, &cpu);
-    if (!r) r = gbx_set_var(&S.io, 2, GBX_VAR16_TRANSFER_SIZE, GBM_PAGE);
+    return r ? r : gbm_write_page_at(cpu, (uint8_t)(faddr >> 14), data, waitMs);
+}
+static int gbm_write_page_at(uint32_t cpu, uint8_t bank, const uint8_t *data, uint32_t waitMs) {
+    int r = gbx_set_var(&S.io, 2, GBX_VAR16_TRANSFER_SIZE, GBM_PAGE);
     if (!r) r = gbx_set_var(&S.io, 4, GBX_VAR32_ADDRESS, cpu);
     if (!r) r = gbm_open_window();
     if (!r) r = wr(0x2100, 0x01);
@@ -674,9 +680,13 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
     (void)cart;
     *written = 0;
     if (s != &S || !sOpen) return DUMPER_E_NO_DEVICE;
-    if (!data || size == 0 || size % GBM_PAGE || start % GBM_PAGE ||
-        start < GBM_FREE_START || start > GBM_SIZE || size > GBM_SIZE - start) {
-        log1(h, "チビ：書く範囲が空きブロック（0x60000〜0xFFFFF、128 バイト単位）の外です。何も書きません");
+    /* 書いてよい所は二つだけ：空きブロック（W1）と、メニューの名前一覧の欄 1〜7（W3、512 バイトずつ）。
+     * どちらも、書く先が全部 FF（または同じ中身）のときだけ書く（下で確かめる）。メニューの本体には書かない */
+    int inFree = start >= GBM_FREE_START && start <= GBM_SIZE && size <= GBM_SIZE - start;
+    int inDir = start >= GBM_DIR_SLOT1 && start % GBM_DIR_SLOT == 0 && size % GBM_DIR_SLOT == 0 &&
+                start <= GBM_DIR_END && size <= GBM_DIR_END - start;
+    if (!data || size == 0 || size % GBM_PAGE || start % GBM_PAGE || !(inFree || inDir)) {
+        log1(h, "チビ：書く範囲が、空きブロック（0x60000〜0xFFFFF）とメニューの名前一覧の欄 1〜7（0x1C200〜0x1CFFF、512 バイト単位）の外です。何も書きません");
         return DUMPER_E_UNSUPPORTED;
     }
     if ((r = prepare(h, hdr, &isGbm))) return r;
@@ -734,12 +744,79 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
     return DUMPER_OK;
 }
 
+/* ------------------------------------------------------------------ W2：地図の空き項目に書く */
+
+/* 地図（隠れた場所）を、消さずに書く。data は 128 バイトの地図まるごと。
+ * 今の地図から「ビットを落とすだけ」で作れる形のときだけ書く（FF の項目を埋める・同じ所はそのまま）。
+ * 手順は FlashGBX の UnlockForWriting の地図の保護を外す所と、EraseHiddenSector の後半（地図に書く形にする所）・
+ * WriteROM_GBMEMORY(0, 地図, バンク 1) と同じ。消す命令（04）だけは送らない */
+static int c_writeMap(DumperSession *s, const DumperHost *h, const DumperCart *cart,
+                      const uint8_t *data, uint32_t size, uint32_t *written) {
+    static uint8_t cur[0x100];
+    uint8_t hdr[0x50];
+    uint32_t n = 0;
+    int isGbm, r;
+    *written = 0;
+    if (s != &S || !sOpen) return DUMPER_E_NO_DEVICE;
+    if (!data || size != GBM_PAGE) { log1(h, "チビ：地図は 128 バイトまるごとで渡してください。何も書きません"); return DUMPER_E_UNSUPPORTED; }
+    if ((r = prepare(h, hdr, &isGbm))) return r;
+    if (!isGbm) { log1(h, "チビ：GB メモリカートリッジではないので書きません"); return DUMPER_E_UNSUPPORTED; }
+    if ((r = c_dumpMap(s, h, cart, cur, sizeof cur, &n)) != DUMPER_OK) return r;
+    int same = 1;
+    for (uint32_t i = 0; i < GBM_PAGE; i++) {
+        if (cur[i] != data[i]) same = 0;
+        if ((cur[i] & data[i]) != data[i]) {
+            log1(h, "チビ：今の地図から、消さずには作れない形です（ビットを立てる所があります）。何も書きません");
+            return DUMPER_E_UNSUPPORTED;
+        }
+    }
+    if (same) { log1(h, "チビ：地図はもう同じ中身なので、書きません"); *written = GBM_PAGE; return DUMPER_OK; }
+
+    /* 書く準備（W1 と同じ）＋前の消去の中断＋地図の保護を外す */
+    r = gbm_unlock_for_write();
+    if (!r) r = gbm_flash_cmd(0x0000, 0xB0);
+    if (!r) r = gbm_flash_cmd(0x5555, 0xAA);
+    if (!r) r = gbm_flash_cmd(0x2AAA, 0x55);
+    if (!r) r = gbm_flash_cmd(0x5555, 0x60);
+    if (!r) r = gbm_flash_cmd(0x5555, 0xAA);
+    if (!r) r = gbm_flash_cmd(0x2AAA, 0x55);
+    if (!r) r = gbm_flash_cmd(0x0000, 0x40);
+    for (int lives = 0; !r; lives++) {   /* 状態：bit7 が立てば終わり */
+        uint8_t sr;
+        if ((r = gbx_rom_read(&S.io, 0, &sr, 1))) break;
+        if (sr & 0x80) break;
+        if (lives >= 20) { r = GBX_E_TIMEOUT; break; }
+        cdj_port_sleep_ms(100);
+    }
+    if (r) { gbm_enable_full(); return fail(h, r, "地図の保護を外せません"); }
+    /* 地図に書く形にする（60 → E0）。消す命令（60 → 04）は送らない */
+    r = gbm_flash_cmd(0x5555, 0xAA);
+    if (!r) r = gbm_flash_cmd(0x2AAA, 0x55);
+    if (!r) r = gbm_flash_cmd(0x5555, 0x60);
+    if (!r) r = gbm_flash_cmd(0x5555, 0xAA);
+    if (!r) r = gbm_flash_cmd(0x2AAA, 0x55);
+    if (!r) r = gbm_flash_cmd(0x5555, 0xE0);
+    if (!r) r = wr(0x2100, 0x01);
+    if (!r) r = gbm_write_page_at(0x0000, 0x01, data, 2000);
+    if (!r) r = gbm_win(0x10, 0, 0);
+    if (!r) r = gbm_win(0x08, 0, 0);
+    int e2 = gbm_enable_full();
+    if (r || e2) return fail(h, r ? r : e2, "地図に書けません");
+    /* 読み戻して確かめる */
+    if ((r = c_dumpMap(s, h, cart, cur, sizeof cur, &n)) != DUMPER_OK) return r;
+    for (uint32_t i = 0; i < GBM_PAGE; i++)
+        if (cur[i] != data[i]) { log1(h, "チビ：地図の読み戻しが合いません。ここで止めます"); return DUMPER_E_DEVICE; }
+    *written = GBM_PAGE;
+    log1(h, "チビ：地図に書いて、読み戻しも合いました");
+    return DUMPER_OK;
+}
+
 /* ------------------------------------------------------------------ 口 */
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.6.4",
-    DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH,
+    "チビ（GBxCart RW v1.3）", "0.7.0",
+    DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH | DUMPER_CAP_MAPW,
     "gb,gbc",
 };
 
@@ -750,7 +827,7 @@ static const DumperApi kApi = {
     0,   /* restoreSave：まだ（段階2の最後に別に確かめる） */
     c_writeFlash,   /* W1：空きブロックに書く（消さない） */
     c_dumpMap,
-    0,   /* writeMap：段階4（別に決める） */
+    c_writeMap,
 };
 
 DUMPER_EXPORT uint32_t dumper_api_version(void) { return DUMPER_API_VERSION; }
