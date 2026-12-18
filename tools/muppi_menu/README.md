@@ -25,3 +25,7 @@ python3 build_menu.py en muppi_menu_en.gb
 - `gfx.py`：絵（背景、スプライト、文字）。
 - `music.py`：曲の音符。
 - `build_menu.py`：全部を合わせて 128KB の ROM にする。
+- `embed_menu.py`：日本語版と英語版を作って確かめ、バンク 0（16KB）だけを `plugins/muppi/muppi_menu_rom.h` に入れる。残りは全部 FF であることを確かめてから入れる。メニューを直したら、これを流してヘッダーを作り直す。
+
+名前一覧の欄のセーブの大きさ（欄の $05〜$06）は 128 バイト単位です（0 = なし、4 = MBC2、64 = 8KB、256 = 32KB）。
+メニューはこれを 8KB の枠の数に直して見せます。

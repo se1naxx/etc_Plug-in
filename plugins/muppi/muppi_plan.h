@@ -43,6 +43,12 @@ void muppi_fix_header(uint8_t *rom);
 /* 書き方 */
 enum { MUPPI_MODE_MENU = 0, MUPPI_MODE_DIRECT = 1 };
 
+/* ブロック 0 のメニューの種類（読んだカートのもの） */
+enum { MUPPI_MENU_NONE = 0,   /* メニューがない（8 ブロック全部で 1 本など）。自作メニューを書ける */
+       MUPPI_MENU_STORE = 1,  /* 元のメニュー（NP M-MENU）。書き換えない */
+       MUPPI_MENU_CUSTOM = 2  /* 自作のメニュー（MUPPI MENU） */
+};
+
 typedef struct MuppiPlan {
     int       mode;
     int       count;                      /* ゲームの数 */
@@ -51,6 +57,7 @@ typedef struct MuppiPlan {
     uint8_t   reserved[MUPPI_BLOCKS];      /* 1：ディレクトリにないが FF ではない（メニューに未登録）。計画では使わない */
     uint8_t   at[MUPPI_MAX_TITLES];        /* カートで読んだゲームの本当の先頭ブロック（0 = 計画で決める）。すき間があってもずらさない */
     uint8_t   muppi[MUPPI_MAX_TITLES];     /* 1：ディレクトリの記録にムッピーの印がある（画面で「（Muppi）」と出す） */
+    uint8_t   menuKind;                    /* MUPPI_MENU_*（読んだカートのメニュー。計画だけのときは NONE） */
 } MuppiPlan;
 
 /* 計画の数え。blockOf[g] = ゲーム g の最初のブロック（メニューつきなら 1 から） */
@@ -67,10 +74,17 @@ int  muppi_plan_add(MuppiPlan *p, const MuppiRom *r);   /* 足せたら 1（数�
 void muppi_plan_remove(MuppiPlan *p, int i);
 void muppi_plan_move(MuppiPlan *p, int i, int to);
 
-/* 本当のカート（吸い出した 1 MB）から、今の中身を読む。メニュー（タイトル「NP M-MENU」）のディレクトリ
+/* 読んだ 1 MB のブロック 0 が、どのメニューか（MUPPI_MENU_*）。
+   元のメニュー（タイトル「NP M-MENU」）と自作のメニュー（「MUPPI MENU」）のどちらでもなければ NONE。
+   1 MB でない・読めないときも NONE。これだけでは GB メモリカートリッジかどうかは分からない
+   （地図が読めるかどうかは、本体と吸い出し機が確かめる）。 */
+int muppi_flash_menu_kind(const uint8_t *flash, uint32_t size);
+
+/* 本当のカート（吸い出した 1 MB）から、今の中身を読む。メニュー（元の「NP M-MENU」でも
+   自作の「MUPPI MENU」でも）のディレクトリ
    （0x1C000 + 0x200 × n の欄 1〜7：[0] 欄番号、[1] 最初のブロック、[3] ブロック数）とゲームのヘッダーを見る。
    戻り値：ゲームの数（0〜7）。-1 = GB メモリのメニューではない、-2 = ディレクトリがおかしい（すき間・はみ出し）。
-   名前はヘッダーの英数字のタイトル（メニューの絵の名前は使わない）。 */
+   名前はヘッダーの英数字のタイトル（メニューの絵の名前は使わない）。p->menuKind にメニューの種類が入る。 */
 int muppi_cart_from_flash(const uint8_t *flash, uint32_t size, MuppiPlan *p);
 
 #endif
