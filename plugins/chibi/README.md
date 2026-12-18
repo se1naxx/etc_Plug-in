@@ -15,7 +15,7 @@
 - GBxCart RW の版を確かめる（v1.3 の L1 ファームだけを相手にします。ほかは断ります）
 - ヘッダーのチェックサムを確かめる（合わなければ、差し込みを確かめてくださいと出して止まります）
 - ROM の吸い出し（MBC なし、MBC1、詰め合わせの MBC1（MBC1M）、MBC2、MBC3、MBC5、MMM01（1MB まで）、HuC-1、HuC-3、MBC7、TAMA5、GB メモリの 1MB まるごと）
-- セーブの吸い出し（MBC1、MBC2、MBC3、MBC5、HuC-1、HuC-3、MBC7 の EEPROM、TAMA5 のマイコンの RAM 32 バイト。MMM01 の RAM。GB メモリのセーブと時計はまだ）
+- セーブの吸い出し（MBC1、MBC2、MBC3、MBC5、HuC-1、HuC-3、MBC7 の EEPROM、TAMA5 のマイコンの RAM 32 バイト。MMM01 の RAM、GB メモリの 128KB。時計はまだ）
 - GB メモリの隠れた地図（256 バイト）を読む
 - GB メモリの空きブロック（0x60000 から後ろ）に書く。今 FF の所にだけ書き、消さない。書いたあとで読み戻して確かめる
 

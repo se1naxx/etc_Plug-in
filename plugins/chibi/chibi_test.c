@@ -106,6 +106,7 @@ static void cart_write(Cart *c, uint32_t a, uint8_t v) {
         c->win[a - 0x0120] = v;
         return;
     }
+    if (c->kind == CART_GBMEM && a >= 0x4000 && a < 0x6000 && v < 0x10 && !c->mbcOff) c->ramBank = v;   /* MBC5 の RAM バンク */
     if (c->kind == CART_GBMEM && a >= 0x4000 && a < 0x8000) {   /* フラッシュへの直接の書き込み */
         if (v == 0xFF) c->status = 1;
         else if (v == 0xF0) { c->status = 0; c->flashMode = 0; }
@@ -487,7 +488,7 @@ static void t_save(void) {
     Dev d2 = { 0 }; Cart *g = new_cart(CART_GBMEM, 0x100000, 0x19, 5, 0, "NP M-MENU MENU");
     s = open_dev(&d2, g, &rc);
     rc = A->dumpSave(s, &H, 0, buf, sizeof buf, &size);
-    CHECK(rc == DUMPER_E_UNSUPPORTED, "GB メモリのセーブはまだ rc=%d", rc);
+    CHECK(rc == DUMPER_E_TOO_SMALL && size == 0x20000, "GB メモリのセーブは 128KB rc=%d size=%u", rc, size);
     A->close(s); dev_stop(&d2); free_cart(g);
 }
 
@@ -660,6 +661,18 @@ int main(void) {
     t_write();
     t_huc1_save();
     t_mbc7();
+    {   /* GB メモリのセーブ：128KB を MBC5 の RAM として読む。書かない */
+        reset_host();
+        Dev d = { 0 }; Cart *c = new_cart(CART_GBMEM, 0x100000, 0x19, 5, 0, "NP M-MENU MENU");
+        int rc; DumperSession *s = open_dev(&d, c, &rc);
+        static uint8_t buf[0x20000]; uint32_t size = 0; int ok = 1;
+        rc = A->dumpSave(s, &H, 0, buf, sizeof buf, &size);
+        for (uint32_t i = 0; i < 0x20000; i++) if (buf[i] != c->ram[i % 0x8000]) { ok = 0; break; }
+        CHECK(rc == DUMPER_OK && size == 0x20000 && ok, "GB メモリのセーブ rc=%d size=%u %s", rc, size, allLogs);
+        settle();
+        CHECK(c->ramWrites == 0 && c->flashProgram == 0 && c->flashErase == 0, "GB メモリのセーブで書かない");
+        A->close(s); dev_stop(&d); free_cart(c);
+    }
     {   /* MBC2 のセーブ：512 バイト、上の 4 ビットは 0 */
         reset_host();
         Dev d = { 0 }; Cart *c = new_cart(CART_MBC5, 0x20000, 0x06, 2, 0, "F1RACE");

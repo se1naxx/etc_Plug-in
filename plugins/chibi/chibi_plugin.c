@@ -509,7 +509,6 @@ static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *c
     *size = 0;
     if (s != &S || !sOpen) return DUMPER_E_NO_DEVICE;
     if ((r = prepare(h, hdr, &isGbm))) return r;
-    if (isGbm) { log1(h, "チビ：GB メモリのセーブの吸い出しは、まだ作っていません"); return DUMPER_E_UNSUPPORTED; }
     /* 本体が渡したヘッダーと、挿さっているカートが同じかを確かめる。
      * MMM01 は、電源のときに見えるのはメニューのヘッダーだが、吸い出した ROM の先頭は 1 つ目のゲーム。
      * なので 1 つ目の区画を見える形にして、そこのヘッダーと比べ、終わったらリセットでメニューに戻す */
@@ -534,10 +533,14 @@ static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *c
             }
     }
     Mbc m = mbc_of(hdr[0x47]);
+    /* GB メモリ：全体を見える形（prepare で済み）にすると MBC5 と同じに動く。セーブの RAM は 128KB（8KB × 16）。
+     * 読むだけ。FlashGBX の G-MMC1 と同じ大きさと手順 */
+    if (isGbm) m = MBC_5;
     if (m == MBC_7) return mbc7_save(h, hdr, buf, cap, size);
     if (m == MBC_TAMA5) return tama5_save(h, buf, cap, size);
     uint32_t want = (m == MBC_2) ? 0x200 : ram_size_of(hdr[0x49]);
     if (cart && cart->saveSize) want = cart->saveSize;
+    if (isGbm) want = 0x20000;
     if (m == MBC_UNKNOWN || m == MBC_NONE) {
         log1(h, "チビ：この種類のカートのセーブは、まだ読めません");
         return DUMPER_E_UNSUPPORTED;
@@ -735,7 +738,7 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.6.3",
+    "チビ（GBxCart RW v1.3）", "0.6.4",
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH,
     "gb,gbc",
 };
