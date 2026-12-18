@@ -1,7 +1,7 @@
 # cart_mbc7 — ジャイロ操作 / tilt control
 
 ```
-cart_mbc7 v1.0 — MBC7（傾きセンサー＋EEPROM）カートリッジ拡張
+cart_mbc7 v1.1 — MBC7（傾きセンサー＋EEPROM）カートリッジ拡張
 MusashiGB 0.8.1 以降用（cart API v1）
 
 ■ これは何
@@ -27,8 +27,9 @@ MusashiGB 0.8.1 以降用（cart API v1）
     約1秒長押しすると、校正の画面を開きます。
 
 ■ セーブとステート
-  ・セーブ（.sav）は 256 バイトの EEPROM そのもので、ほかのエミュレータや etc_ver と同じ形です。
-    今までの .sav はそのまま使えます。
+  ・セーブ（.sav）は 256 バイトの EEPROM そのもので、2 バイトの組は上位のバイトが先です。
+    mGBA や、FlashGBX・チビで実物のカートから吸い出した .sav と同じ形です。
+    v1.0 で作った .sav は 2 バイトの組の前後が逆なので、そのままでは「データなし」になります。
   ・etc_ver（gb.dll 差し替え版）で保存したステートも、そのまま読み込めます。
   ・cart_mbc7.dll がない状態で MBC7 のステートを読み込もうとすると、本体が読み込みを断り、
     案内を表示します（壊れた状態で動くことはありません）。
@@ -63,7 +64,7 @@ MusashiGB 0.8.1 以降用（cart API v1）
 ---
 
 ```
-cart_mbc7 v1.0 — MBC7 (accelerometer + EEPROM) cartridge extension
+cart_mbc7 v1.1 — MBC7 (accelerometer + EEPROM) cartridge extension
 For MusashiGB 0.8.1 or later (cart API v1)
 
 What it is

@@ -39,7 +39,7 @@ static uint8_t busRead(uint16_t a) {
 static uint8_t busPeek(uint16_t a) { EmuCartCtx c = ctxOf(cur); return api->ramPeek(&c, a); }
 static void load(Fake *f) { memset(f, 0, sizeof *f); EmuCartCtx c = ctxOf(f); api->init(&c, 0); }
 static void tilt(int x, int y) { EmuCartCtx c = ctxOf(cur); api->input(&c, EMU_CART_INPUT_TILT, x, y); }
-static uint16_t word(int i) { return (uint16_t)(cur->ram[i * 2] | cur->ram[i * 2 + 1] << 8); }
+static uint16_t word(int i) { return (uint16_t)(cur->ram[i * 2] << 8 | cur->ram[i * 2 + 1]); }
 
 /* ---- the game's side: Pan Docs bit-banging, as in mbc7_test.c ---- */
 static void ee(uint8_t v) { busWrite(0xA080, v); }
@@ -133,6 +133,10 @@ int main(void) {
     CHECK(clocks > 0 && clocks <= 10, "busy then ready, clocks=%d", clocks);
     deselect();
     CHECK(word(5) == 0x1234 && A.dirty, "word 5 = %04X, dirty", word(5));
+    /* .sav の並び：上位のバイトが先（mGBA、FlashGBX で実物のカートから吸い出した .sav と同じ） */
+    CHECK(A.ram[10] == 0x12 && A.ram[11] == 0x34, "word 5 stored high byte first (%02X %02X)", A.ram[10], A.ram[11]);
+    A.ram[20] = 0xAB; A.ram[21] = 0xCD; deselect();
+    { int dm; uint16_t w = readWord(10, &dm); deselect(); CHECK(w == 0xABCD, "a loaded .sav reads high byte first (%04X)", w); }
     writeWord(6, 0xBEEF); waitReady(); deselect();
     writeWord(7, 0xCAFE); deselect(); csHigh();
     { int n = 0; while (!(busRead(0xA080) & 1)) if (++n > 1000) break;
@@ -172,8 +176,8 @@ int main(void) {
     { EmuCartCtx c = ctxOf(&A);
       CHECK(api->sramSave(&c, sav, 255) == 0, "short buffer refused");
       CHECK(api->sramSave(&c, sav, sizeof sav) == 256, "sram save");
-      CHECK(sav[254] == 0x02 && sav[255] == 0x01, "LE layout %02X %02X", sav[254], sav[255]);
-      sav[10] = 0x78; sav[11] = 0x56;
+      CHECK(sav[254] == 0x01 && sav[255] == 0x02, "BE layout %02X %02X", sav[254], sav[255]);
+      sav[10] = 0x56; sav[11] = 0x78;
       CHECK(api->sramLoad(&c, sav, 100) == 0, "short save refused"); }
     load(&A);
     { EmuCartCtx c = ctxOf(&A); CHECK(api->sramLoad(&c, sav, 256) == 1, "sram load"); }
