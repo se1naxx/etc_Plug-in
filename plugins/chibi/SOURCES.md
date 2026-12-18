@@ -10,7 +10,7 @@
 - 版：main の c82c65a2ca65cfd0e0bfc6dc2f3e99c46eb8ebaa（2026-12-08）
   - `FlashGBX/hw_GBxCartRW.py`：つなぎ方、版の問い合わせ、v1.3 の通信速度と一度に送る大きさ
   - `FlashGBX/LK_Device.py`：命令と変数の表、送り方と受け方、返事の待ち方、ゲームボーイのモードへの切り替え、ヘッダーの読み方、カートの読み書き、セーブの読み書き、フラッシュの ID の見分け方、GB メモリの書き方の選び分け
-  - `FlashGBX/Mapper.py`：MBC5 と G-MMC1（GB メモリ）のバンクの切り替え、GB メモリの窓の命令、ROM 全体を見せる形、地図の読み方
+  - `FlashGBX/Mapper.py`：MBC1・MBC1M・MBC5・MMM01・HuC-1・G-MMC1（GB メモリ）のバンクの切り替え、GB メモリの窓の命令、ROM 全体を見せる形、地図の読み方
   - `FlashGBX/RomFileDMG.py`：詰め合わせのカート（MBC1M など）をどう見分けているか。チビはタイトルの一覧ではなく、ロゴの欄を比べて見分ける
   - `FlashGBX/Flashcart.py`：GB メモリに書く前の準備（UnlockForWriting）と、消し方の位置（チビは消す所を使っていない）
   - `FlashGBX/LK_Device.py` の WriteROM_GBMEMORY と、書く前の変数の決め方：L1 で GB メモリに 128 バイトずつ書く手順

@@ -69,18 +69,23 @@ int gbx_set_var(const GbxIo *io, uint8_t size, uint32_t key, uint32_t val) {
     return send(io, b, sizeof b);
 }
 
+/* カートの MBC を初めの状態に戻す（カートのリセットの線）。これだけは返事を待つ（FlashGBX も待つ） */
+int gbx_mbc_reset(const GbxIo *io) {
+    uint8_t ack;
+    int r = send1(io, GBX_CMD_DMG_MBC_RESET);
+    if (!r) r = recv_exact(io, &ack, 1, WAIT_READ_MS);
+    if (r) return r;
+    return (ack == 0x01 || ack == 0x03) ? GBX_OK : GBX_E_BADREPLY;
+}
+
 int gbx_mode_dmg(const GbxIo *io) {
     int r;
-    uint8_t ack;
     if ((r = send1(io, GBX_CMD_SET_MODE_DMG))) return r;
     if ((r = send1(io, GBX_CMD_SET_VOLTAGE_5V))) return r;
     if ((r = gbx_set_var(io, 1, GBX_VAR8_DMG_READ_METHOD, 1))) return r;
     if ((r = gbx_set_var(io, 1, GBX_VAR8_CART_MODE, 1))) return r;
     if ((r = gbx_set_var(io, 4, GBX_VAR32_ADDRESS, 0))) return r;
-    /* MBC を初めの状態に戻す。これだけは返事を待つ（FlashGBX も待つ） */
-    if ((r = send1(io, GBX_CMD_DMG_MBC_RESET))) return r;
-    if ((r = recv_exact(io, &ack, 1, WAIT_READ_MS))) return r;
-    if (ack != 0x01 && ack != 0x03) return GBX_E_BADREPLY;
+    if ((r = gbx_mbc_reset(io))) return r;
     if ((r = gbx_set_var(io, 1, GBX_VAR8_DMG_READ_CS, 0))) return r;
     return gbx_set_var(io, 1, GBX_VAR8_DMG_WRITE_CS, 0);
 }

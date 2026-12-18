@@ -43,6 +43,8 @@ int gbx_info_supported(const GbxInfo *inf);
 
 /* ゲームボーイのモード（5V）にして、読み書きの準備をする */
 int gbx_mode_dmg(const GbxIo *io);
+/* カートの MBC を初めの状態に戻す（返事を待つ） */
+int gbx_mbc_reset(const GbxIo *io);
 /* カートの番地に 1 バイト書く（MBC の切り替えなど） */
 int gbx_cart_write(const GbxIo *io, uint32_t addr, uint8_t v);
 /* ROM の側（0x0000〜0x7FFF）を読む */

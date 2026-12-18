@@ -152,6 +152,11 @@ static int probe_gbmem(int *isGbm) {
     return GBX_OK;
 }
 
+/* 特殊な MBC（0x0000〜0x1FFF の書き込みで状態が変わるもの）。GB メモリの問い合わせを送らない */
+static int is_special(uint8_t t) {
+    return (t >= 0x0B && t <= 0x0D) || t == 0x20 || t == 0x22 || t >= 0xFC;
+}
+
 static int header_ok(const uint8_t *hdr) {   /* hdr はカートの 0x100 から */
     uint8_t x = 0;
     for (uint32_t i = 0x34; i <= 0x4C; i++) x = (uint8_t)(x - hdr[i] - 1);
@@ -163,9 +168,16 @@ static int prepare(const DumperHost *h, uint8_t *hdr, int *isGbm) {
     char b[160]; Str s;
     int r = gbx_mode_dmg(&S.io);
     if (r) return fail(h, r, "ゲームボーイのモードにできません");
-    if ((r = probe_gbmem(isGbm))) return fail(h, r, "カートを調べられません");
-    if (*isGbm && (r = gbm_enable_full())) return fail(h, r, "GB メモリを読む準備ができません");
+    *isGbm = 0;
     if ((r = gbx_rom_read(&S.io, 0x100, hdr, 0x50))) return fail(h, r, "ヘッダーを読めません");
+    /* 0x0000〜0x1FFF への書き込みに特別な意味がある MBC（MMM01 など）には、GB メモリの問い合わせを送らない */
+    if (!is_special(hdr[0x47])) {
+        if ((r = probe_gbmem(isGbm))) return fail(h, r, "カートを調べられません");
+        /* 問い合わせで MBC の状態が変わっていてもよいように、リセットしてから読み直す */
+        if ((r = gbx_mbc_reset(&S.io))) return fail(h, r, "カートをリセットできません");
+        if (*isGbm && (r = gbm_enable_full())) return fail(h, r, "GB メモリを読む準備ができません");
+        if ((r = gbx_rom_read(&S.io, 0x100, hdr, 0x50))) return fail(h, r, "ヘッダーを読めません");
+    }
     s_init(&s, b, sizeof b);
     s_s(&s, "チビ：");
     s_s(&s, *isGbm ? "GB メモリカートリッジ" : "カート");
@@ -184,12 +196,14 @@ static int prepare(const DumperHost *h, uint8_t *hdr, int *isGbm) {
     return DUMPER_OK;
 }
 
-typedef enum { MBC_NONE, MBC_1, MBC_1M, MBC_2, MBC_3, MBC_5, MBC_UNKNOWN } Mbc;
+typedef enum { MBC_NONE, MBC_1, MBC_1M, MBC_2, MBC_3, MBC_5, MBC_MMM01, MBC_HUC1, MBC_UNKNOWN } Mbc;
 static Mbc mbc_of(uint8_t t) {
     switch (t) {
     case 0x00: case 0x08: case 0x09: return MBC_NONE;
     case 0x01: case 0x02: case 0x03: return MBC_1;
     case 0x05: case 0x06: return MBC_2;
+    case 0x0B: case 0x0C: case 0x0D: return MBC_MMM01;
+    case 0xFF: return MBC_HUC1;
     case 0x0F: case 0x10: case 0x11: case 0x12: case 0x13: return MBC_3;
     case 0x19: case 0x1A: case 0x1B: case 0x1C: case 0x1D: case 0x1E: return MBC_5;
     default: return MBC_UNKNOWN;
@@ -254,6 +268,19 @@ static int c_dumpRom(DumperSession *s, const DumperHost *h, const DumperCart *ca
     uint32_t total = banks * 0x4000u;
     if (cap < total) { *size = total; return DUMPER_E_TOO_SMALL; }
 
+    if (m == MBC_MMM01) {
+        /* 電源を入れたあとの MMM01 は、メニュー（最後の 32KB）しか見えない。区画を決めてから読む */
+        if (banks > 64) { log1(h, "チビ：1MB を超える MMM01 には、まだ対応していません"); return DUMPER_E_UNSUPPORTED; }
+        log1(h, "チビ：MMM01 として読みます");
+        int e = gbx_mbc_reset(&S.io);
+        if (!e) e = wr(0x2000, 0x00);
+        if (!e) e = wr(0x6000, 0x00);
+        if (!e) e = wr(0x4000, 0x40);
+        if (!e) e = wr(0x0000, 0x00);
+        if (!e) e = wr(0x0000, 0x40);
+        if (!e) e = wr(0x2100, 0x00);
+        if (e) return fail(h, e, "MMM01 を読む準備ができません");
+    }
     if ((r = read_bank(h, 0x0000, buf, 0, total))) return r;
     for (uint32_t b = 1; b < banks; b++) {
         uint32_t from = 0x4000;
@@ -275,6 +302,21 @@ static int c_dumpRom(DumperSession *s, const DumperHost *h, const DumperCart *ca
             if ((b & 0x0F) == 0) from = 0x0000;
             break;
         case MBC_2: e = wr(0x2100, (uint8_t)(b & 0x0F)); break;
+        case MBC_HUC1: e = wr(0x2100, (uint8_t)b); break;
+        case MBC_MMM01:
+            /* 32 バンク（512KB）ごとに、リセットしてから区画の先頭を決め直す。
+             * 一度決めると MMM01 は固定されるので、区画をまたぐときはリセットが要る */
+            if ((b & 0x1F) == 0) {
+                e = gbx_mbc_reset(&S.io);
+                if (!e) e = wr(0x2000, (uint8_t)b);
+                if (!e) e = wr(0x6000, 0x00);
+                if (!e) e = wr(0x4000, 0x40);
+                if (!e) e = wr(0x0000, 0x00);
+                if (!e) e = wr(0x0000, 0x40);
+                if (!e) e = wr(0x2100, 0x00);
+                from = 0x0000;
+            } else e = wr(0x2100, (uint8_t)(b & 0x1F));
+            break;
         case MBC_3: e = wr(0x2000, (uint8_t)(b & 0x7F)); break;
         default:
             if (isGbm) e = wr(0x2000, (uint8_t)b);
@@ -285,6 +327,7 @@ static int c_dumpRom(DumperSession *s, const DumperHost *h, const DumperCart *ca
         if ((r = read_bank(h, from, buf + b * 0x4000u, b * 0x4000u, total))) return r;
     }
     if ((m == MBC_1 || m == MBC_1M) && !isGbm) { wr(0x4000, 0); wr(0x6000, 0); }
+    if (m == MBC_MMM01) gbx_mbc_reset(&S.io);   /* メニューが見える初めの状態に戻す */
     *size = total;
     return DUMPER_OK;
 }
@@ -312,7 +355,7 @@ static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *c
     Mbc m = mbc_of(hdr[0x47]);
     uint32_t want = (m == MBC_2) ? 0x200 : ram_size_of(hdr[0x49]);
     if (cart && cart->saveSize) want = cart->saveSize;
-    if (m == MBC_UNKNOWN || m == MBC_NONE) {
+    if (m == MBC_UNKNOWN || m == MBC_NONE || m == MBC_MMM01) {
         log1(h, "チビ：この種類のカートのセーブは、まだ読めません");
         return DUMPER_E_UNSUPPORTED;
     }
@@ -328,8 +371,8 @@ static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *c
         if (!e) e = gbx_ram_read(&S.io, 0, buf + o, n);
         if (!e && h && h->progress) h->progress(h->user, o + n, want);
     }
-    /* RAM を閉じる（失敗していても閉じに行く） */
-    wr(0x0000, 0x00);
+    /* RAM を閉じる（失敗していても閉じに行く）。HuC-1 は 0x0E（赤外線の側）にする（FlashGBX と同じ） */
+    wr(0x0000, m == MBC_HUC1 ? 0x0E : 0x00);
     if (m == MBC_1) wr(0x6000, 0);
     if (e == -100) return DUMPER_E_CANCELLED;
     if (e) return fail(h, e, "セーブを読めません");
@@ -506,7 +549,7 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.2.1",
+    "チビ（GBxCart RW v1.3）", "0.3.0",
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH,
     "gb,gbc",
 };

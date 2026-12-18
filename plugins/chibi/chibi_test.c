@@ -27,7 +27,7 @@ static int npass, nfail;
 
 /* ------------------------------------------------------------------ 偽のカート */
 
-typedef enum { CART_MBC5, CART_MBC1, CART_MBC1M, CART_GBMEM } CartKind;
+typedef enum { CART_MBC5, CART_MBC1, CART_MBC1M, CART_GBMEM, CART_MMM01, CART_HUC1 } CartKind;
 
 typedef struct Cart {
     CartKind kind;
@@ -42,6 +42,7 @@ typedef struct Cart {
     int flashMode;        /* 0 = 読み出し、1 = ID、2 = 地図 */
     int seq; uint8_t lastCmd; int mapCount;
     int mbcOff, wpStep, wpOff, armed, status; int badWin;
+    int mmmMapped; uint32_t mmmBase, mmmSel; int winTouch; uint8_t lastLow;
     /* 記録（書いてはいけないもの） */
     int flashProgram, flashErase, ramWrites, idReads;
 } Cart;
@@ -62,7 +63,22 @@ static void gbm_flash(Cart *c, uint16_t a, uint8_t d) {
     c->seq = 0;
 }
 
+static void cart_reset(Cart *c) {   /* カートのリセットの線（MBC だけが初めに戻る） */
+    c->bankLo = 1; c->bankHi = 0; c->ramBank = 0; c->ramOn = 0; c->mbc1Mode = 0;
+    c->mmmMapped = 0; c->mmmBase = 0; c->mmmSel = 0;
+}
+
 static void cart_write(Cart *c, uint32_t a, uint8_t v) {
+    if (a < 0x2000) c->lastLow = v;
+    if (a >= 0x0120 && a <= 0x013F && c->kind != CART_GBMEM) c->winTouch++;
+    if (c->kind == CART_MMM01) {
+        if (a >= 0xA000 && a < 0xC000) { c->ramWrites++; return; }
+        if (!c->mmmMapped) {
+            if (a < 0x2000) { if (v & 0x40) c->mmmMapped = 1; }
+            else if (a < 0x4000) c->mmmBase = v & 0xE0;
+        } else if (a >= 0x2000 && a < 0x4000) c->mmmSel = v & 0x1F;
+        return;
+    }
     if (a >= 0xA000 && a < 0xC000) {   /* RAM へは、どのテストでも書かない */
         c->ramWrites++;
         if (c->ramOn && c->kind != CART_GBMEM) c->ram[(c->ramBank * 0x2000 + (a - 0xA000)) % 0x8000] = v;
@@ -106,6 +122,13 @@ static void cart_write(Cart *c, uint32_t a, uint8_t v) {
 }
 
 static uint8_t cart_read_rom(Cart *c, uint32_t a) {
+    if (c->kind == CART_MMM01) {
+        uint32_t nb = c->romLen / 0x4000, bank;
+        if (!c->mmmMapped) return c->rom[(nb - 2) * 0x4000 + a];   /* メニュー（最後の 32KB） */
+        if (a < 0x4000) bank = c->mmmBase;
+        else { bank = c->mmmBase + (c->mmmSel ? c->mmmSel : 1); a -= 0x4000; }
+        return c->rom[(bank * 0x4000 + a) % c->romLen];
+    }
     if (c->kind == CART_GBMEM && c->status && a >= 0x4000) return 0x80;
     if (c->kind == CART_GBMEM && c->flashMode == 1) { c->flashMode = 1; return (a & 1) ? 0x89 : 0xC2; }
     if (c->kind == CART_GBMEM && c->flashMode == 2) return c->map[a & 0xFF];
@@ -171,7 +194,7 @@ static void *dev_main(void *arg) {
             else if (b[0] == 1 && gbe32(b + 1) == GBX_VAR8_CART_MODE) d->cartMode = (uint8_t)gbe32(b + 5);
             else if (b[0] == 1 && gbe32(b + 1) == GBX_VAR8_FLASH_WE_PIN) d->wePin = (uint8_t)gbe32(b + 5);
             break;
-        case GBX_CMD_DMG_MBC_RESET: { uint8_t ack = 1; d->mbcResets++; wrb(d->fd, &ack, 1); break; }
+        case GBX_CMD_DMG_MBC_RESET: { uint8_t ack = 1; d->mbcResets++; cart_reset(d->cart); wrb(d->fd, &ack, 1); break; }
         case GBX_CMD_DMG_CART_WRITE:
             if (rd(d->fd, b, 5)) return 0;
             cart_write(d->cart, gbe32(b), b[4]);
@@ -244,6 +267,8 @@ static Cart *new_cart(CartKind k, uint32_t romLen, uint8_t type, uint8_t romSize
     Cart *c = calloc(1, sizeof *c);
     c->kind = k; c->romLen = romLen; c->rom = malloc(romLen);
     make_rom(c->rom, romLen, type, romSize, ramSize, title);
+    if (k == CART_MMM01)   /* 電源を入れたときに見えるメニューにも、ヘッダーを置く */
+        memcpy(c->rom + romLen - 0x8000 + 0x100, c->rom + 0x100, 0x50);
     if (k == CART_MBC1M)   /* 区画ごとに、それぞれのゲームのヘッダー（ロゴの欄は同じ） */
         for (uint32_t g = 1; g < 4; g++) memcpy(c->rom + g * 0x40000 + 0x100, c->rom + 0x100, 0x50);
     for (uint32_t i = 0; i < sizeof c->ram; i++) c->ram[i] = (uint8_t)(i ^ 0x5A);
@@ -330,9 +355,15 @@ static void t_rom(CartKind k, uint32_t len, uint8_t type, uint8_t rs, const char
     CHECK(size == len && memcmp(buf, c->rom, len) == 0, "%s 中身が合う", title);
     CHECK(lastDone == len && lastTotal == len, "%s 進み具合 %u/%u", title, lastDone, lastTotal);
     CHECK(c->flashProgram == 0 && c->flashErase == 0 && c->ramWrites == 0, "%s 書き込みなし", title);
-    CHECK(d.mbcResets == 1 && d.volt5 == 1, "%s 準備", title);
+    CHECK(d.mbcResets >= 1 && d.volt5 == 1, "%s 準備", title);
     if (k == CART_GBMEM) CHECK(strstr(allLogs, "GB メモリカートリッジ") != 0, "log: %s", allLogs);
     if (k == CART_MBC1M) CHECK(strstr(allLogs, "MBC1M") != 0, "MBC1M と見分けた: %s", allLogs);
+    if (k == CART_MMM01) {
+        settle();
+        CHECK(c->winTouch == 0, "MMM01 に GB メモリの問い合わせを送らない");
+        CHECK(!c->mmmMapped, "読み終わったらメニューが見える状態に戻す");
+        CHECK(strstr(allLogs, "MMM01 として読みます") != 0, "log");
+    }
     if (k == CART_MBC1) CHECK(strstr(allLogs, "MBC1M") == 0, "ふつうの MBC1 を MBC1M と間違えない");
     else { settle(); CHECK(!c->ramOn, "%s ID の問い合わせは無害", title); }
     uint32_t small = 0;
@@ -482,6 +513,26 @@ static void t_write(void) {
     A->close(s); dev_stop(&d2); free_cart(c);
 }
 
+static void t_huc1_save(void) {
+    reset_host();
+    Dev d = { 0 }; Cart *c = new_cart(CART_HUC1, 0x100000, 0xFF, 5, 3, "POKECARD");
+    int rc; DumperSession *s = open_dev(&d, c, &rc);
+    uint8_t buf[0x8000]; uint32_t size = 0;
+    rc = A->dumpSave(s, &H, 0, buf, sizeof buf, &size);
+    CHECK(rc == DUMPER_OK && size == 0x8000 && memcmp(buf, c->ram, 0x8000) == 0, "HuC-1 セーブ rc=%d %s", rc, lastLog);
+    settle();
+    CHECK(c->lastLow == 0x0E && c->ramWrites == 0, "HuC-1 は 0x0E で閉じる・RAM に書かない");
+    CHECK(c->winTouch == 0, "HuC-1 に GB メモリの問い合わせを送らない");
+    A->close(s); dev_stop(&d); free_cart(c);
+
+    reset_host();
+    Dev d2 = { 0 }; Cart *m = new_cart(CART_MMM01, 0x100000, 0x0D, 5, 3, "MOMOCOL2");
+    s = open_dev(&d2, m, &rc);
+    rc = A->dumpSave(s, &H, 0, buf, sizeof buf, &size);
+    CHECK(rc == DUMPER_E_UNSUPPORTED, "MMM01 のセーブはまだ rc=%d", rc);
+    A->close(s); dev_stop(&d2); free_cart(m);
+}
+
 int main(void) {
     signal(SIGPIPE, SIG_IGN);
     A = dumper_api();
@@ -491,12 +542,15 @@ int main(void) {
     t_rom(CART_MBC5, 0x40000, 0x1B, 3, "TESTMBC5");
     t_rom(CART_MBC1, 0x100000, 0x03, 5, "TESTMBC1");
     t_rom(CART_MBC1M, 0x100000, 0x01, 5, "BOMCOL");
+    t_rom(CART_MMM01, 0x100000, 0x0B, 5, "MOMOCOL2");
+    t_rom(CART_HUC1, 0x100000, 0xFF, 5, "POKECARD");
     t_rom(CART_GBMEM, 0x100000, 0x19, 5, "NP M-MENU MENU");
     t_rom_badheader();
     t_rom_cancel();
     t_save();
     t_map();
     t_write();
+    t_huc1_save();
     printf("chibi_test: %d OK, %d NG\n", npass, nfail);
     return nfail ? 1 : 0;
 }
