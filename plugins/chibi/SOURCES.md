@@ -11,6 +11,8 @@
   - `FlashGBX/hw_GBxCartRW.py`：つなぎ方、版の問い合わせ、v1.3 の通信速度と一度に送る大きさ
   - `FlashGBX/LK_Device.py`：命令と変数の表、送り方と受け方、返事の待ち方、ゲームボーイのモードへの切り替え、ヘッダーの読み方、カートの読み書き、セーブの読み書き、フラッシュの ID の見分け方、GB メモリの書き方の選び分け
   - `FlashGBX/Mapper.py`：MBC5 と G-MMC1（GB メモリ）のバンクの切り替え、GB メモリの窓の命令、ROM 全体を見せる形、地図の読み方
+  - `FlashGBX/Flashcart.py`：GB メモリに書く前の準備（UnlockForWriting）と、消し方の位置（チビは消す所を使っていない）
+  - `FlashGBX/LK_Device.py` の WriteROM_GBMEMORY と、書く前の変数の決め方：L1 で GB メモリに 128 バイトずつ書く手順
   - `FlashGBX/GBMemory.py`：地図を作り直すときに、古い地図から引き継ぐもの
   - `FlashGBX/config/fc_DMG_GB_Memory.txt`：フラッシュの ID と地図を読むときの命令の並び
 - 版：3.37 のタグ 8ba45ad140239a19a1d232df57a6fedc6061a73a（2024-03-01。v1.3 に本体が対応していた最後の版）
