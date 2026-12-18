@@ -182,6 +182,7 @@ __declspec(dllimport) DWORD WINAPI GetFileAttributesW(const WCHAR *);
 #define TPM_RIGHTBUTTON 0x2u
 #define MF_STRING 0x0u
 #define MF_GRAYED 0x1u
+#define MF_SEPARATOR 0x800u
 #define OFN_HIDEREADONLY 0x4u
 #define OFN_PATHMUSTEXIST 0x800u
 #define OFN_FILEMUSTEXIST 0x1000u
