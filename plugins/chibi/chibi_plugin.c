@@ -368,7 +368,24 @@ static int mbc7_save(const DumperHost *h, const uint8_t *hdr, uint8_t *buf, uint
     uint32_t want = 512;
     if (starts(hdr + 0x34, "KORO2 KIRBY") || starts(hdr + 0x34, "KIRBY TNT")) want = 256;
     if (cap < want) { *size = want; return DUMPER_E_TOO_SMALL; }
-    int e = wr(0x0000, 0x0A);
+    /* FlashGBX がセーブを読む前に送る準備を、同じ順でそろえる（L1 で FlashGBX は正しく読めた）。
+     * 状態の値（16 ビットの 5 と 6）、MBC のリセット、モード、CS の設定、フラッシュの確かめ、RAM を開く。
+     * 0x4000 への書き込みは MBC7 では RAM 側の選択なので、ROM にも EEPROM にも書かない。 */
+    uint8_t id[2];
+    int e = gbx_set_var(&S.io, 2, 0x05, 0x80);
+    if (!e) e = gbx_set_var(&S.io, 2, 0x06, 0x80);
+    if (!e) e = gbx_mbc_reset(&S.io);
+    if (!e) e = gbx_mode_dmg_only(&S.io);
+    if (!e) e = gbx_set_var(&S.io, 1, GBX_VAR8_DMG_WRITE_CS, 0);
+    if (!e) e = gbx_set_var(&S.io, 1, GBX_VAR8_DMG_READ_CS, 0);
+    if (!e) e = wr(0x2000, 0x00);
+    if (!e) e = wr(0x4000, 0x90);
+    if (!e) e = gbx_rom_read(&S.io, 0x4000, id, 2);
+    if (!e) e = wr(0x4000, 0xF0);
+    if (!e) e = wr(0x4000, 0xFF);
+    if (!e) e = wr(0x2000, 0x01);
+    if (!e) e = wr(0x4000, 0x00);
+    if (!e) e = wr(0x0000, 0x0A);
     if (!e) e = wr(0x4000, 0x40);
     /* 2 回読んで、同じになるまで（最大 4 回）。合わないときは、まちがったセーブを渡さずに止める */
     static uint8_t prev[512];
@@ -382,6 +399,7 @@ static int mbc7_save(const DumperHost *h, const uint8_t *hdr, uint8_t *buf, uint
         if (!same) for (uint32_t i = 0; i < want; i++) prev[i] = buf[i];
     }
     wr(0x0000, 0x00);
+    wr(0x4000, 0x40);   /* FlashGBX の閉じ方と同じ */
     if (e) return fail(h, e, "MBC7 の EEPROM を読めません");
     if (!same) {
         log1(h, "チビ：MBC7 の EEPROM を読むたびに中身が変わります（読み取りが安定しません）。セーブは渡しません");
@@ -607,7 +625,7 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.4.2",
+    "チビ（GBxCart RW v1.3）", "0.4.3",
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH,
     "gb,gbc",
 };

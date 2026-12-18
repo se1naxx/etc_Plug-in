@@ -60,6 +60,8 @@ int gbx_cart_write(const GbxIo *io, uint32_t addr, uint8_t v);
 int gbx_rom_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len);
 /* RAM の側（0xA000〜0xBFFF）を読む。addr は 0xA000 からのずれ */
 /* MBC7 の EEPROM を 32 バイトずつ読む（読むだけ。書く命令は使わない） */
+/* モードの命令だけを送る（FlashGBX のセーブの準備と同じ） */
+int gbx_mode_dmg_only(const GbxIo *io);
 int gbx_mbc7_eeprom_read(const GbxIo *io, uint8_t *buf, uint32_t len);
 int gbx_ram_read(const GbxIo *io, uint32_t addr, uint8_t *buf, uint32_t len);
 

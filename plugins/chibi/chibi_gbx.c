@@ -78,6 +78,8 @@ int gbx_mbc_reset(const GbxIo *io) {
     return (ack == 0x01 || ack == 0x03) ? GBX_OK : GBX_E_BADREPLY;
 }
 
+int gbx_mode_dmg_only(const GbxIo *io) { return send1(io, GBX_CMD_SET_MODE_DMG); }
+
 int gbx_mode_dmg(const GbxIo *io) {
     int r;
     if ((r = send1(io, GBX_CMD_SET_MODE_DMG))) return r;
