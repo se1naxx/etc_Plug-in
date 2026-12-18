@@ -4,7 +4,7 @@
 /* cart_mmm01 unit test: a small fake core that plays the core's side of emu_cart.h,
    and a made-up 1 MiB ROM laid out like Momotarou Collection 2 (game 1 at banks 0-31,
    game 2 at 32-47, $FF fill, menu at 62-63). Every bank starts with its own number.
-   Build: cc -O1 -I../include -o cart_mmm01_test cart_mmm01_test.c && ./cart_mmm01_test */
+   Build: cc -O1 -I../../include -o cart_mmm01_test cart_mmm01_test.c && ./cart_mmm01_test */
 #include <stdio.h>
 #include <string.h>
 #include "cart_mmm01.c"

@@ -7,7 +7,7 @@ From MusashiGB 0.8.1, cartridge types the core does not handle can run through a
 
 - Contract (API): `include/emu_cart.h` (identical to MusashiGB's `sdk/emu_cart.h`)
 - Template: `templates/cart_template/cart_template.c` (the smallest working example; copy and edit)
-- Sample: `cart_mbc7/` (tilt control: MBC7 for Kirby Tilt 'n' Tumble, with an accelerometer and an EEPROM)
+- Sample: `plugins/cart_mbc7/` (tilt control: MBC7 for Kirby Tilt 'n' Tumble, with an accelerometer and an EEPROM)
 
 ---
 

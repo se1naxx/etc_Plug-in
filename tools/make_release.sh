@@ -11,8 +11,8 @@ DUMPER=1; [ "$2" = "--no-dumper" ] && DUMPER=0
 NAME=etc_Plug-in-v$VER
 STAGE=$(mktemp -d)/$NAME
 mkdir -p "$STAGE/plugins" dist
-OUT="$STAGE/plugins" sh cart_mbc7/build.sh
-[ $DUMPER = 1 ] && OUT="$STAGE/plugins" sh dumper_musashi/build.sh
+OUT="$STAGE/plugins" sh plugins/cart_mbc7/build.sh
+[ $DUMPER = 1 ] && OUT="$STAGE/plugins" sh plugins/dumper_musashi/build.sh
 MD5_CART=$(md5sum "$STAGE/plugins/cart_mbc7.dll" | cut -d' ' -f1)
 MD5_CDJ=$([ $DUMPER = 1 ] && md5sum "$STAGE/plugins/dumper_musashi.dll" | cut -d' ' -f1 || echo -)
 for f in README_etc_Plug-in.txt README_etc_Plug-in_EN.txt; do

@@ -5,7 +5,7 @@
  *
  * 別のスレッドで MusashiRipper のファームウェア（通信層＋カート層）を本当に動かし、socketpair で話させる。
  * ファームウェアと偽のカートは、MusashiRipper リポジトリ（MR=…）のものをそのまま使う。
- *   cc -std=c11 -pthread -I../include -I. -I$MR/firmware/src -o /tmp/cdj_mrp1_test cdj_mrp1_test.c \
+ *   cc -std=c11 -pthread -I../../include -I. -I$MR/firmware/src -o /tmp/cdj_mrp1_test cdj_mrp1_test.c \
  *      cdj_plugin.c cdj_proto.c cdj_mrp1.c mrp1_client.c cdj_port_test.c \
  *      $MR/firmware/src/mrp1.c $MR/firmware/src/gb.c $MR/test/fake_cart.c
  */

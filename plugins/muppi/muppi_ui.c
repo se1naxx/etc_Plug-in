@@ -14,7 +14,7 @@
  * windows.h も libc も使わない（muppi_win32.h）。 */
 #include "muppi_win32.h"
 #include "muppi_plan.h"
-#include "../include/muppi_write.h"
+#include "../../include/muppi_write.h"
 #include "muppi_title.h"
 
 #if defined(__clang__)

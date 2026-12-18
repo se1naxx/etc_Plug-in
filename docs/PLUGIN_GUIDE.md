@@ -58,9 +58,9 @@ DLL は MusashiGB の中で、本体と同じ権限で動くプログラムで�
 | 場所 | 中身 |
 |---|---|
 | `include/` | 約束のヘッダー（MusashiGB の `sdk` と同じもの） |
-| `cart_mbc7/` | ジャイロ操作（コロコロカービィの MBC7）。カートのプラグインの見本 |
-| `dumper_musashi/` | ムサシダンパー（CheapDumperJP・MusashiRipper の吸い出し機プラグイン）。吸い出し機の見本 |
-| `filter_lcd/` | 液晶フィルター。画面フィルターの見本 |
+| `plugins/cart_mbc7/` | ジャイロ操作（コロコロカービィの MBC7）。カートのプラグインの見本 |
+| `plugins/dumper_musashi/` | ムサシダンパー（CheapDumperJP・MusashiRipper の吸い出し機プラグイン）。吸い出し機の見本 |
+| `plugins/filter_lcd/` | 液晶フィルター。画面フィルターの見本 |
 | `templates/cart_template/` | カートのプラグインの雛形 |
 | `templates/dumper_template/` | 吸い出し機のプラグインの雛形 |
 | `templates/filter_template/` | 画面フィルターのプラグインの雛形 |

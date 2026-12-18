@@ -11,7 +11,7 @@
 #define CDJ_PROTO_H
 
 #include <stdint.h>
-#include "dumper_plugin.h"   /* ../include/dumper_plugin.h (MusashiGB sdk と同じもの) */
+#include "dumper_plugin.h"   /* ../../include/dumper_plugin.h (MusashiGB sdk と同じもの) */
 
 /* 通信の口。OS ごとの層（cdj_port_*.c）が用意する。 */
 typedef struct CdjIo {

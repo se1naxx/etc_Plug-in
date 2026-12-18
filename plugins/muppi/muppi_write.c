@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT
  * Copyright (c) 2026 KuroiLoliko (MusashiGBProject) */
 /* muppi_write.c — 書き込みの計画（MuppiWritePlan）を確かめる。libc なし */
-#include "../include/muppi_write.h"
+#include "../../include/muppi_write.h"
 
 int muppi_write_check_w1(const MuppiWritePlan *p) {
     if (!p || p->version != MUPPI_WRITE_VERSION

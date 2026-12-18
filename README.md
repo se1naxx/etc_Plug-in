@@ -37,11 +37,11 @@ English: [README_EN.md](README_EN.md)
 clang・lld・llvm-dlltool があれば、Windows SDK なしで作れます（Linux / macOS / Windows）。
 
 ```
-sh cart_mbc7/build.sh              # cart_mbc7.dll を作り、テスト（61 項目）を動かす
-sh cart_mmm01/build.sh             # cart_mmm01.dll を作り、テスト（36 項目）を動かす
-sh dumper_musashi/build.sh   # dumper_musashi.dll を作り、テストを動かす
-sh filter_battery/build.sh         # filter_battery.dll（リアル電池）を作り、テスト（63 項目）を動かす
-sh filter_lcd/build.sh             # 画面フィルターの見本（まだ配っていません）。テスト（70 項目）を動かす
+sh plugins/cart_mbc7/build.sh              # cart_mbc7.dll を作り、テスト（61 項目）を動かす
+sh plugins/cart_mmm01/build.sh             # cart_mmm01.dll を作り、テスト（36 項目）を動かす
+sh plugins/dumper_musashi/build.sh   # dumper_musashi.dll を作り、テストを動かす
+sh plugins/filter_battery/build.sh         # filter_battery.dll（リアル電池）を作り、テスト（63 項目）を動かす
+sh plugins/filter_lcd/build.sh             # 画面フィルターの見本（まだ配っていません）。テスト（70 項目）を動かす
 sh tools/make_release.sh 1.2       # dist/etc_Plug-in-v1.2.zip を作る
 ```
 

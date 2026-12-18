@@ -7,7 +7,7 @@ English: [cart_plugin_guide_EN.md](cart_plugin_guide_EN.md)
 
 - 約束（API）：`include/emu_cart.h`（MusashiGB の `sdk/emu_cart.h` と同じもの）
 - 雛形：`templates/cart_template/cart_template.c`（コピーして書き換えるだけで動く最小の例）
-- 見本：`cart_mbc7/`（ジャイロ操作。コロコロカービィの MBC7。傾きセンサーと EEPROM）
+- 見本：`plugins/cart_mbc7/`（ジャイロ操作。コロコロカービィの MBC7。傾きセンサーと EEPROM）
 
 ---
 
