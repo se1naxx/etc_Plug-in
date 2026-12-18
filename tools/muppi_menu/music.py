@@ -96,4 +96,4 @@ def jesu():
 
 SONGS = {'canon': canon, 'jesu': jesu}
 # envelope (NRx2) for pulse 1 and pulse 2, wave volume (NR32) per song
-ENV = {'canon': (0xB7, 0x77, 0x40), 'jesu': (0xA7, 0x60, 0x40)}
+ENV = {'canon': (0xC7, 0x56, 0x60), 'jesu': (0xB7, 0x40, 0x60)}   # melody loud, the others softer (wave 25%)
