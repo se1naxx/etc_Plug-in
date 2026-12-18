@@ -596,6 +596,7 @@ int main(void) {
     t_rom(CART_HUC1, 0x100000, 0xFF, 5, "POKECARD");
     t_rom(CART_GBMEM, 0x100000, 0x19, 5, "NP M-MENU MENU");
     t_rom(CART_MBC7, 0x100000, 0x22, 5, "KORO2 KIRBY");
+    t_rom(CART_MBC5, 0x100000, 0xFE, 5, "ROBOPON SUN");
     t_rom_badheader();
     t_rom_cancel();
     t_rom_recover(0); t_rom_recover(1); t_rom_recover(2);
@@ -604,6 +605,17 @@ int main(void) {
     t_write();
     t_huc1_save();
     t_mbc7();
+    {   /* HuC-3 のセーブ（時計の命令は送らない：0x0000 には 0x0A と 0x00 だけ） */
+        reset_host();
+        Dev d = { 0 }; Cart *c = new_cart(CART_MBC5, 0x100000, 0xFE, 5, 3, "ROBOPON SUN");
+        int rc; DumperSession *s = open_dev(&d, c, &rc);
+        static uint8_t buf[0x8000]; uint32_t size = 0;
+        rc = A->dumpSave(s, &H, 0, buf, sizeof buf, &size);
+        CHECK(rc == DUMPER_OK && size == 0x8000 && memcmp(buf, c->ram, 0x8000) == 0, "HuC-3 セーブ rc=%d %s", rc, lastLog);
+        settle();
+        CHECK(c->ramWrites == 0 && c->lastLow == 0x00 && c->winTouch == 0, "HuC-3 は書かず、閉じる");
+        A->close(s); dev_stop(&d); free_cart(c);
+    }
     printf("chibi_test: %d OK, %d NG\n", npass, nfail);
     return nfail ? 1 : 0;
 }

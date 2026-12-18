@@ -212,7 +212,7 @@ static int prepare(const DumperHost *h, uint8_t *hdr, int *isGbm) {
     return DUMPER_OK;
 }
 
-typedef enum { MBC_NONE, MBC_1, MBC_1M, MBC_2, MBC_3, MBC_5, MBC_MMM01, MBC_HUC1, MBC_7, MBC_UNKNOWN } Mbc;
+typedef enum { MBC_NONE, MBC_1, MBC_1M, MBC_2, MBC_3, MBC_5, MBC_MMM01, MBC_HUC1, MBC_HUC3, MBC_7, MBC_UNKNOWN } Mbc;
 static Mbc mbc_of(uint8_t t) {
     switch (t) {
     case 0x00: case 0x08: case 0x09: return MBC_NONE;
@@ -221,6 +221,7 @@ static Mbc mbc_of(uint8_t t) {
     case 0x0B: case 0x0C: case 0x0D: return MBC_MMM01;
     case 0xFF: return MBC_HUC1;
     case 0x22: return MBC_7;
+    case 0xFE: return MBC_HUC3;
     case 0x0F: case 0x10: case 0x11: case 0x12: case 0x13: return MBC_3;
     case 0x19: case 0x1A: case 0x1B: case 0x1C: case 0x1D: case 0x1E: return MBC_5;
     default: return MBC_UNKNOWN;
@@ -318,7 +319,7 @@ static int c_dumpRom(DumperSession *s, const DumperHost *h, const DumperCart *ca
             if ((b & 0x0F) == 0) from = 0x0000;
             break;
         case MBC_2: e = wr(0x2100, (uint8_t)(b & 0x0F)); break;
-        case MBC_HUC1: case MBC_7: e = wr(0x2100, (uint8_t)b); break;
+        case MBC_HUC1: case MBC_HUC3: case MBC_7: e = wr(0x2100, (uint8_t)b); break;
         case MBC_MMM01:
             /* 32 バンク（512KB）ごとに、リセットしてから区画の先頭を決め直す。
              * 一度決めると MMM01 は固定されるので、区画をまたぐときはリセットが要る */
@@ -591,7 +592,7 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.4.0",
+    "チビ（GBxCart RW v1.3）", "0.4.1",
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH,
     "gb,gbc",
 };
