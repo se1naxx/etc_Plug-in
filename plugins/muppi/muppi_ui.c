@@ -867,7 +867,7 @@ static LRESULT CALLBACK planner_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
             }
         } else if (id == ID_P_NAME && code == EN_CHANGE && sel >= 0) {
             WCHAR t[40]; GetWindowTextW(P->name, t, 40);
-            wu8(t, P->plan.names[sel], 49);
+            wu8(t, P->plan.names[sel], (int)sizeof P->plan.names[sel]);
             InvalidateRect(P->blocks, 0, 0);
             if (P->titlePrev) InvalidateRect(P->titlePrev, 0, 0);
         } else if (id == ID_P_FIXSUM && sel >= 0) {

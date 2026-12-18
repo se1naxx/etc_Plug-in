@@ -18,6 +18,7 @@
 #ifndef MUPPI_CUSTOM_H
 #define MUPPI_CUSTOM_H
 #include <stdint.h>
+#include "../../include/muppi_write.h"
 
 /* 本体の言語（MuppiWriter.language と同じ番号） */
 enum { MUPPI_LANG_JA = 0, MUPPI_LANG_EN = 1 };
@@ -40,7 +41,7 @@ int muppi_custom_begin(MuppiCustom *c, int lang, const uint8_t *curFlash, const 
    fixHeader が 1 なら、写したあとでヘッダーのチェックサムを直す。
    地図の項目で表せない大きさ・種類、セーブの空きがない、ほかのゲームと重なるときは断る。 */
 int muppi_custom_add(MuppiCustom *c, const uint8_t *rom, uint32_t romSize, uint32_t block, int fixHeader,
-                     const uint8_t bitmap[256], const char *titleAscii,
+                     const uint8_t bitmap[MUPPI_DIR_TITLE_BYTES], const char *titleAscii,
                      uint32_t year, uint32_t month, uint32_t day, uint32_t hour, uint32_t minute, uint32_t second);
 
 /* できあがりを確かめる（本体に渡す前にもう一度）。ゲームが 1 本もない、メニューの題が違う、
