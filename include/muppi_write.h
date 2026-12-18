@@ -20,6 +20,9 @@
 
 #define MUPPI_W_HAS_MAP 0x01u   /* W2：地図の項目を足す（W1 の本体は、立っていたら断る） */
 #define MUPPI_W_HAS_DIR 0x02u   /* W3：ディレクトリの欄を書く（W1 の本体は、立っていたら断る） */
+#define MUPPI_W_DELETE  0x04u   /* 消す・入れ替える（2026-12-19 本体と合意）。DELETE だけ＝dirSlot の欄を消す。
+                                   DELETE|HAS_MAP|HAS_DIR＋data＝入れ替え（mapIndex は dirSlot と同じ）。
+                                   本体が控え・確認画面のあと、まるごと消して書き直す */
 
 #define MUPPI_W_BLOCK   0x20000u   /* 128 KB */
 #define MUPPI_W_PAGE    128u
