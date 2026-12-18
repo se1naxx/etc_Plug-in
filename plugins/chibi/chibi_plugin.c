@@ -510,10 +510,25 @@ static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *c
     if (s != &S || !sOpen) return DUMPER_E_NO_DEVICE;
     if ((r = prepare(h, hdr, &isGbm))) return r;
     if (isGbm) { log1(h, "チビ：GB メモリのセーブの吸い出しは、まだ作っていません"); return DUMPER_E_UNSUPPORTED; }
-    /* 本体が渡したヘッダーと、挿さっているカートが同じかを確かめる */
+    /* 本体が渡したヘッダーと、挿さっているカートが同じかを確かめる。
+     * MMM01 は、電源のときに見えるのはメニューのヘッダーだが、吸い出した ROM の先頭は 1 つ目のゲーム。
+     * なので 1 つ目の区画を見える形にして、そこのヘッダーと比べ、終わったらリセットでメニューに戻す */
+    uint8_t cmp[0x50];
+    for (uint32_t i = 0; i < 0x50; i++) cmp[i] = hdr[i];
+    if (mbc_of(hdr[0x47]) == MBC_MMM01 && cart && cart->header && cart->headerSize >= 0x150) {
+        int e = gbx_mbc_reset(&S.io);
+        if (!e) e = wr(0x2000, 0x00);
+        if (!e) e = wr(0x6000, 0x00);
+        if (!e) e = wr(0x4000, 0x40);
+        if (!e) e = wr(0x0000, 0x00);
+        if (!e) e = wr(0x0000, 0x40);
+        if (!e) e = gbx_rom_read(&S.io, 0x100, cmp, 0x50);
+        int e2 = gbx_mbc_reset(&S.io);
+        if (e || e2) return fail(h, e ? e : e2, "MMM01 の 1 つ目のゲームを確かめられません");
+    }
     if (cart && cart->header && cart->headerSize >= 0x150) {
         for (uint32_t i = 0x34; i <= 0x4F; i++)
-            if (cart->header[0x100 + i] != hdr[i]) {
+            if (cart->header[0x100 + i] != cmp[i]) {
                 log1(h, "チビ：挿さっているカートが、読み込んでいるゲームと違います");
                 return DUMPER_E_NO_CART;
             }
@@ -523,7 +538,7 @@ static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *c
     if (m == MBC_TAMA5) return tama5_save(h, buf, cap, size);
     uint32_t want = (m == MBC_2) ? 0x200 : ram_size_of(hdr[0x49]);
     if (cart && cart->saveSize) want = cart->saveSize;
-    if (m == MBC_UNKNOWN || m == MBC_NONE || m == MBC_MMM01) {
+    if (m == MBC_UNKNOWN || m == MBC_NONE) {
         log1(h, "チビ：この種類のカートのセーブは、まだ読めません");
         return DUMPER_E_UNSUPPORTED;
     }
@@ -542,6 +557,7 @@ static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *c
     /* RAM を閉じる（失敗していても閉じに行く）。HuC-1 は 0x0E（赤外線の側）にする（FlashGBX と同じ） */
     wr(0x0000, m == MBC_HUC1 ? 0x0E : 0x00);
     if (m == MBC_1) wr(0x6000, 0);
+    if (m == MBC_MMM01) gbx_mbc_reset(&S.io);   /* メニューが見える初めの状態に戻す */
     if (e == -100) return DUMPER_E_CANCELLED;
     if (e) return fail(h, e, "セーブを読めません");
     /* MBC2 の RAM は 4 ビット。上の 4 ビットは線がつながっていない（何が読めるか決まらない）ので 0 にする（FlashGBX と同じ） */
@@ -719,7 +735,7 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.6.2",
+    "チビ（GBxCart RW v1.3）", "0.6.3",
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH,
     "gb,gbc",
 };
