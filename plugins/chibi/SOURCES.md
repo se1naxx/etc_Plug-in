@@ -1,0 +1,31 @@
+# チビが読んだもの（出所の記録）
+
+チビの通信のしかたは、ここに書いたものを読んで理解し、コードは自分で書いています。
+読んだものを増やしたら、ここに足します。
+コードをそのまま写したところはありません。
+
+## FlashGBX（Lesserkuma、GPLv3）
+
+- 置き場所：https://github.com/Lesserkuma/FlashGBX
+- 版：main の c82c65a2ca65cfd0e0bfc6dc2f3e99c46eb8ebaa（2026-12-08）
+  - `FlashGBX/hw_GBxCartRW.py`：つなぎ方、版の問い合わせ、v1.3 の通信速度と一度に送る大きさ
+  - `FlashGBX/LK_Device.py`：命令と変数の表、送り方と受け方、カートの読み書き、セーブの読み書き、GB メモリの書き方の選び分け
+- 版：3.37 のタグ 8ba45ad140239a19a1d232df57a6fedc6061a73a（2024-03-01。v1.3 に本体が対応していた最後の版）
+  - `FlashGBX/hw_GBxCartRW.py`、`FlashGBX/hw_GBxCartRW_ofw.py`、`FlashGBX/Flashcart.py`、`FlashGBX/fw_GBxCartRW_v1_3.py`、`FlashGBX/config/fc_DMG_GB_Memory.txt`：ファームウェアの種類ごとの違いと、GB メモリの書き込みの順番
+
+## flashgbx-rescue（ChisLightyear）
+
+- 置き場所：https://github.com/ChisLightyear/flashgbx-rescue
+- 解説：https://www.chiscart.com/blog/FlashGBX5.2.1-Rescue/
+- 版：a0b0a0a1af8226cbb40c266179b6d35488710968（2026-12-11）
+  - `README.md`、`CHANGELOG.md`、`gbxcart_rw_v13.py`：FlashGBX 5.2.1 で v1.3（L1 ファーム）を使う方法
+- ライセンスのファイルがないので、読むだけにして、何も写していません。
+
+## GBxCart RW（insideGadgets）
+
+- 置き場所：https://github.com/insidegadgets/GBxCart-RW
+- ライセンスが CC BY-NC-SA 4.0 であることだけを確かめました。ソースは開いていません。
+
+## 開かないもの
+
+- CartReader の系統と WriteBoy は開きません（リコとの約束）。
