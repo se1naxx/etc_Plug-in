@@ -27,7 +27,7 @@ static int npass, nfail;
 
 /* ------------------------------------------------------------------ 偽のカート */
 
-typedef enum { CART_MBC5, CART_MBC1, CART_MBC1M, CART_GBMEM, CART_MMM01, CART_HUC1, CART_MBC7, CART_TAMA5 } CartKind;
+typedef enum { CART_MBC5, CART_MBC1, CART_MBC1M, CART_GBMEM, CART_MMM01, CART_HUC1, CART_MBC7, CART_TAMA5, CART_MBC3 } CartKind;
 
 typedef struct Cart {
     CartKind kind;
@@ -50,6 +50,8 @@ typedef struct Cart {
     int flashProgram, flashErase, ramWrites, idReads;
     uint8_t eeprom[512]; int mbc7Ram2, eepromReads;
     uint8_t t5reg, t5regs[16], t5ram[32]; int t5on, t5WriteCmd, t5Plain;
+    /* MBC3 の時計：rtc は動いている数、rtcL はラッチで写し取った数 */
+    uint8_t rtc[5], rtcL[5], latchPrev; int latches, rtcWrites;
 } Cart;
 
 static void gbm_flash(Cart *c, uint16_t a, uint8_t d) {
@@ -99,6 +101,11 @@ static void cart_write(Cart *c, uint32_t a, uint8_t v) {
             else if (a < 0x4000) c->mmmBase = v & 0xE0;
         } else if (a >= 0x2000 && a < 0x4000) c->mmmSel = v & 0x1F;
         return;
+    }
+    if (c->kind == CART_MBC3 && a >= 0xA000 && a < 0xC000 && c->ramBank >= 8) { c->rtcWrites++; return; }
+    if (c->kind == CART_MBC3 && a >= 0x6000 && a < 0x8000) {   /* 0 → 1 で今の時刻を写し取る */
+        if (c->latchPrev == 0 && v == 1) { memcpy(c->rtcL, c->rtc, 5); c->latches++; }
+        c->latchPrev = v; return;
     }
     if (a >= 0xA000 && a < 0xC000) {   /* RAM へは、どのテストでも書かない */
         c->ramWrites++;
@@ -198,6 +205,7 @@ static uint8_t cart_read_ram(Cart *c, uint32_t a) {
         return (uint8_t)(c->t5on ? 0xF1 : 0xF0);
     }
     if (!c->ramOn || a < 0xA000 || a >= 0xC000) return 0xFF;
+    if (c->kind == CART_MBC3 && c->ramBank >= 8) return c->ramBank <= 0x0C ? c->rtcL[c->ramBank - 8] : 0xFF;
     return c->ram[(c->ramBank * 0x2000 + (a - 0xA000)) % 0x8000];
 }
 
@@ -819,6 +827,50 @@ static void t_mbc7(void) {
     A->close(s); dev_stop(&d2); free_cart(c2);
 }
 
+static void t_clock(void) {
+    /* MBC3 の時計：ラッチして 0x08〜0x0C を読む。時計にも RAM にも書かない。閉じて 0 番のバンクに戻す */
+    reset_host();
+    Dev d = { 0 }; Cart *c = new_cart(CART_MBC3, 0x100000, 0x10, 5, 3, "POKEMON_SLVAAXJ");
+    uint8_t want[5] = { 41, 27, 13, 0xC5, 0x01 };
+    memcpy(c->rtc, want, 5); memset(c->rtcL, 0xEE, 5); c->latchPrev = 1;   /* 前から 1 のままでも、0 を書いてから写す */
+    int rc; DumperSession *s = open_dev(&d, c, &rc);
+    CHECK(DUMPER_HAS(A, dumpClock) && (dumper_info()->caps & DUMPER_CAP_CLOCK), "時計の口がある");
+    uint8_t buf[16]; uint32_t size = 0;
+    DumperCart dc = { sizeof dc, "gb", c->rom, 0x150, 0 };
+    rc = A->dumpClock(s, &H, &dc, buf, 4, &size);
+    CHECK(rc == DUMPER_E_TOO_SMALL && size == 5, "小さい場所は 5 を返す rc=%d size=%u", rc, size);
+    rc = A->dumpClock(s, &H, &dc, buf, sizeof buf, &size);
+    CHECK(rc == DUMPER_OK && size == 5 && memcmp(buf, want, 5) == 0, "MBC3 の時計 rc=%d size=%u %s", rc, size, lastLog);
+    settle();
+    CHECK(c->latches == 1, "ラッチは 1 回 (%d)", c->latches);
+    CHECK(c->rtcWrites == 0 && c->ramWrites == 0, "時計にも RAM にも書かない");
+    CHECK(!c->ramOn && c->ramBank == 0, "RAM を閉じ、0 番のバンクに戻した");
+    /* 違うカート */
+    uint8_t other[0x150]; memcpy(other, c->rom, 0x150); other[0x134] ^= 1;
+    DumperCart dc2 = { sizeof dc2, "gb", other, 0x150, 0 };
+    rc = A->dumpClock(s, &H, &dc2, buf, sizeof buf, &size);
+    CHECK(rc == DUMPER_E_NO_CART, "違うカートは断る rc=%d", rc);
+    A->close(s); dev_stop(&d); free_cart(c);
+
+    /* 時計のない MBC3（0x13）、HuC-3、TAMA5、GB メモリは断る（まだ読まない） */
+    struct { CartKind k; uint32_t len; uint8_t type, rs, ram; const char *t; } no[] = {
+        { CART_MBC3, 0x100000, 0x13, 5, 3, "POKEMON_GLD" },
+        { CART_MBC5, 0x100000, 0xFE, 5, 3, "ROBOPON SUN" },
+        { CART_TAMA5, 0x80000, 0xFD, 4, 0, "GB TAMAGOTCHI 3" },
+        { CART_GBMEM, 0x100000, 0x19, 5, 0, "NP M-MENU MENU" },
+    };
+    for (unsigned i = 0; i < sizeof no / sizeof no[0]; i++) {
+        reset_host();
+        Dev d2 = { 0 }; Cart *n = new_cart(no[i].k, no[i].len, no[i].type, no[i].rs, no[i].ram, no[i].t);
+        s = open_dev(&d2, n, &rc);
+        rc = A->dumpClock(s, &H, 0, buf, sizeof buf, &size);
+        settle();
+        CHECK(rc == DUMPER_E_UNSUPPORTED && size == 0 && n->ramWrites == 0 && n->t5WriteCmd == 0 && n->flashProgram == 0,
+              "%s の時計は断る rc=%d", no[i].t, rc);
+        A->close(s); dev_stop(&d2); free_cart(n);
+    }
+}
+
 int main(void) {
     signal(SIGPIPE, SIG_IGN);
     A = dumper_api();
@@ -839,6 +891,7 @@ int main(void) {
     t_rom_cancel();
     t_rom_recover(0); t_rom_recover(1); t_rom_recover(2);
     t_save();
+    t_clock();
     t_map();
     t_write();
     t_w2w3();
