@@ -34,3 +34,14 @@ int muppi_title_bitmap(const uint16_t *s, int n, uint8_t out[MUPPI_TITLE_BYTES],
     if (used) *used = k;
     return miss;
 }
+
+/* ムッピーで書いた印（M）：塗った四角から M をくりぬいた 8×8（リコと決めた形、2026-12-19） */
+static const uint8_t kMark[8] = { 0x7E, 0xFF, 0xBD, 0x99, 0xA5, 0xBD, 0xFF, 0x7E };
+
+int muppi_title_bitmap_marked(const uint16_t *s, int n, uint8_t out[MUPPI_TITLE_BYTES], int *used) {
+    uint8_t tmp[MUPPI_TITLE_BYTES];
+    int miss = muppi_title_bitmap(s, n < MUPPI_TITLE_CHARS - 1 ? n : MUPPI_TITLE_CHARS - 1, tmp, used);
+    for (int y = 0; y < 8; y++) { out[y * 2] = kMark[y]; out[y * 2 + 1] = kMark[y]; }
+    for (int i = 16; i < MUPPI_TITLE_BYTES; i++) out[i] = tmp[i - 16];
+    return miss;
+}

@@ -1212,7 +1212,7 @@ static void main_submit_w2(HWND hw, int b) {
       log_add(M->log, t); }
     {   /* ディレクトリの欄も作る（入れ替えと同じ作り方：名前の絵＋日時＋MUPPI001 の印） */
         uint16_t u[MUPPI_TITLE_CHARS]; int un = 0; for (; un < MUPPI_TITLE_CHARS && title[un]; un++) u[un] = (uint8_t)title[un];
-        uint8_t bm[MUPPI_TITLE_BYTES]; int used = 0; muppi_title_bitmap(u, un, bm, &used);
+        uint8_t bm[MUPPI_TITLE_BYTES]; int used = 0; muppi_title_bitmap_marked(u, un, bm, &used);   /* 本家のメニューには（M）を付ける */
         SYSTEMTIME st2; GetLocalTime(&st2);
         if (muppi_dir_record((uint32_t)idx, plan.mapEntry, "DMG -    -  ", (const uint8_t *)title, (uint32_t)k, bm,
                              st2.wYear, st2.wMonth, st2.wDay, st2.wHour, st2.wMinute, st2.wSecond, g_dirRec) != 0) {
@@ -1325,7 +1325,7 @@ static void main_submit_replace(HWND hw, int g) {
     while (k > 0 && title[k - 1] == ' ') k--; title[k] = 0;
     if (!title[0]) { title[0] = 'G'; title[1] = 'A'; title[2] = 'M'; title[3] = 'E'; title[4] = 0; }
     uint16_t u[MUPPI_TITLE_CHARS]; int un = 0; for (; un < MUPPI_TITLE_CHARS && title[un]; un++) u[un] = (uint8_t)title[un];
-    uint8_t bm[MUPPI_TITLE_BYTES]; int used = 0; muppi_title_bitmap(u, un, bm, &used);
+    uint8_t bm[MUPPI_TITLE_BYTES]; int used = 0; muppi_title_bitmap_marked(u, un, bm, &used);   /* 本家のメニューには（M）を付ける */
     SYSTEMTIME st; GetLocalTime(&st);
     if (muppi_dir_record((uint32_t)slot, entry, "DMG -    -  ", (const uint8_t *)title, (uint32_t)k, bm,
                          st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, g_dirRec) != 0) {
@@ -1431,7 +1431,7 @@ static void main_submit_replace_unreg(HWND hw, int b) {
     while (k > 0 && title[k - 1] == ' ') k--; title[k] = 0;
     if (!title[0]) { title[0] = 'G'; title[1] = 'A'; title[2] = 'M'; title[3] = 'E'; title[4] = 0; k = 4; }
     uint16_t u[MUPPI_TITLE_CHARS]; int un = 0; for (; un < MUPPI_TITLE_CHARS && title[un]; un++) u[un] = (uint8_t)title[un];
-    uint8_t bm[MUPPI_TITLE_BYTES]; int used = 0; muppi_title_bitmap(u, un, bm, &used);
+    uint8_t bm[MUPPI_TITLE_BYTES]; int used = 0; muppi_title_bitmap_marked(u, un, bm, &used);   /* 本家のメニューには（M）を付ける */
     SYSTEMTIME st; GetLocalTime(&st);
     if (muppi_dir_record((uint32_t)idx, entry, "DMG -    -  ", (const uint8_t *)title, (uint32_t)k, bm,
                          st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, g_dirRec) != 0) {
