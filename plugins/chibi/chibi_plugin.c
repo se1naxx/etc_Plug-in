@@ -537,7 +537,11 @@ static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *c
      * 読むだけ。FlashGBX の G-MMC1 と同じ大きさと手順 */
     if (isGbm) m = MBC_5;
     if (m == MBC_7) return mbc7_save(h, hdr, buf, cap, size);
-    if (m == MBC_TAMA5) return tama5_save(h, buf, cap, size);
+    if (m == MBC_TAMA5) {
+        int t = tama5_save(h, buf, cap, size);
+        if (t == DUMPER_OK) log1(h, "チビ：このカート（TAMA5）の時計は写せません。セーブは吸い出せました。MusashiGB で遊び始めると時計は 0 から始まるので、ゲームの中で時刻を合わせ直してください");
+        return t;
+    }
     uint32_t want = (m == MBC_2) ? 0x200 : ram_size_of(hdr[0x49]);
     if (cart && cart->saveSize) want = cart->saveSize;
     if (isGbm) want = 0x20000;
@@ -565,6 +569,7 @@ static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *c
     if (e) return fail(h, e, "セーブを読めません");
     /* MBC2 の RAM は 4 ビット。上の 4 ビットは線がつながっていない（何が読めるか決まらない）ので 0 にする（FlashGBX と同じ） */
     if (m == MBC_2) for (uint32_t i = 0; i < want; i++) buf[i] &= 0x0F;
+    if (m == MBC_HUC3) log1(h, "チビ：このカート（HuC-3）の時計は写せません。セーブは吸い出せました。MusashiGB で遊び始めると時計は 0 から始まるので、ゲームの中で時刻を合わせ直してください");
     *size = want;
     return DUMPER_OK;
 }

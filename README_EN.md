@@ -18,6 +18,15 @@ Official plugins for [MusashiGB](https://github.com/se1naxx/MusashiGB) (MusashiG
 
 `cart_mbc7.dll` and `dumper_musashi.dll` work with MusashiGB 0.8.3 or later; `filter_battery.dll` with 0.8.7 or later.
 
+### Clocks when dumping with Chibi (v1.2.0a)
+
+| Cartridge | Clock |
+|---|---|
+| MBC3 (Pokemon Gold, Silver, Crystal and others) | The cartridge's time is copied together with the save |
+| HuC-3 (Robopon), TAMA5 (Tamagotchi 3) | **Not copied.** The save is copied, but in MusashiGB the clock starts from zero; set the time again in the game |
+
+HuC-3 and TAMA5 clocks will be supported once MusashiGB itself can receive them.
+
 ## Installing
 
 The release zip (`etc_Plug-in-v*.zip`) is under [Releases](../../releases).

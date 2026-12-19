@@ -929,6 +929,7 @@ int main(void) {
         uint8_t buf[64]; uint32_t size = 0;
         rc = A->dumpSave(s, &H, 0, buf, sizeof buf, &size);
         CHECK(rc == DUMPER_OK && size == 32 && memcmp(buf, c->t5ram, 32) == 0, "TAMA5 セーブ rc=%d size=%u %s", rc, size, lastLog);
+        CHECK(strstr(lastLog, "時計は写せません") != 0, "TAMA5 は時計を写せないと知らせる");
         settle();
         CHECK(c->t5WriteCmd == 0 && c->ramWrites == 0 && c->winTouch == 0, "TAMA5 は書く命令を送らない (%d)", c->t5WriteCmd);
         A->close(s); dev_stop(&d); free_cart(c);
@@ -940,6 +941,7 @@ int main(void) {
         static uint8_t buf[0x8000]; uint32_t size = 0;
         rc = A->dumpSave(s, &H, 0, buf, sizeof buf, &size);
         CHECK(rc == DUMPER_OK && size == 0x8000 && memcmp(buf, c->ram, 0x8000) == 0, "HuC-3 セーブ rc=%d %s", rc, lastLog);
+        CHECK(strstr(lastLog, "時計は写せません") != 0, "HuC-3 は時計を写せないと知らせる");
         settle();
         CHECK(c->ramWrites == 0 && c->lastLow == 0x00 && c->winTouch == 0, "HuC-3 は書かず、閉じる");
         A->close(s); dev_stop(&d); free_cart(c);
