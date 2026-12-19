@@ -1,4 +1,5 @@
-**Notice: Because the environment changed after testing on real hardware, the ROM dumping setup does not currently work in Riko's environment. Please do not use etc_Plug-in. The only usable environment is the emulator.**
+**Notice (2026-12-19): Dumping with a GBxCart RW v1.3 (Chibi) and writing to Nintendo Power GB Memory cartridges (Muppi) have been checked on real hardware.**
+**Use Chibi or MusashiDumper to dump, and Muppi to write. Dump and write only cartridges you own, for research, backup and play.**
 
 # etc_Plug-in — official plugins for MusashiGB
 
