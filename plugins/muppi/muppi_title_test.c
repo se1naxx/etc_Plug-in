@@ -35,6 +35,16 @@ int main(void) {
     int mid = 0; muppi_title_bitmap(sp, 3, b, &used); for (int i = 16; i < 32; i++) mid |= b[i];
     CHECK(mid == 0, "空白は空白");
     CHECK(muppi_title_glyph(0x3042) && !muppi_title_glyph(0xE000), "1 字を引ける・ない字は 0");
+    {   /* 本家のメニュー用：頭に（M）、名前は 15 字まで */
+        uint8_t m[MUPPI_TITLE_BYTES], p[MUPPI_TITLE_BYTES]; int um = 0, up = 0;
+        muppi_title_bitmap_marked(longname, 18, m, &um);
+        muppi_title_bitmap(longname, 15, p, &up);
+        static const uint8_t mk[8] = { 0x7E, 0xFF, 0xBD, 0x99, 0xA5, 0xBD, 0xFF, 0x7E };
+        int ok = 1; for (int y = 0; y < 8; y++) if (m[y * 2] != mk[y] || m[y * 2 + 1] != mk[y]) ok = 0;
+        CHECK(ok, "1 字目は（M）の印（くりぬいた M）");
+        int same = 1; for (int i = 16; i < MUPPI_TITLE_BYTES; i++) if (m[i] != p[i - 16]) same = 0;
+        CHECK(same && um == 15, "2 字目から名前、15 字まで");
+    }
     printf("muppi_title_test: %d OK, %d NG\n", npass, nfail);
     return nfail ? 1 : 0;
 }

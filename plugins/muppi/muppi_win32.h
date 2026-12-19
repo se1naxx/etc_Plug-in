@@ -176,6 +176,9 @@ __declspec(dllimport) void *WINAPI GetProcAddress(HINSTANCE, const char *);
 #define MB_ICONWARNING 0x30u
 #define MB_ICONINFORMATION 0x40u
 #define IDOK 1
+#define MB_YESNO 0x4u
+#define MB_ICONQUESTION 0x20u
+#define IDYES 6
 #define DT_CENTER 0x1u
 #define DT_VCENTER 0x4u
 #define DT_WORDBREAK 0x10u
