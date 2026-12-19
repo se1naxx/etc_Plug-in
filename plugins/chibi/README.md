@@ -21,6 +21,25 @@
 - Windows の MusashiGB 本体
 - `dumper_chibi.dll`（etc_Plug-in の配布物に入っています）
 
+### FlashGBX はいる？
+
+**ふだんの吸い出しには、FlashGBX はいりません。** チビは GBxCart RW と直接やりとりします。
+
+ただし、吸い出し機のファームウェアが **L1 でないときは、最初に一度だけ FlashGBX が要ります。**
+
+1. FlashGBX（GBxCart RW 用の無料のソフト）を入れて起動し、GBxCart RW をつなぎます。
+2. FlashGBX の画面に出るファームウェアの版を見ます。「L1」なら、そのままチビで使えます。
+3. 「R26」などほかの版なら、FlashGBX のメニューにあるファームウェアの更新（Firmware Updater）で、v1.3 用のファームウェアに更新します。
+4. 更新が終わったら、FlashGBX を閉じます。このあとは FlashGBX を使わなくても大丈夫です。
+
+チビの版の確かめで止まったときは、ログに「GBxCart RW v1.3 / Firmware R26」のように今の版が出ます。
+
+### つながらないとき
+
+- **FlashGBX を開いたままにしない。** 一つの COM ポートは、二つのアプリで同時に使えません。
+- **COM ポートが出てこない**ときは、USB でつなぐための部品（USB シリアルのドライバー）が入っていないことがあります。多くの Windows では自動で入りますが、出てこないときは、GBxCart RW の作り手が案内しているドライバーを入れてください。
+- 別の USB の口や、別のケーブルを試すと直ることもあります。
+
 ## 使い方
 
 1. `dumper_chibi.dll` を、MusashiGB のフォルダの `plugins` に入れます。
