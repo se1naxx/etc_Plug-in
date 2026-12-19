@@ -7,6 +7,9 @@
  *   MBC1M（何本入り）・振動つき MBC5 は要確認。HuC1・HuC3・TAMA5・MMM01・MBC6・MBC7・カメラは書けない。
  * どれも G-MMC1 の実物で確かめるまでは「予定」。 */
 #include "muppi_plan.h"
+#include "muppi_lang.h"
+
+int muppi_en;   /* 0 = 日本語、1 = 英語（本体の設定。ムッピーの窓を開くときに決める） */
 
 static uint32_t ram_size(uint8_t c) {
     switch (c) { case 1: return 2048; case 2: return 8192; case 3: return 32768; case 4: return 131072; case 5: return 65536; default: return 0; }
@@ -16,24 +19,24 @@ static void judge(MuppiRom *r) {
     uint8_t t = r->type;
     r->compat = MUPPI_OK; r->note = "";
     switch (t) {
-    case 0x00: case 0x08: case 0x09: r->mapper = "ROM のみ"; break;
+    case 0x00: case 0x08: case 0x09: r->mapper = TR("ROM のみ", "ROM only"); break;
     case 0x01: case 0x02: case 0x03: r->mapper = "MBC1"; break;
     case 0x05: case 0x06:            r->mapper = "MBC2"; break;
     case 0x0F: case 0x10: case 0x11: case 0x12: case 0x13:
         r->mapper = "MBC3";
-        if (t == 0x0F || t == 0x10) { r->compat = MUPPI_WARN; r->note = "時計は動きません"; }
+        if (t == 0x0F || t == 0x10) { r->compat = MUPPI_WARN; r->note = TR("時計は動きません", "The clock won't run"); }
         break;
     case 0x19: case 0x1A: case 0x1B: r->mapper = "MBC5"; break;
     case 0x1C: case 0x1D: case 0x1E:
-        r->mapper = "MBC5＋振動"; r->compat = MUPPI_WARN; r->note = "振動はしません（動くかは要確認）"; break;
-    case 0x0B: case 0x0C: case 0x0D: r->mapper = "MMM01"; r->compat = MUPPI_NG; r->note = "何本入りのカートは書けません"; break;
-    case 0x20: r->mapper = "MBC6"; r->compat = MUPPI_NG; r->note = "G-MMC1 では動かせません"; break;
-    case 0x22: r->mapper = "MBC7"; r->compat = MUPPI_NG; r->note = "傾きセンサーのカートは書けません"; break;
-    case 0xFC: r->mapper = "カメラ"; r->compat = MUPPI_NG; r->note = "G-MMC1 では動かせません"; break;
-    case 0xFD: r->mapper = "TAMA5"; r->compat = MUPPI_NG; r->note = "G-MMC1 では動かせません"; break;
-    case 0xFE: r->mapper = "HuC3"; r->compat = MUPPI_NG; r->note = "G-MMC1 では動かせません"; break;
-    case 0xFF: r->mapper = "HuC1"; r->compat = MUPPI_NG; r->note = "G-MMC1 では動かせません"; break;
-    default:   r->mapper = "不明"; r->compat = MUPPI_NG; r->note = "知らないカートの種類です"; break;
+        r->mapper = TR("MBC5＋振動", "MBC5 + rumble"); r->compat = MUPPI_WARN; r->note = TR("振動はしません（動くかは要確認）", "No rumble (whether it runs needs checking)"); break;
+    case 0x0B: case 0x0C: case 0x0D: r->mapper = "MMM01"; r->compat = MUPPI_NG; r->note = TR("何本入りのカートは書けません", "Multi-game carts can't be written"); break;
+    case 0x20: r->mapper = "MBC6"; r->compat = MUPPI_NG; r->note = TR("G-MMC1 では動かせません", "Won't run on a G-MMC1"); break;
+    case 0x22: r->mapper = "MBC7"; r->compat = MUPPI_NG; r->note = TR("傾きセンサーのカートは書けません", "Tilt-sensor carts can't be written"); break;
+    case 0xFC: r->mapper = TR("カメラ", "Camera"); r->compat = MUPPI_NG; r->note = TR("G-MMC1 では動かせません", "Won't run on a G-MMC1"); break;
+    case 0xFD: r->mapper = "TAMA5"; r->compat = MUPPI_NG; r->note = TR("G-MMC1 では動かせません", "Won't run on a G-MMC1"); break;
+    case 0xFE: r->mapper = "HuC3"; r->compat = MUPPI_NG; r->note = TR("G-MMC1 では動かせません", "Won't run on a G-MMC1"); break;
+    case 0xFF: r->mapper = "HuC1"; r->compat = MUPPI_NG; r->note = TR("G-MMC1 では動かせません", "Won't run on a G-MMC1"); break;
+    default:   r->mapper = TR("不明", "Unknown"); r->compat = MUPPI_NG; r->note = TR("知らないカートの種類です", "Unknown cartridge type"); break;
     }
 }
 
@@ -130,19 +133,19 @@ void muppi_layout(const MuppiPlan *p, MuppiLayout *o) {
     o->usedSaveUnits = s;
     o->freeSaveUnits = MUPPI_SAVE_UNITS - s;
     for (int g = 0; g < p->count; g++)
-        if (p->games[g].compat == MUPPI_NG) { o->error = "書けないカートの種類のゲームがあります"; return; }
-    if (p->count == 0) { o->error = "ゲームがありません"; return; }
-    if (p->mode == MUPPI_MODE_DIRECT && p->count != 1) { o->error = "直接起動は 1 本だけです"; return; }
-    if (p->mode == MUPPI_MODE_MENU && p->count > MUPPI_MAX_TITLES) { o->error = "メニューに入るのは 7 本までです"; return; }
+        if (p->games[g].compat == MUPPI_NG) { o->error = TR("書けないカートの種類のゲームがあります", "A game uses a cartridge type that can't be written"); return; }
+    if (p->count == 0) { o->error = TR("ゲームがありません", "No games"); return; }
+    if (p->mode == MUPPI_MODE_DIRECT && p->count != 1) { o->error = TR("直接起動は 1 本だけです", "Direct start takes only one game"); return; }
+    if (p->mode == MUPPI_MODE_MENU && p->count > MUPPI_MAX_TITLES) { o->error = TR("メニューに入るのは 7 本までです", "The menu holds up to 7 games"); return; }
     if (o->freeBlocks < 0) {
         o->error = p->mode == MUPPI_MODE_MENU && p->count == 1 && p->games[0].blocks == 8
-                 ? "8 ブロックのゲームは「8 ブロック全部で 1 本」で書いてください"
-                 : "ブロックが足りません";
+                 ? TR("8 ブロックのゲームは「8 ブロック全部で 1 本」で書いてください", "Write an 8-block game with \"One game using all 8 blocks\"")
+                 : TR("ブロックが足りません", "Not enough blocks");
         return;
     }
-    if (o->freeSaveUnits < 0) { o->error = "セーブの場所（128 KB）が足りません"; return; }
+    if (o->freeSaveUnits < 0) { o->error = TR("セーブの場所（128 KB）が足りません", "Not enough save space (128 KB)"); return; }
     for (int g = 0; g < p->count; g++) {
-        if (!p->games[g].headerOk) { o->warning = "ヘッダーのチェックサムが合わないゲームがあります（書くときに直せます）"; break; }
+        if (!p->games[g].headerOk) { o->warning = TR("ヘッダーのチェックサムが合わないゲームがあります（書くときに直せます）", "A game's header checksum doesn't match (it can be fixed when writing)"); break; }
         if (p->games[g].compat == MUPPI_WARN) { o->warning = p->games[g].note; break; }
     }
 }

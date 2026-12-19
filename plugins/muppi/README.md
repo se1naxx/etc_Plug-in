@@ -18,6 +18,8 @@
 書けるゲームの種類：ROM のみ、MBC1、MBC2、MBC5（MBC3 は時計が動きません）。HuC-1、HuC-3、TAMA5、MMM01、MBC6、MBC7、カメラは書けません。
 GB メモリカートリッジは 1MB（128KB × 8 ブロック）です。ブロック 0 はメニュー、ゲームは最大 7 本、セーブは全部で 128KB までです。
 
+**画面の言葉（0.5.4 から）：** MusashiGB の「ヘルプ > Language / 言語」で English を選ぶと、ムッピーの画面（ボタン・説明・確認・ログ）も英語になります。ムッピーの窓を開くときの設定に合わせるので、切り替えたあとは窓を開き直してください。
+
 ## 用意するもの
 
 - GB メモリカートリッジ（ニンテンドウパワー）
@@ -158,6 +160,8 @@ muppi v0.2（ムッピー）— ニンテンドウパワー GB メモリカー�
 ```
 
 ## English
+
+**Screen language (since 0.5.4):** If you choose English under Help > Language / 言語 in MusashiGB, Muppi's window (buttons, explanations, confirmations and log) is shown in English too. Muppi picks up the setting when its window opens, so reopen the window after switching.
 
 Since 0.5.0 (2026-12-19) Muppi can write its own menu (MUPPI MENU, from `tools/muppi_menu`)
 onto a GB Memory cartridge that has no menu: it builds the whole flash and map, and the host

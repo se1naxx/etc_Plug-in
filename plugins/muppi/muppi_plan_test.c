@@ -189,6 +189,17 @@ int main(void) {
         muppi_plan_add(&q, &a);
         CHECK(q.muppi[2] == 0, "新しく足したゲームには印の目じるしはない");
     }
+    {   /* 英語（本体の言語が英語のとき）：判定の理由と計画の誤りが英語になる。日本語に戻せる */
+        extern int muppi_en;
+        muppi_en = 1;
+        MuppiRom r = make("PM_CRYSTAL", 0x10, 0x200000, 5, 1, 1);
+        CHECK(strcmp(r.note, "The clock won't run") == 0, "英語：MBC3＋時計の注意（%s）", r.note);
+        MuppiPlan e; memset(&e, 0, sizeof e); MuppiLayout lo; muppi_layout(&e, &lo);
+        CHECK(lo.error && strcmp(lo.error, "No games") == 0, "英語：ゲームがない（%s）", lo.error ? lo.error : "");
+        muppi_en = 0;
+        muppi_layout(&e, &lo);
+        CHECK(lo.error && strcmp(lo.error, "ゲームがありません") == 0, "日本語に戻る（%s）", lo.error ? lo.error : "");
+    }
     printf("%d 項目 OK、%d 項目 NG\n", npass, nfail);
     return nfail ? 1 : 0;
 }
