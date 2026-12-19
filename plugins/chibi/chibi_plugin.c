@@ -55,7 +55,7 @@ static int map_err(int r) {
     return DUMPER_E_DEVICE;
 }
 static int fail(const DumperHost *h, int r, const char *what) {
-    char b[160]; Str s; s_init(&s, b, sizeof b);
+    char b[256]; Str s; s_init(&s, b, sizeof b);
     s_s(&s, "チビ："); s_s(&s, what);
     s_s(&s, r == GBX_E_TIMEOUT ? "（GBxCart RW が答えません）" : "（GBxCart RW との通信に失敗しました）");
     log1(h, b);
@@ -539,7 +539,7 @@ static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *c
     if (m == MBC_7) return mbc7_save(h, hdr, buf, cap, size);
     if (m == MBC_TAMA5) {
         int t = tama5_save(h, buf, cap, size);
-        if (t == DUMPER_OK) log1(h, "チビ：このカート（TAMA5）の時計は写せません。セーブは吸い出せました。MusashiGB で遊び始めると時計は 0 から始まるので、ゲームの中で時刻を合わせ直してください");
+        if (t == DUMPER_OK) log1(h, "チビ：このカートの時計は、MusashiGB 0.9.0a 以降ならセーブといっしょに写ります。0.9.0 では写らず、遊び始めると時計は 0 から始まります");
         return t;
     }
     uint32_t want = (m == MBC_2) ? 0x200 : ram_size_of(hdr[0x49]);
@@ -569,7 +569,7 @@ static int c_dumpSave(DumperSession *s, const DumperHost *h, const DumperCart *c
     if (e) return fail(h, e, "セーブを読めません");
     /* MBC2 の RAM は 4 ビット。上の 4 ビットは線がつながっていない（何が読めるか決まらない）ので 0 にする（FlashGBX と同じ） */
     if (m == MBC_2) for (uint32_t i = 0; i < want; i++) buf[i] &= 0x0F;
-    if (m == MBC_HUC3) log1(h, "チビ：このカート（HuC-3）の時計は写せません。セーブは吸い出せました。MusashiGB で遊び始めると時計は 0 から始まるので、ゲームの中で時刻を合わせ直してください");
+    if (m == MBC_HUC3) log1(h, "チビ：このカートの時計は、MusashiGB 0.9.0a 以降ならセーブといっしょに写ります。0.9.0 では写らず、遊び始めると時計は 0 から始まります");
     *size = want;
     return DUMPER_OK;
 }
@@ -985,11 +985,123 @@ static int c_rewriteAll(DumperSession *s, const DumperHost *h, const DumperCart 
     return DUMPER_OK;
 }
 
-/* MBC3 の時計（カートの種類 0x0F・0x10）を読む。読むだけ。
- * 返すのは秒・分・時・日の下位・日の上位＋制御の 5 バイト（本体の dumpClock の形。未使用のビットを消すのは本体）。
- * 手順は MBC3 の決まりどおり：RAM を開く（0x0000 に 0x0A）→ 0x6000 に 0 → 1 で今の時刻を写し取る（ラッチ）
- * → 0x4000 に 0x08〜0x0C を書いて 1 つずつ選び、0xA000 を読む → RAM を閉じる。
- * 時計の数を書き換える命令（0xA000 への書き込み）は送らない。ラッチは写し取るだけで、時計は動いたまま */
+/* ------------------------------------------------------------------ 時計（読むだけ） */
+/* 返す形は本体の dumpClock の形で、ムサシダンパー（MusashiRipper）と同じ：
+ *   MBC3（0x0F・0x10）：秒・分・時・日の下位・日の上位＋制御の 5 バイト（未使用のビットを消すのは本体）
+ *   HuC-3（0xFE）：時計のメモリ 256 ニブル（1 バイトに 1 ニブル、場所 0 から）。$00〜$05 は吸い出した瞬間の時刻
+ *   TAMA5（0xFD）：時計（TC8521）の 4 ページ × 16 レジスタ（64 バイト）＋ 動いているかの印と端数の 8 バイト（0 = 動いている）
+ * 本体（MusashiGB 0.9.0a）がセーブのあとで頼み、.sav の後ろに付ける。0.9.0 が頼むのは MBC3 だけ。
+ * どれも時刻を変える命令は送らない。 */
+
+#define CLOCK_E_NOTREADY (-50)   /* 時計のマイコンが用意できない（GBxCart RW は答えている） */
+#define CLOCK_WAIT_MS 300u   /* 時計のマイコンの用意を待つ長さ（ムサシダンパーのファームウェアと同じ 300 ms） */
+
+/* MBC3：RAM を開く（0x0000 に 0x0A）→ 0x6000 に 0 → 1 で今の時刻を写し取る（ラッチ）
+ * → 0x4000 に 0x08〜0x0C を書いて 1 つずつ選び、0xA000 を読む → 0x6000 を 0 に戻し、RAM を閉じる。
+ * ラッチは写し取るだけで、時計は動いたまま */
+static int mbc3_clock(uint8_t *out) {
+    uint8_t blk[64];   /* 選んだ数は 0xA000〜0xBFFF のどこを読んでも同じ。いつもの読む量で読み、頭の 1 バイトを使う */
+    int e = wr(0x0000, 0x0A);
+    if (!e) e = wr(0x6000, 0x00);
+    if (!e) e = wr(0x6000, 0x01);
+    for (uint32_t i = 0; !e && i < 5; i++) {
+        e = wr(0x4000, (uint8_t)(0x08 + i));
+        if (!e) e = gbx_ram_read(&S.io, 0, blk, sizeof blk);
+        if (!e) out[i] = blk[0];
+    }
+    /* 次の 0 → 1 に備えて 0 に戻し（ゲームと同じ）、0 番のバンクに戻して RAM を閉じる（失敗していても閉じに行く） */
+    wr(0x6000, 0x00);
+    wr(0x4000, 0x00);
+    wr(0x0000, 0x00);
+    return e;
+}
+
+/* HuC-3：MBC の 0x0000 で A000〜BFFF のつなぎ先を選ぶ（0x0B = 命令、0x0C = 答え、0x0D = 合図）。
+ * 手順は MusashiRipper のファームウェア（read_rtc_huc3）と同じ。A000 への書き込みは FlashGBX と同じく MBC の書き込みで送る。
+ *   用意：0x0000 ← 0x0D、A000 の bit0 が 1 になるまで待つ
+ *   命令：0x0000 ← 0x0B、A000 ← 命令 → 0x0000 ← 0x0D、A000 ← 0xFE（ここで動く）→ 0x0000 ← 0x00
+ *   答え：用意 → 0x0000 ← 0x0C、A000 の下 4 ビット → 0x0000 ← 0x00
+ * 使う命令は 0x60（今の時刻を $00〜$05 に写す。ゲームも読むたびにする）、0x5n・0x4n（場所）、0x10（読んで場所を 1 進める）だけ。
+ * 時刻を変える命令（0x3n・0x61）、音、赤外線は使わない */
+static int h3_ready(void) {
+    uint8_t v = 0;
+    int e = wr(0x0000, 0x0D);
+    uint64_t end = S.io.now(S.io.ctx) + CLOCK_WAIT_MS;
+    while (!e) {
+        if ((e = gbx_ram_read(&S.io, 0, &v, 1))) break;
+        if (v & 1) return GBX_OK;
+        if (S.io.now(S.io.ctx) > end) { e = CLOCK_E_NOTREADY; break; }
+    }
+    wr(0x0000, 0x00);
+    return e;
+}
+static int h3_cmd(uint8_t c) {
+    int e = h3_ready();
+    if (!e) e = wr(0x0000, 0x0B);
+    if (!e) e = wr(0xA000, c);
+    if (!e) e = wr(0x0000, 0x0D);
+    if (!e) e = wr(0xA000, 0xFE);
+    if (!e) e = wr(0x0000, 0x00);
+    return e;
+}
+static int h3_answer(uint8_t *v) {
+    int e = h3_ready();
+    if (!e) e = wr(0x0000, 0x0C);
+    if (!e) e = gbx_ram_read(&S.io, 0, v, 1);
+    if (!e) *v &= 0x0F;
+    wr(0x0000, 0x00);
+    return e;
+}
+static int huc3_clock(const DumperHost *h, uint8_t *out) {
+    int e = h3_cmd(0x60);
+    if (!e) e = h3_cmd(0x50);   /* 場所 0 から */
+    if (!e) e = h3_cmd(0x40);
+    for (uint32_t i = 0; !e && i < 256; i++) {
+        if (h && h->cancelled && h->cancelled(h->user)) { e = -100; break; }
+        e = h3_cmd(0x10);
+        if (!e) e = h3_answer(&out[i]);
+        if (!e && h && h->progress && (i & 15) == 15) h->progress(h->user, i + 1, 256);
+    }
+    wr(0x0000, 0x00);   /* A000〜BFFF は「RAM を読むだけ」に戻す */
+    return e;
+}
+
+/* TAMA5：手順は MusashiRipper のファームウェア（read_rtc_tama5）と同じ。セーブと同じく 0xA001 で番号を選び、0xA000 に値を書く。
+ *   用意：0xA001 ← 0x0A、A000 を読んで (値 & 3) == 1 になるまで待つ
+ *   時計を読む：用意 → 4 ← レジスタ番号、6 ← 8（時計のページ）、7 ← ページ × 2 + 1（奇数 = 読む。ここで動く）→ 用意 → 0x0C を読む
+ * レジスタ 13〜15（モード・テスト・リセット）はゲームも読まないので触らず 0。時計へ書く命令（7 ← 偶数）は送らない */
+static int t5_ready(void) {
+    uint8_t v = 0;
+    uint64_t end = S.io.now(S.io.ctx) + CLOCK_WAIT_MS;
+    int e = t5w(0xA001, 0x0A);
+    while (!e) {
+        if ((e = t5_read_a000(&v))) break;
+        if ((v & 3) == 1) return GBX_OK;
+        if (S.io.now(S.io.ctx) > end) return CLOCK_E_NOTREADY;
+    }
+    return e;
+}
+static int t5_set(uint8_t reg, uint8_t v) { int e = t5w(0xA001, reg); return e ? e : t5w(0xA000, v); }
+static int tama5_clock(const DumperHost *h, uint8_t *out) {
+    int e = 0;
+    for (uint32_t i = 0; !e && i < 64; i++) {
+        uint8_t page = (uint8_t)(i >> 4), reg = (uint8_t)(i & 15), v = 0;
+        if (h && h->cancelled && h->cancelled(h->user)) { e = -100; break; }
+        if (reg >= 13) { out[i] = 0; continue; }
+        e = t5_ready();
+        if (!e) e = t5_set(0x04, reg);
+        if (!e) e = t5_set(0x06, 0x08);
+        if (!e) e = t5_set(0x07, (uint8_t)(page * 2 + 1));
+        if (!e) e = t5_ready();
+        if (!e) e = t5w(0xA001, 0x0C);
+        if (!e) e = t5_read_a000(&v);
+        out[i] = (uint8_t)(v & 0x0F);
+    }
+    for (uint32_t i = 64; i < 72; i++) out[i] = 0;   /* 動いている（0）。1 秒未満の端数は分からないので 0 */
+    t5_done();
+    return e;
+}
+
 static int c_dumpClock(DumperSession *s, const DumperHost *h, const DumperCart *cart,
                        uint8_t *buf, uint32_t cap, uint32_t *size) {
     uint8_t hdr[0x50];
@@ -1005,27 +1117,23 @@ static int c_dumpClock(DumperSession *s, const DumperHost *h, const DumperCart *
                 return DUMPER_E_NO_CART;
             }
     }
-    if (isGbm || (hdr[0x47] != 0x0F && hdr[0x47] != 0x10)) {
-        log1(h, "チビ：このカートの時計は、まだ読めません（読めるのは MBC3 の時計だけです）");
+    uint8_t t = hdr[0x47];
+    uint32_t n = (t == 0x0F || t == 0x10) ? 5 : t == 0xFE ? 256 : t == 0xFD ? 72 : 0;
+    if (isGbm || n == 0) {
+        log1(h, "チビ：このカートには、読める時計がありません");
         return DUMPER_E_UNSUPPORTED;
     }
-    if (cap < 5) { *size = 5; return DUMPER_E_TOO_SMALL; }
-    /* 選んだ時計の数は 0xA000〜0xBFFF のどこを読んでも同じ。いつもの読む量（64 バイト）で読み、頭の 1 バイトを使う */
-    uint8_t v[5], blk[64];
-    int e = wr(0x0000, 0x0A);
-    if (!e) e = wr(0x6000, 0x00);
-    if (!e) e = wr(0x6000, 0x01);
-    for (uint32_t i = 0; !e && i < 5; i++) {
-        e = wr(0x4000, (uint8_t)(0x08 + i));
-        if (!e) e = gbx_ram_read(&S.io, 0, blk, sizeof blk);
-        if (!e) v[i] = blk[0];
+    if (cap < n) { *size = n; return DUMPER_E_TOO_SMALL; }
+    static uint8_t v[256];
+    int e = n == 5 ? mbc3_clock(v) : n == 256 ? huc3_clock(h, v) : tama5_clock(h, v);
+    if (e == -100) return DUMPER_E_CANCELLED;
+    if (e == CLOCK_E_NOTREADY) {
+        log1(h, "チビ：時計が答えません。セーブは吸い出せています。カートを抜き差ししてから、もう一度試してください");
+        return DUMPER_E_DEVICE;
     }
-    /* RAM を閉じ、0 番の RAM バンクに戻す（失敗していても閉じに行く） */
-    wr(0x4000, 0x00);
-    wr(0x0000, 0x00);
     if (e) return fail(h, e, "時計を読めません");
-    for (uint32_t i = 0; i < 5; i++) buf[i] = v[i];
-    *size = 5;
+    for (uint32_t i = 0; i < n; i++) buf[i] = v[i];
+    *size = n;
     return DUMPER_OK;
 }
 
@@ -1042,7 +1150,7 @@ static const DumperInfo kInfo = {
 static const DumperApi kApi = {
     DUMPER_API_VERSION, sizeof(DumperApi),
     c_open, c_close, c_dumpRom, c_dumpSave,
-    c_dumpClock,   /* MBC3 の時計（読むだけ） */
+    c_dumpClock,   /* MBC3・HuC-3・TAMA5 の時計（読むだけ） */
     0,   /* restoreSave：まだ（段階2の最後に別に確かめる） */
     c_writeFlash,   /* W1：空きブロックに書く（消さない） */
     c_dumpMap,

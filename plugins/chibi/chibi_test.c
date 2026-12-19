@@ -27,7 +27,7 @@ static int npass, nfail;
 
 /* ------------------------------------------------------------------ 偽のカート */
 
-typedef enum { CART_MBC5, CART_MBC1, CART_MBC1M, CART_GBMEM, CART_MMM01, CART_HUC1, CART_MBC7, CART_TAMA5, CART_MBC3 } CartKind;
+typedef enum { CART_MBC5, CART_MBC1, CART_MBC1M, CART_GBMEM, CART_MMM01, CART_HUC1, CART_MBC7, CART_TAMA5, CART_MBC3, CART_HUC3 } CartKind;
 
 typedef struct Cart {
     CartKind kind;
@@ -52,6 +52,10 @@ typedef struct Cart {
     uint8_t t5reg, t5regs[16], t5ram[32]; int t5on, t5WriteCmd, t5Plain;
     /* MBC3 の時計：rtc は動いている数、rtcL はラッチで写し取った数 */
     uint8_t rtc[5], rtcL[5], latchPrev; int latches, rtcWrites;
+    /* HuC-3 の時計：256 ニブルのメモリ、場所、命令、答え。h3Now は今の時刻（命令 0x60 で $00〜$05 へ） */
+    uint8_t h3Nib[256], h3Addr, h3Cmd, h3Ans, h3Now[6]; int h3Copies, h3TimeWrites, h3Busy, h3Other;
+    /* TAMA5 の時計：4 ページ × 16 レジスタ。t5Clk = 直前の命令が時計を読んだ */
+    uint8_t t5clk[64], t5clkOut; int t5Clk, t5ClockWrites;
 } Cart;
 
 static void gbm_flash(Cart *c, uint16_t a, uint8_t d) {
@@ -103,6 +107,19 @@ static void cart_write(Cart *c, uint32_t a, uint8_t v) {
         return;
     }
     if (c->kind == CART_MBC3 && a >= 0xA000 && a < 0xC000 && c->ramBank >= 8) { c->rtcWrites++; return; }
+    if (c->kind == CART_HUC3 && a >= 0xA000 && a < 0xC000 && (c->lastLow == 0x0B || c->lastLow == 0x0D)) {
+        if (c->lastLow == 0x0B) { c->h3Cmd = v; return; }
+        if (v != 0xFE) return;
+        uint8_t k = c->h3Cmd >> 4, n = c->h3Cmd & 15;   /* 合図で命令が動く */
+        if (k == 1) { c->h3Ans = c->h3Nib[c->h3Addr] & 15; c->h3Addr++; }
+        else if (k == 4) c->h3Addr = (uint8_t)((c->h3Addr & 0xF0) | n);
+        else if (k == 5) c->h3Addr = (uint8_t)((n << 4) | (c->h3Addr & 0x0F));
+        else if (c->h3Cmd == 0x60) { memcpy(c->h3Nib, c->h3Now, 6); c->h3Copies++; }
+        else if (k == 3 || c->h3Cmd == 0x61 || c->h3Cmd == 0x62) c->h3TimeWrites++;
+        else c->h3Other++;
+        c->h3Busy = 3;   /* しばらく用意ができない */
+        return;
+    }
     if (c->kind == CART_MBC3 && a >= 0x6000 && a < 0x8000) {   /* 0 → 1 で今の時刻を写し取る */
         if (c->latchPrev == 0 && v == 1) { memcpy(c->rtcL, c->rtc, 5); c->latches++; }
         c->latchPrev = v; return;
@@ -162,6 +179,11 @@ static void tama5_sram_write(Cart *c, uint32_t a, uint8_t v) {
     if (a == 0xA000) {
         c->t5regs[c->t5reg] = v & 0x0F;
         if (c->t5reg == 6 && ((v >> 1) & 7) == 0) c->t5WriteCmd++;   /* 0 番の命令 = RAM へ書く */
+        if (c->t5reg == 6 && v != 8) c->t5Clk = 0;
+        if (c->t5reg == 7 && c->t5regs[6] == 8) {   /* 時計の命令：奇数 = 読む、偶数 = 書く */
+            if (v & 1) { c->t5clkOut = c->t5clk[((v >> 1) & 3) * 16 + c->t5regs[4]] & 15; c->t5Clk = 1; }
+            else c->t5ClockWrites++;
+        }
     }
 }
 
@@ -201,9 +223,12 @@ static uint8_t cart_read_ram(Cart *c, uint32_t a) {
     if (c->kind == CART_TAMA5) {
         uint32_t i = (uint32_t)((c->t5regs[6] & 1) << 4 | c->t5regs[7]) & 31;
         if (c->t5reg == 0x0D) return (uint8_t)(0xF0 | (c->t5ram[i] >> 4));
+        if (c->t5reg == 0x0C && c->t5Clk) return (uint8_t)(0xF0 | c->t5clkOut);
         if (c->t5reg == 0x0C) return (uint8_t)(0xF0 | (c->t5ram[i] & 15));
         return (uint8_t)(c->t5on ? 0xF1 : 0xF0);
     }
+    if (c->kind == CART_HUC3 && c->lastLow == 0x0D) { if (c->h3Busy) { c->h3Busy--; return 0xFE; } return 0xFF; }
+    if (c->kind == CART_HUC3 && c->lastLow == 0x0C) return (uint8_t)(0xF0 | c->h3Ans);
     if (!c->ramOn || a < 0xA000 || a >= 0xC000) return 0xFF;
     if (c->kind == CART_MBC3 && c->ramBank >= 8) return c->ramBank <= 0x0C ? c->rtcL[c->ramBank - 8] : 0xFF;
     return c->ram[(c->ramBank * 0x2000 + (a - 0xA000)) % 0x8000];
@@ -852,11 +877,10 @@ static void t_clock(void) {
     CHECK(rc == DUMPER_E_NO_CART, "違うカートは断る rc=%d", rc);
     A->close(s); dev_stop(&d); free_cart(c);
 
-    /* 時計のない MBC3（0x13）、HuC-3、TAMA5、GB メモリは断る（まだ読まない） */
+    /* 時計のない MBC3（0x13）、ふつうの MBC5、GB メモリは断る */
     struct { CartKind k; uint32_t len; uint8_t type, rs, ram; const char *t; } no[] = {
         { CART_MBC3, 0x100000, 0x13, 5, 3, "POKEMON_GLD" },
-        { CART_MBC5, 0x100000, 0xFE, 5, 3, "ROBOPON SUN" },
-        { CART_TAMA5, 0x80000, 0xFD, 4, 0, "GB TAMAGOTCHI 3" },
+        { CART_MBC5, 0x40000, 0x1B, 3, 3, "TESTMBC5" },
         { CART_GBMEM, 0x100000, 0x19, 5, 0, "NP M-MENU MENU" },
     };
     for (unsigned i = 0; i < sizeof no / sizeof no[0]; i++) {
@@ -868,6 +892,57 @@ static void t_clock(void) {
         CHECK(rc == DUMPER_E_UNSUPPORTED && size == 0 && n->ramWrites == 0 && n->t5WriteCmd == 0 && n->flashProgram == 0,
               "%s の時計は断る rc=%d", no[i].t, rc);
         A->close(s); dev_stop(&d2); free_cart(n);
+    }
+
+    {   /* HuC-3：0x60 で今の時刻を $00〜$05 に写し、場所 0 から 256 ニブルを読む。時刻を変える命令は送らない */
+        reset_host();
+        Dev d3 = { 0 }; Cart *c3 = new_cart(CART_HUC3, 0x100000, 0xFE, 5, 3, "ROBOPON SUN");
+        for (int i = 0; i < 256; i++) c3->h3Nib[i] = (uint8_t)((i * 5 + 3) & 15);
+        uint8_t now[6] = { 4, 0xB, 1, 7, 2, 0 };
+        memcpy(c3->h3Now, now, 6);
+        s = open_dev(&d3, c3, &rc);
+        static uint8_t big[300];
+        DumperCart dc3 = { sizeof dc3, "gb", c3->rom, 0x150, 0 };
+        rc = A->dumpClock(s, &H, &dc3, big, 100, &size);
+        CHECK(rc == DUMPER_E_TOO_SMALL && size == 256, "HuC-3 は 256 を返す rc=%d size=%u", rc, size);
+        rc = A->dumpClock(s, &H, &dc3, big, sizeof big, &size);
+        uint8_t want3[256]; for (int i = 0; i < 256; i++) want3[i] = (uint8_t)((i * 5 + 3) & 15);
+        memcpy(want3, now, 6);
+        CHECK(rc == DUMPER_OK && size == 256 && memcmp(big, want3, 256) == 0, "HuC-3 の時計 rc=%d size=%u %s", rc, size, lastLog);
+        settle();
+        CHECK(c3->h3Copies == 1 && c3->h3TimeWrites == 0 && c3->h3Other == 0, "HuC-3：0x60 は 1 回、時刻を変える命令なし (%d %d %d)", c3->h3Copies, c3->h3TimeWrites, c3->h3Other);
+        CHECK(c3->lastLow == 0x00 && c3->ramWrites == 0, "HuC-3：終わったら読むだけに戻し、RAM には書かない (%X)", c3->lastLow);
+        A->close(s); dev_stop(&d3); free_cart(c3);
+    }
+    {   /* HuC-3 の時計のマイコンが答えないとき：300 ms ほどであきらめ、読むだけに戻して知らせる */
+        reset_host();
+        Dev d5 = { 0 }; Cart *c5 = new_cart(CART_HUC3, 0x100000, 0xFE, 5, 3, "ROBOPON SUN");
+        s = open_dev(&d5, c5, &rc);
+        c5->h3Busy = 1 << 30;
+        uint8_t b5[256];
+        rc = A->dumpClock(s, &H, 0, b5, sizeof b5, &size);
+        settle();
+        CHECK(rc == DUMPER_E_DEVICE && size == 0 && strstr(lastLog, "時計が答えません") && c5->lastLow == 0x00,
+              "HuC-3 の時計が答えない rc=%d %s", rc, lastLog);
+        A->close(s); dev_stop(&d5); free_cart(c5);
+    }
+    {   /* TAMA5：4 ページ × 13 レジスタを読む命令だけ。13〜15 は 0、後ろの 8 バイトは 0 */
+        reset_host();
+        Dev d4 = { 0 }; Cart *c4 = new_cart(CART_TAMA5, 0x80000, 0xFD, 4, 0, "GB TAMAGOTCHI 3");
+        for (int i = 0; i < 64; i++) c4->t5clk[i] = (uint8_t)((i * 3 + 1) & 15);
+        s = open_dev(&d4, c4, &rc);
+        uint8_t b4[80];
+        DumperCart dc4 = { sizeof dc4, "gb", c4->rom, 0x150, 0 };
+        rc = A->dumpClock(s, &H, &dc4, b4, 71, &size);
+        CHECK(rc == DUMPER_E_TOO_SMALL && size == 72, "TAMA5 は 72 を返す rc=%d size=%u", rc, size);
+        rc = A->dumpClock(s, &H, &dc4, b4, sizeof b4, &size);
+        int ok4 = rc == DUMPER_OK && size == 72;
+        for (int i = 0; ok4 && i < 64; i++) if (b4[i] != ((i & 15) >= 13 ? 0 : c4->t5clk[i])) ok4 = 0;
+        for (int i = 64; ok4 && i < 72; i++) if (b4[i]) ok4 = 0;
+        CHECK(ok4, "TAMA5 の時計 rc=%d size=%u %s", rc, size, lastLog);
+        settle();
+        CHECK(c4->t5ClockWrites == 0 && c4->t5WriteCmd == 0 && c4->ramWrites == 0, "TAMA5：書く命令は送らない");
+        A->close(s); dev_stop(&d4); free_cart(c4);
     }
 }
 
@@ -929,7 +1004,7 @@ int main(void) {
         uint8_t buf[64]; uint32_t size = 0;
         rc = A->dumpSave(s, &H, 0, buf, sizeof buf, &size);
         CHECK(rc == DUMPER_OK && size == 32 && memcmp(buf, c->t5ram, 32) == 0, "TAMA5 セーブ rc=%d size=%u %s", rc, size, lastLog);
-        CHECK(strstr(lastLog, "時計は写せません") != 0, "TAMA5 は時計を写せないと知らせる");
+        CHECK(strstr(lastLog, "0.9.0a") != 0, "TAMA5 は時計のことを知らせる");
         settle();
         CHECK(c->t5WriteCmd == 0 && c->ramWrites == 0 && c->winTouch == 0, "TAMA5 は書く命令を送らない (%d)", c->t5WriteCmd);
         A->close(s); dev_stop(&d); free_cart(c);
@@ -941,7 +1016,7 @@ int main(void) {
         static uint8_t buf[0x8000]; uint32_t size = 0;
         rc = A->dumpSave(s, &H, 0, buf, sizeof buf, &size);
         CHECK(rc == DUMPER_OK && size == 0x8000 && memcmp(buf, c->ram, 0x8000) == 0, "HuC-3 セーブ rc=%d %s", rc, lastLog);
-        CHECK(strstr(lastLog, "時計は写せません") != 0, "HuC-3 は時計を写せないと知らせる");
+        CHECK(strstr(lastLog, "0.9.0a") != 0, "HuC-3 は時計のことを知らせる");
         settle();
         CHECK(c->ramWrites == 0 && c->lastLow == 0x00 && c->winTouch == 0, "HuC-3 は書かず、閉じる");
         A->close(s); dev_stop(&d); free_cart(c);
