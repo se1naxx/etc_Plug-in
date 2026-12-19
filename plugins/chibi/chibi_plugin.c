@@ -645,6 +645,12 @@ static int gbm_unlock_for_write(void) {
     return r;
 }
 
+/* ブロック 0（メニューと名前一覧）にも書ける・消せるようにする準備（FlashGBX の UnlockForWriting まるごと：
+ * 上の準備＋前の消去の中断（B0）＋保護を外す（60 → 40、状態の bit7 を待つ）。
+ * これがないと、チップを消してもブロック 0 は消えず、書いても入らない（2026-12-19、実カートで止まった原因）。
+ * カートのリセットで保護は戻るので、消す・書く直前に毎回やる */
+static int gbm_unlock_full(void);
+
 /* 128 バイトを1ページ書いて、終わるのを待つ（FlashGBX の WriteROM_GBMEMORY と同じ順） */
 static int gbm_write_page_at(uint32_t cpu, uint8_t bank, const uint8_t *data, uint32_t waitMs);
 static int gbm_write_page(uint32_t faddr, const uint8_t *data, uint32_t waitMs) {
@@ -718,7 +724,8 @@ static int c_writeFlash(DumperSession *s, const DumperHost *h, const DumperCart 
         }
     }
 
-    if ((r = gbm_unlock_for_write())) return fail(h, r, "書く準備ができません");
+    /* 名前一覧の欄（ブロック 0）に書くときは、ブロック 0 の保護も外す */
+    if ((r = start < 0x20000u ? gbm_unlock_full() : gbm_unlock_for_write())) return fail(h, r, "書く準備ができません");
     uint32_t done = 0;
     int stop = 0;
     for (uint32_t o = 0; o < size; o += GBM_PAGE) {
@@ -771,12 +778,17 @@ static int gbm_map_cmd(uint8_t last) {
     if (!r) r = gbm_flash_cmd(last == 0x40 ? 0x0000 : 0x5555, last);
     return r;
 }
-static int gbm_map_program(const DumperHost *h, const uint8_t *data, int erase) {
-    /* 書く準備（W1 と同じ）＋前の消去の中断＋地図の保護を外す */
+static int gbm_unlock_full(void) {
     int r = gbm_unlock_for_write();
     if (!r) r = gbm_flash_cmd(0x0000, 0xB0);
     if (!r) r = gbm_map_cmd(0x40);
     if (!r) r = gbm_wait_ready(20, 100);
+    return r;
+}
+
+static int gbm_map_program(const DumperHost *h, const uint8_t *data, int erase) {
+    /* 書く準備（W1 と同じ）＋前の消去の中断＋地図の保護を外す */
+    int r = gbm_unlock_full();
     if (r) { gbm_enable_full(); return fail(h, r, "地図の保護を外せません"); }
     if (erase) {   /* 地図を消す（60 → 04） */
         r = gbm_map_cmd(0x04);
@@ -844,8 +856,7 @@ static int gbm_read_bank(uint32_t b, uint8_t *dst) {
 /* チップを消す（FlashGBX の GB メモリの ChipErase と同じ並び：80 → 10、0 番地の状態を待つ、
  * F0 で読み出しに戻す、窓 04 で全体を見えるようにする） */
 static int gbm_chip_erase(const DumperHost *h) {
-    int r = gbm_unlock_for_write();
-    if (!r) r = gbm_flash_cmd(0x0000, 0xB0);
+    int r = gbm_unlock_full();          /* ブロック 0 の保護も外す（外さないとブロック 0 だけ残る） */
     if (!r) r = wr(0x2100, 0x01);
     if (!r) r = gbm_flash_cmd(0x5555, 0xAA);
     if (!r) r = gbm_flash_cmd(0x2AAA, 0x55);
@@ -917,11 +928,20 @@ static int c_rewriteAll(DumperSession *s, const DumperHost *h, const DumperCart 
     log1(h, "チビ：消しました。全部空になったか確かめます");
     for (uint32_t b = 0; b < GBM_SIZE / 0x4000; b++) {
         if ((r = gbm_read_bank(b, cur))) return fail(h, r, "消したあとの確かめができません");
-        if (!all_ff(cur, 0x4000)) { log1(h, "チビ：消したはずの所に FF でない所があります。ここで止めます"); return DUMPER_E_DEVICE; }
+        if (!all_ff(cur, 0x4000)) {   /* どこで止まったかを出す（ブロックと番地） */
+            uint32_t i = 0; while (cur[i] == 0xFF) i++;
+            uint32_t a = b * 0x4000 + i;
+            char m[256]; Str t; s_init(&t, m, sizeof m);
+            s_s(&t, "チビ：消したはずの所に FF でない所があります（ブロック "); s_u(&t, a / 0x20000);
+            s_s(&t, "、0x"); s_x2(&t, (uint8_t)(a >> 16)); s_x2(&t, (uint8_t)(a >> 8)); s_x2(&t, (uint8_t)a);
+            s_s(&t, "）。ここで止めます。書き込みはまだしていません");
+            log1(h, m);
+            return DUMPER_E_DEVICE;
+        }
         if (h && h->progress) h->progress(h->user, (b + 1) * 0x4000, total);
     }
     log1(h, "チビ：書いています");
-    if ((r = gbm_unlock_for_write())) return fail(h, r, "書く準備ができません");
+    if ((r = gbm_unlock_full())) return fail(h, r, "書く準備ができません");
     for (uint32_t o = 0; o < GBM_SIZE; o += GBM_PAGE) {
         if (!all_ff(flash + o, GBM_PAGE)) {
             uint32_t bank = o >> 14, cpu = bank ? 0x4000u + (o & 0x3FFFu) : o;
@@ -964,7 +984,7 @@ static int c_rewriteAll(DumperSession *s, const DumperHost *h, const DumperCart 
 
 static const DumperInfo kInfo = {
     DUMPER_API_VERSION, sizeof(DumperInfo),
-    "チビ（GBxCart RW v1.3）", "0.8.1",
+    "チビ（GBxCart RW v1.3）", "0.8.2",
     DUMPER_CAP_ROM | DUMPER_CAP_SAVE | DUMPER_CAP_PORT | DUMPER_CAP_MAP | DUMPER_CAP_FLASH | DUMPER_CAP_MAPW |
     DUMPER_CAP_REWRITE,
     "gb,gbc",
