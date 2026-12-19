@@ -28,7 +28,7 @@ jobs:
             echo "== $p"
             (cd plugins/$p && OUT="$OUT" sh build.sh)
           done
-          cp README.md README_EN.md "$GITHUB_WORKSPACE/dist/etc_Plug-in/"
+          cp README.md "$GITHUB_WORKSPACE/dist/etc_Plug-in/"
           ls -l "$OUT"
 
       - name: できたものを残す
