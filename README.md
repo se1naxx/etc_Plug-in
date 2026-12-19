@@ -17,6 +17,20 @@ English: [README_EN.md](README_EN.md)
 
 `cart_mbc7.dll` と `dumper_musashi.dll` は MusashiGB 0.8.3 以降、`filter_battery.dll` は 0.8.7 以降で使えます。
 
+ほかに、次のプラグインも入っています。
+
+| DLL | 名前 | すること |
+|---|---|---|
+| `cart_gbmem.dll` | GB メモリカートリッジ | ニンテンドウパワーの GB メモリカートリッジ（本家のメニューと Muppi メニュー）を、メニューから遊べるようにする |
+| `dumper_chibi.dll` | チビ | 吸い出し機 GBxCart RW v1.3 で、ROM・セーブを吸い出す。GB メモリカートリッジへの書き込み（空きへの書き込み、メニューへの登録、まるごと書き直し、控えから戻す）もする |
+| `muppi.dll` | ムッピー | GB メモリカートリッジに、ゲームを書く・メニューに登録する・消す・入れ替える道具（本体の「プラグイン」メニューから開く） |
+| `filter_lcd.dll` | 液晶フィルター | 画面を液晶らしく見せる |
+
+### 本体とプラグインの分け方（2026-12-19 から）
+
+MusashiGB の配布物には、本体（exe）とコア（`gb.dll`）だけが入ります。カート・吸い出し機・ムッピー・画面フィルターのプラグインは、このリポジトリの配布物（GitHub Actions の成果物 `etc-plugins-windows`、または Releases の zip）から入れてください。
+桃太郎コレクション2 など MMM01 のカートを遊ぶには、`cart_mmm01.dll` が要ります。
+
 ## 使い方
 
 配る zip（`etc_Plug-in-v*.zip`）は [Releases](../../releases) にあります。
