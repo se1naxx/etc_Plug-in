@@ -147,7 +147,7 @@ static void tile_text(HDC dc, RECT r, const WCHAR *a, const WCHAR *b, const WCHA
 }
 
 static void size_text(uint32_t bytes, WCHAR *out) {
-    if (bytes >= 1024) wsprintfW(out, L"%u KB", bytes / 1024); else wsprintfW(out, TR(L"%u バイト", L"%u bytes"), bytes);
+    if (bytes >= 1024) wsprintfW(out, L"%u KB", bytes / 1024); else wsprintfW(out, TR(L"%u バイト", L"%u B"), bytes);
 }
 
 static void blk_paint(HWND hw, Blocks *B) {
@@ -166,7 +166,7 @@ static void blk_paint(HWND hw, Blocks *B) {
             RECT r; blk_rect(&all, b, &r);
             fill(dc, &r, C_EMPTY); frame(dc, &r, RGB(0x9A, 0xA1, 0xAA), 1, 1);
             WCHAR a[32]; wsprintfW(a, TR(L"ブロック %d", L"Block %d"), b);
-            tile_text(dc, r, a, TR(L"未確認", L"Not read yet"), b == 0 ? TR(L"「更新」でカートを読みます", L"Press Refresh to read the cartridge") : L"", C_SUB);
+            tile_text(dc, r, a, TR(L"未確認", L"Not read yet"), b == 0 ? TR(L"「更新」でカートを読みます", L"Press Refresh") : L"", C_SUB);
         }
         EndPaint(hw, &ps);
         return;
@@ -179,7 +179,7 @@ static void blk_paint(HWND hw, Blocks *B) {
             tile_text(dc, r, TR(L"ブロック 0", L"Block 0"),
                       B->noMenu ? TR(L"メニューなし", L"No menu") : B->customMenu ? TR(L"自作のメニュー", L"Muppi menu") : TR(L"メニュー", L"Menu"),
                       B->noMenu ? TR(L"自作のメニューを書けます", L"A Muppi menu can be written") : B->customMenu ? TR(L"Muppi メニューを新しく書く", L"Write a new Muppi menu") :
-                      g_wr.structSize ? TR(L"W1 では書き換えない", L"Not changed in W1") : B->newFrom >= 0 ? TR(L"タイトルの一覧を書き直す", L"Rewrite the title list") : TR(L"書き換えない", L"Not changed"),
+                      g_wr.structSize ? TR(L"W1 では書き換えない", L"Not changed") : B->newFrom >= 0 ? TR(L"タイトルの一覧を書き直す", L"Rewrite the title list") : TR(L"書き換えない", L"Not changed"),
                       RGB(255, 255, 255));
         } else if (owner[b] < 0) {
             fill(dc, &r, C_EMPTY); frame(dc, &r, RGB(0x9A, 0xA1, 0xAA), 1, 1);
@@ -199,12 +199,12 @@ static void blk_paint(HWND hw, Blocks *B) {
         int b0 = L->blockOf[g], n = p->games[g].blocks;
         WCHAR name[48], sz[24], sv[24], base[80];
         u8w(p->names[g], name, 40);
-        if (p->muppi[g]) { int k = 0; while (name[k]) k++; const WCHAR *mk = TR(L"（Muppi）", L"(Muppi)"); for (int i = 0; mk[i] && k < 47; i++) name[k++] = mk[i]; name[k] = 0; }
+        if (p->muppi[g]) { int k = 0; while (name[k]) k++; const WCHAR *mk = TR(L"（Muppi）", L" (Muppi)"); for (int i = 0; mk[i] && k < 47; i++) name[k++] = mk[i]; name[k] = 0; }
         size_text(p->games[g].romSize, sz);
         if (p->games[g].ramSize) size_text(p->games[g].ramSize, sv); else wsprintfW(sv, TR(L"なし", L"none"));
         int over = 0; for (int k = 0; k < n && b0 + k < MUPPI_BLOCKS; k++) if (B->partial[b0 + k]) over = 1;
         if (B->newFrom >= 0 && g >= B->newFrom && over) wsprintfW(base, TR(L"未登録のデータあり ・ ROM %s", L"Data not in the menu · ROM %s"), sz);
-        else if (B->newFrom >= 0) wsprintfW(base, TR(L"%s ・ ROM %s ・ セーブ %s", L"%s · ROM %s · save %s"), g >= B->newFrom ? TR(L"新しく書く", L"New") : TR(L"今のまま", L"Unchanged"), sz, sv);
+        else if (B->newFrom >= 0) wsprintfW(base, TR(L"%s ・ ROM %s ・ セーブ %s", L"%s · ROM %s · save %s"), g >= B->newFrom ? TR(L"新しく書く", L"New") : TR(L"今のまま", L"Kept"), sz, sv);
         else wsprintfW(base, TR(L"ROM %s ・ セーブ %s", L"ROM %s · save %s"), sz, sv);
         for (int k = 0; k < n && b0 + k < MUPPI_BLOCKS; k++) {
             int b = b0 + k;
@@ -216,7 +216,7 @@ static void blk_paint(HWND hw, Blocks *B) {
             wsprintfW(a, TR(L"ブロック %d ・ タイトル %d", L"Block %d · title %d"), b, g + 1);
             if (n == 1) wsprintfW(c, L"%s", base);
             else if (B->newFrom >= 0 && g >= B->newFrom && over) wsprintfW(c, k == 0 ? TR(L"%d/%d ・ 未登録のデータあり", L"%d/%d · data not in the menu") : TR(L"%d/%d ・ ROM %s", L"%d/%d · ROM %s"), k + 1, n, sz);
-            else if (k == 0 && B->newFrom >= 0) wsprintfW(c, TR(L"%d/%d ・ %s", L"%d/%d · %s"), k + 1, n, g >= B->newFrom ? TR(L"新しく書く", L"New") : TR(L"今のまま", L"Unchanged"));
+            else if (k == 0 && B->newFrom >= 0) wsprintfW(c, TR(L"%d/%d ・ %s", L"%d/%d · %s"), k + 1, n, g >= B->newFrom ? TR(L"新しく書く", L"New") : TR(L"今のまま", L"Kept"));
             else if (k == (B->newFrom >= 0 ? 1 : 0)) wsprintfW(c, TR(L"%d/%d ・ ROM %s", L"%d/%d · ROM %s"), k + 1, n, sz);   /* メイン：1 枚目／計画：2 枚目 */
             else wsprintfW(c, TR(L"%d/%d ・ セーブ %s", L"%d/%d · save %s"), k + 1, n, sv);   /* そのあと：セーブ */
             tile_text(dc, r, a, name, c, text_dark(g) ? C_TEXT : RGB(255, 255, 255));
@@ -488,8 +488,8 @@ static void plan_refresh(void) {
     else if (P->noMenu) wsprintfW(msg, TR(L"書けます。自作のメニュー（Muppi メニュー）をブロック 0 に置いて、カートをまるごと書き直します。今の中身は消えます（控えは本体が取ります）。", L"Ready to write. A Muppi menu goes in block 0 and the whole cartridge is rewritten. The current contents will be erased (MusashiGB takes a backup first)."));
     else if (plan_over_partial(P) >= 0)
         wsprintfW(msg, TR(L"注意：ブロック %d には、メニューに未登録のデータがあります。同じロムなら書かずに済みます。違うロムなら書けません（「書き込む」で確かめます）", L"Note: block %d has data that is not in the menu. If it is the same ROM, nothing needs writing. If it is a different ROM, it can't be written (Write checks this)"), plan_over_partial(P));
-    else if (g_wr.structSize && P->plan.count == P->currentCount) wsprintfW(msg, TR(L"新しいゲームを 1 本足してください（W1 では 1 本ずつ書きます）", L"Add one new game (W1 writes one game at a time)"));
-    else if (g_wr.structSize && P->plan.count > P->currentCount + 1) { wsprintfW(msg, TR(L"W1 では 1 本ずつ書きます。新しいゲームを 1 本だけにしてください", L"W1 writes one game at a time. Please add only one new game")); ng = 1; }
+    else if (g_wr.structSize && P->plan.count == P->currentCount) wsprintfW(msg, TR(L"新しいゲームを 1 本足してください（W1 では 1 本ずつ書きます）", L"Add one new game (games are written one at a time)"));
+    else if (g_wr.structSize && P->plan.count > P->currentCount + 1) { wsprintfW(msg, TR(L"W1 では 1 本ずつ書きます。新しいゲームを 1 本だけにしてください", L"Games are written one at a time. Please add only one new game")); ng = 1; }
     else wsprintfW(msg, TR(L"書けます。", L"Ready to write."));
     int shown = ng;
     if (P->notice[0]) { wsprintfW(msg, L"%s", P->notice); P->notice[0] = 0; shown = 1; }   /* ドロップを断った理由を先に出す */
@@ -607,8 +607,8 @@ static void submit_w1(HWND hw) {
     if (!g_realCart) why = TR(L"先に「更新」で、差しているカートを読んでください", L"First press Refresh to read the cartridge");
     else if (!g_ctrlOk) why = TR(L"控え（本体の roms\\NP M-MENU  MENU.gbc）がないので、書けません", L"Can't write: there is no backup (roms\\NP M-MENU  MENU.gbc in the MusashiGB folder)");
     else if (!g_ctrlMatch) why = TR(L"差しているカートと控えが違います。このカートの控えを取り直してから書いてください", L"The cartridge doesn't match the backup. Take a new backup of this cartridge, then write");
-    else if (P->plan.mode != MUPPI_MODE_MENU) why = TR(L"W1 では「メニューつき」だけ書けます", L"W1 can only write \"With a menu\"");
-    else if (P->plan.count != P->currentCount + 1) why = TR(L"W1 では、新しいゲームを 1 本だけ足してください", L"In W1, add only one new game");
+    else if (P->plan.mode != MUPPI_MODE_MENU) why = TR(L"W1 では「メニューつき」だけ書けます", L"Only \"With a menu\" can be written here");
+    else if (P->plan.count != P->currentCount + 1) why = TR(L"W1 では、新しいゲームを 1 本だけ足してください", L"Add only one new game");
     else if (L.error) why = TR(L"計画に書けない理由があります（上の表示を見てください）", L"The plan can't be written (see the message above)");
     else if (!P->paths[g][0]) why = TR(L"新しいゲームのファイルが分かりません", L"The new game's file is unknown");
     if (why) { MessageBoxW(hw, why, TR(L"書き込めません — ムッピー", L"Can't write — Muppi"), MB_OK | MB_ICONWARNING); return; }
@@ -624,7 +624,7 @@ static void submit_w1(HWND hw) {
     MuppiWritePlan plan;
     int rc = muppi_write_build_w1(g_romBuf, got, L.blockOf[g], P->stage, P->plan.names[g], g_planBuf, sizeof g_planBuf, &plan);
     if (rc != MUPPI_WE_OK) {
-        const WCHAR *r[] = { L"", TR(L"計画の形がおかしい", L"The plan is malformed"), TR(L"W2・W3 はまだ書けません", L"W2 and W3 can't be written yet"), TR(L"書く場所が空きブロック（3〜7）の外です", L"The target is outside the free blocks (3–7)"), TR(L"ブロック番号が合いません", L"The block number doesn't match") };
+        const WCHAR *r[] = { L"", TR(L"計画の形がおかしい", L"The plan is malformed"), TR(L"W2・W3 はまだ書けません", L"Menu changes can't be written this way"), TR(L"書く場所が空きブロック（3〜7）の外です", L"The target is outside the free blocks (3–7)"), TR(L"ブロック番号が合いません", L"The block number doesn't match") };
         MessageBoxW(hw, rc < 5 ? r[rc] : TR(L"計画を作れませんでした", L"Couldn't make the plan"), TR(L"書き込めません — ムッピー", L"Can't write — Muppi"), MB_OK | MB_ICONWARNING);
         return;
     }
@@ -634,7 +634,7 @@ static void submit_w1(HWND hw) {
         if (pre == MUPPI_PRE_SAME) {
             wsprintfW(t2, TR(L"同じロムが、もうブロック %u に入っています（番地 0x%05X、%u バイト）。書く必要はありません。\r\n"
                           L"メニューに出すには、地図とディレクトリの書き込み（W2・W3）が要ります（まだできません）", L"The same ROM is already in block %u (address 0x%05X, %u bytes). No need to write it.\r\n"
-                          L"Showing it in the menu needs the map and directory writes (W2, W3), which aren't available yet"), plan.firstBlock, plan.flashStart, plan.flashLen);
+                          L"Use \"Add to the map\" (right-click the block) to show it in the menu"), plan.firstBlock, plan.flashStart, plan.flashLen);
             SetWindowTextW(P->msg, t2); P->msgIsError = 0;
             MessageBoxW(hw, t2, TR(L"書かずに済みます — ムッピー", L"Nothing to write — Muppi"), MB_OK | MB_ICONINFORMATION);
             static char u0[1200]; wu8(t2, u0, sizeof u0); main_log_u8(u0);
@@ -643,7 +643,7 @@ static void submit_w1(HWND hw) {
         if (pre == MUPPI_PRE_CONFLICT) {
             wsprintfW(t2, TR(L"ブロック %u には、ほかのデータが入っています（番地 0x%05X のページが、空きでも同じ中身でもありません）。\r\n"
                           L"消す命令はないので、ここには書けません", L"Block %u already holds other data (the page at 0x%05X is neither empty nor the same).\r\n"
-                          L"W1 never erases, so it can't write here"), plan.firstBlock, at);
+                          L"Writing to free blocks never erases, so it can't write here"), plan.firstBlock, at);
             SetWindowTextW(P->msg, t2); P->msgIsError = 1;
             MessageBoxW(hw, t2, TR(L"書き込めません — ムッピー", L"Can't write — Muppi"), MB_OK | MB_ICONWARNING);
             static char u1[1200]; wu8(t2, u1, sizeof u1); main_log_u8(u1);
@@ -838,7 +838,7 @@ static LRESULT CALLBACK planner_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
         {   /* 書き込みの段（W1）：実機で 1 段ずつ確かめる。本体の口がないときは押せない。
                自作のメニューはまるごと書き直すので、段はない（押せなくする） */
             DWORD dis = (g_wr.structSize && !P->noMenu) ? 0 : WS_DISABLED;
-            mk(hw, L"BUTTON", P->noMenu ? TR(L"書き込みの段（自作のメニューは、まるごと書き直します）", L"Write stage (a Muppi menu rewrites the whole cartridge)") : TR(L"書き込みの段（W1：本体だけ、空きブロックだけ）", L"Write stage (W1: through MusashiGB, free blocks only)"), BS_GROUPBOX, x, y, W, 50, 0);
+            mk(hw, L"BUTTON", P->noMenu ? TR(L"書き込みの段（自作のメニューは、まるごと書き直します）", L"Write stage (a Muppi menu rewrites the whole cartridge)") : TR(L"書き込みの段（W1：本体だけ、空きブロックだけ）", L"Write stage (through MusashiGB, free blocks only)"), BS_GROUPBOX, x, y, W, 50, 0);
             P->st[0] = mk(hw, L"BUTTON", TR(L"試し書き 1（128 バイト）", L"Test write 1 (128 bytes)"), BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP | dis, x + 14, y + 20, 210, 22, ID_P_ST1);
             P->st[1] = mk(hw, L"BUTTON", TR(L"試し書き 2（128 バイト）", L"Test write 2 (128 bytes)"), BS_AUTORADIOBUTTON | dis, x + 234, y + 20, 210, 22, ID_P_ST2);
             P->st[2] = mk(hw, L"BUTTON", TR(L"全部（書いた所は飛ばす）", L"Everything (skip written pages)"), BS_AUTORADIOBUTTON | dis, x + 454, y + 20, 230, 22, ID_P_ST3);
@@ -1633,7 +1633,7 @@ static LRESULT CALLBACK main_proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
                                  x, y, W, 72, hw, 0, g_inst, 0);
         SendMessageW(M->log, WM_SETFONT, (WPARAM)g_font, 1);
         if (g_wr.structSize) {
-            log_add(M->log, TR(L"ムッピー " MUPPI_VERSION L"：本体の書き込みの口があります。W1（本体だけ、空きブロックだけ）を本体に頼めます", L"Muppi " MUPPI_VERSION L": connected to MusashiGB for writing. W1 (through MusashiGB, free blocks only) is available"));
+            log_add(M->log, TR(L"ムッピー " MUPPI_VERSION L"：本体の書き込みの口があります。W1（本体だけ、空きブロックだけ）を本体に頼めます", L"Muppi " MUPPI_VERSION L": connected to MusashiGB. Games can be written to free blocks"));
             log_add(M->log, TR(L"「更新」を押すと、差しているカートを読みます。読むまで中身は出しません", L"Press Refresh to read the cartridge. Its contents aren't shown until it's read"));
             if (g_ctrlOk) log_add(M->log, TR(L"控え（roms\\NP M-MENU  MENU.gbc）があります。読んだカートと照らし合わせます", L"A backup (roms\\NP M-MENU  MENU.gbc) was found. The cartridge will be compared with it"));
             else { WCHAR t[900]; wsprintfW(t, TR(L"控えがありません（探した場所：%s　理由：%s）。控えがないと書けません", L"No backup found (looked in: %s, reason: %s). Writing needs a backup"), g_cartPath[0] ? g_cartPath : TR(L"（なし）", L"(none)"), g_cartWhy[0] ? g_cartWhy : TR(L"（不明）", L"(unknown)")); log_add(M->log, t); }
