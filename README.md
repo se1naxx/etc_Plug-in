@@ -1,11 +1,11 @@
+*[English below](#english)*
+
 **お知らせ（2026-12-19）：吸い出し機 GBxCart RW v1.3（チビ）での吸い出しと、GB メモリカートリッジへの書き込み（ムッピー）を、実機で確かめました。**
 **吸い出しはチビ・ムサシダンパー、書き込みはムッピーを使ってください。吸い出しと書き込みは、自分で持っているカートの研究とバックアップ、遊ぶためだけに使ってください。**
 
 # etc_Plug-in — MusashiGB の公式プラグイン集
 
 [MusashiGB](https://github.com/se1naxx/MusashiGB)（MusashiGBProject）の公式プラグインと、プラグインの作り方です。
-
-English: [README_EN.md](README_EN.md)
 
 ## 入っているプラグイン
 
@@ -101,3 +101,86 @@ The copyright holder does not consent to, and does not authorize, using the cont
 - **美咲フォント：** ムッピーのメニューの名前の絵には、門真なむさんの美咲フォントの字の形を使っています（自由に利用・改変・再配布できるフォント）。くわしくは [CREDITS.md](CREDITS.md)。
 - **CheapDumperJP のファームウェア**（吸い出し機の中のプログラム）は、このリポジトリには入っていません。ファームウェアのライセンスは GPL-3.0 です。このプラグインは、ファームウェアと USB の通信で話すだけで、ファームウェアのコードは含んでいません。
 - **安全について：** プラグインは MusashiGB の中で、本体と同じ権限で動くプログラムです。信頼できる配布元の DLL だけを入れてください。
+
+---
+
+<a id="english"></a>
+
+# etc_Plug-in — official plugins for MusashiGB (English)
+
+**Notice (2026-12-19): Dumping with a GBxCart RW v1.3 (Chibi) and writing to Nintendo Power GB Memory cartridges (Muppi) have been checked on real hardware.**
+**Use Chibi or MusashiDumper to dump, and Muppi to write. Dump and write only cartridges you own, for research, backup and play.**
+
+Official plugins for [MusashiGB](https://github.com/se1naxx/MusashiGB) (MusashiGBProject), and a guide to writing your own.
+
+## Plugins
+
+| DLL | Name | What it does | Version |
+|---|---|---|---|
+| `cart_mbc7.dll` | Tilt control | Runs Kirby Tilt 'n' Tumble (MBC7, cartridge type `$22`) with its tilt sensor. Tilt a DualShock 4 to play | 1.0 |
+| `cart_mmm01.dll` | Multi-game carts | Runs MMM01 carts such as Momotarou Collection 2 (cartridge types `$0B`-`$0D`) from their menu | 1.0 |
+| `dumper_musashi.dll` | MusashiDumper (named `dumper_cheapdumperjp.dll` up to 1.4) | Uses the CheapDumperJP / MusashiRipper dumpers to read Game Boy / Color ROMs, saves and clocks (save restore needs firmware that supports it; with such firmware, restores to MBC7 and normal SRAM carts were verified on hardware; from 1.3 it also supports MusashiRipper; with MusashiRipper 1.0.0, dumps from ROM-only, MBC1M, MBC5, MBC30 (with clock), MBC7, TAMA5, HuC1, HuC3 and MMM01 carts were checked on hardware on 2026-12-07 to 11, restore not yet) | 2.0 |
+| `filter_battery.dll` | Real battery | The battery drains as you play; at the end the screen fades out and a dark line flashes across (visual only; fast-forward drains it faster too). Drains on MusashiGB 0.8.7 or later (older versions just show the picture) | 1.2 |
+
+`cart_mbc7.dll` and `dumper_musashi.dll` work with MusashiGB 0.8.3 or later; `filter_battery.dll` with 0.8.7 or later.
+
+These plugins are included as well:
+
+| DLL | Name | What it does |
+|---|---|---|
+| `cart_gbmem.dll` | GB Memory cartridge | Runs Nintendo Power GB Memory cartridges (the store menu and the Muppi menu) from their menu |
+| `dumper_chibi.dll` | Chibi | **Dumping only.** Dumps ROMs, saves and clocks with a GBxCart RW v1.3 (firmware L1). It writes to a GB Memory cartridge only as Muppi's "hand", when Muppi asks |
+| `muppi.dll` | Muppi | **Writing only.** Writes games to a GB Memory cartridge, registers them in its menu, deletes, replaces, and restores from a backup (opens from MusashiGB's Plugins menu) |
+| `filter_lcd.dll` | LCD filter | Makes the screen look like an LCD |
+
+### Release version (v1.2.0a, for MusashiGB 0.9.0a)
+
+etc_Plug-in was released as **v1.2.0**, following v1.1, together with MusashiGB v0.9.0 (for MusashiGB 0.9.0).
+**v1.2.0a** lets Chibi dump clocks too (for MusashiGB 0.9.0a). MBC3 clocks (Pokemon Gold, Silver, Crystal and others) are copied with 0.9.0 as well; HuC-3 (Robopon) and TAMA5 (Tamagotchi 3) need 0.9.0a.
+The DLLs inside the zip keep their own development version numbers (Chibi 0.8.3, Muppi 0.5.3, MusashiDumper 2.0 and so on). The release version and the DLL versions are separate.
+
+### Clocks when dumping with Chibi (v1.2.0a)
+
+| Cartridge | Clock |
+|---|---|
+| MBC3 (Pokemon Gold, Silver, Crystal and others) | The cartridge's time is copied together with the save (MusashiGB 0.9.0 or later) |
+| HuC-3 (Robopon), TAMA5 (Tamagotchi 3) | **Needs MusashiGB 0.9.0a.** With 0.9.0a the cartridge's time is copied together with the save. With 0.9.0 it is not, and the clock starts from zero |
+
+The HuC-3 clock answers slowly, so copying it takes a little time. If the clock does not answer, only the save is kept (reinsert the cartridge and try again).
+
+### How MusashiGB and the plugins are split (from 2026-12-19)
+
+The MusashiGB release contains only the program (exe) and the core (`gb.dll`). Cartridge, dumper, Muppi and screen filter plugins come from this repository (the Releases zip).
+MMM01 carts such as Momotarou Collection 2 need `cart_mmm01.dll`.
+
+## Installing
+
+The release zip (`etc_Plug-in-v*.zip`) is under [Releases](../../releases).
+
+1. Before extracting, right-click the zip → Properties → tick "Unblock" → OK.
+2. Extract the zip.
+3. Copy the `plugins` folder over your MusashiGB folder. Only DLLs with the same names are replaced; other files (`gb.dll`, your saves) stay.
+4. Start MusashiGB. If Plugins → Plugin info lists `cart_mbc7.dll` and `dumper_musashi.dll`, you are done (delete an old `dumper_cheapdumperjp.dll` if it is still there).
+
+## Writing your own plugin
+
+Start with [docs/PLUGIN_GUIDE_EN.md](docs/PLUGIN_GUIDE_EN.md). It covers cartridge (`cart_*.dll`), dumper (`dumper_*.dll`) and screen filter (`filter_*.dll`) plugins, with templates and samples.
+
+## Building from source
+
+With clang, lld and llvm-dlltool you can build without the Windows SDK (on Linux, macOS or Windows). The commands are the same as in the Japanese section above (`sh plugins/<name>/build.sh` builds each DLL and runs its tests).
+The same source always produces byte-identical DLLs (`/Brepro`).
+
+## About development
+
+The plugins in etc_Plug-in are developed by the author together with AI assistants (Claude, Muse and others). The author does the checks on real hardware and decides which changes are adopted.
+The copyright notice and the notice about AI training, scraping and reverse engineering are written in English in the Japanese section above (see also [AI_USE_NOTICE.md](AI_USE_NOTICE.md)).
+
+## License and requests
+
+- **License:** MIT ([LICENSE](LICENSE)). Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
+- **Misaki font:** Muppi draws its menu title images with glyphs from the Misaki font by Num Kadoma (free to use, modify and redistribute). See [CREDITS.md](CREDITS.md).
+- **Request:** please do not use this software for harmful purposes. If you create a plugin, please include the MusashiGBProject credit.
+- **ROMs:** no ROMs are included. Use ROMs dumped from cartridges you own.
+- **The CheapDumperJP firmware** (the program inside the dumper) is not in this repository; it is licensed under GPL-3.0. This plugin only talks to the firmware over USB and contains none of its code.
+- **Safety:** a plugin runs inside MusashiGB with the same rights as MusashiGB. Only install DLLs from sources you trust.
