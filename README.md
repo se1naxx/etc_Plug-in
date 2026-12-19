@@ -31,7 +31,7 @@
 
 etc_Plug-in の配布は、前の v1.1 の続きの **v1.2.0** として、MusashiGB v0.9.0 といっしょに出しました（MusashiGB 0.9.0 用）。
 **v1.2.0a** は、チビで時計も吸い出せるようにした版です（MusashiGB 0.9.0a 用）。MBC3（ポケモン金・銀・クリスタルなど）は 0.9.0 でも写ります。HuC-3（ロボポン）と TAMA5（たまごっち 3）は 0.9.0a が要ります。
-zip の中の DLL の版の番号は、それぞれの開発の版のままです（チビ 0.8.3、ムッピー 0.5.3、ムサシダンパー 2.0 など）。配布の版と、中身の開発の版は別のものです。
+zip の中の DLL の版の番号は、それぞれの開発の版のままです（チビ 0.8.3、ムッピー 0.5.4、ムサシダンパー 2.0 など）。配布の版と、中身の開発の版は別のものです。
 
 ### チビで吸い出したときの時計（v1.2.0a）
 
@@ -134,7 +134,7 @@ More details on MusashiDumper: with supporting firmware, writing saves back to M
 
 etc_Plug-in v1.2.0 came out together with MusashiGB v0.9.0. It follows the earlier v1.1.
 **v1.2.0a** adds clock dumping to Chibi and is meant for MusashiGB 0.9.0a. MBC3 clocks (Pokemon Gold, Silver, Crystal, and others) also work with MusashiGB 0.9.0. HuC-3 (Robopon) and TAMA5 (Tamagotchi 3) clocks need 0.9.0a.
-Each plugin inside the zip keeps its own version number (for example Chibi 0.8.3, Muppi 0.5.3, MusashiDumper 2.0). These are separate from the release number.
+Each plugin inside the zip keeps its own version number (for example Chibi 0.8.3, Muppi 0.5.4, MusashiDumper 2.0). These are separate from the release number.
 
 ### Cartridge clocks when dumping with Chibi (v1.2.0a)
 
