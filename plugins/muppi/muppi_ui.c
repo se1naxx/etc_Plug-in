@@ -35,8 +35,8 @@ static HWND g_host;   /* 本体の窓。ムッピーの窓はどれもこれが�
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-#define MUPPI_VERSION L"0.5.2"
-#define MUPPI_VERSION_A "0.5.2"   /* MUPPI_VERSION と同じに保つ（本体に出るのはこちら） */
+#define MUPPI_VERSION L"0.5.3"
+#define MUPPI_VERSION_A "0.5.3"   /* MUPPI_VERSION と同じに保つ（本体に出るのはこちら） */
 
 /* ------------------------------------------------------------------ 色と文字 */
 
@@ -1465,6 +1465,7 @@ static void main_replace_selected(HWND hw) {
     if (sel >= 1000) main_submit_replace_unreg(hw, sel - 1000); else main_submit_replace(hw, sel);
 }
 
+static void main_backup(void);
 static void main_read_cart(void) {
     Main *M = &g_main;
     if (!g_wr.structSize) { log_add(M->log, L"プレビュー：本体の書き込みの口がないので、カートは読めません"); return; }
@@ -1481,6 +1482,15 @@ static void main_read_cart(void) {
     main_show_cart(size);
     if (g_realCart) { progress_show(0, 0, L"地図を読んでいます…"); main_read_map(); }
     progress_show(1, 1, L"カートを読みました");
+    /* 控えがない・控えと違うときは、その場で控えを取るか聞く（書き込みは、控えと同じカートでないと始められないため。
+       リコの提案、2026-12-19：テトリスを登録したあと「控えと違う」で止まり、何をすればよいか分かりにくかった） */
+    if (g_realCart && !g_ctrlMatch && MUPPI_WRITER_HAS(&g_wr, readBackup)) {
+        if (MessageBoxW(M->hw, g_ctrlOk
+                ? L"差しているカートと控えが違います（前の書き込みのあとなど）。\r\n\r\nこのまま書き込みや消すことをするには、今のカートの控えが要ります。今すぐ控えを取りますか？\r\n（ROM・セーブ・地図を読んで本体の roms に保存します。前の控えは日付つきの名前で残します。カートには何も書きません）"
+                : L"このカートの控えがまだありません。\r\n\r\n書き込みや消すことをするには、控えが要ります。今すぐ控えを取りますか？\r\n（ROM・セーブ・地図を読んで本体の roms に保存します。カートには何も書きません）",
+                L"控えを取りますか — ムッピー", MB_YESNO | MB_ICONQUESTION) == IDYES)
+            main_backup();
+    }
 }
 
 /* 「全部を保存（バックアップ）」：本体に頼んで ROM・セーブ・地図を読み、roms の控えにする。
