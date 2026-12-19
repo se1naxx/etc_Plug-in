@@ -1,11 +1,13 @@
 *[English below](#english)*
 
+**最新版は v1.2.0a（MusashiGB 0.9.0a 用、チビ 0.8.3・ムッピー 0.5.4）です。**
+
 **お知らせ（2026-12-19）：吸い出し機 GBxCart RW v1.3（チビ）での吸い出しと、GB メモリカートリッジへの書き込み（ムッピー）を、実機で確かめました。**
 **吸い出しはチビ・ムサシダンパー、書き込みはムッピーを使ってください。吸い出しと書き込みは、自分で持っているカートの研究とバックアップ、遊ぶためだけに使ってください。**
 
 # etc_Plug-in — MusashiGB の公式プラグイン集
 
-[MusashiGB](https://github.com/se1naxx/MusashiGB)（MusashiGBProject）の公式プラグインと、プラグインの作り方です。
+[MusashiGB](https://github.com/se1naxx/MusashiGB)（MusashiGB Project）の公式プラグインと、プラグインの作り方です。
 
 ## 入っているプラグイン
 
@@ -108,10 +110,12 @@ The copyright holder does not consent to, and does not authorize, using the cont
 
 # etc_Plug-in: official plugins for MusashiGB
 
+**Latest is v1.2.0a (for MusashiGB 0.9.0a; Chibi 0.8.3, Muppi 0.5.4).**
+
 **Update (December 19, 2026):** Dumping with a GBxCart RW v1.3 (using Chibi) and writing to Nintendo Power GB Memory cartridges (using Muppi) have both been tested on real hardware.
 Use Chibi or MusashiDumper to dump cartridges, and Muppi to write them. Please only dump or write cartridges you own, for research, backups, and play.
 
-This repository holds the official plugins for [MusashiGB](https://github.com/se1naxx/MusashiGB) (MusashiGBProject), plus a guide to making your own.
+This repository holds the official plugins for [MusashiGB](https://github.com/se1naxx/MusashiGB) (MusashiGB Project), plus a guide to making your own.
 
 ## What's included
 
