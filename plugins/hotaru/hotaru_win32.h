@@ -67,6 +67,7 @@ IMP BOOL WINAPI TranslateMessage(const MSG *);
 IMP LRESULT WINAPI DispatchMessageW(const MSG *);
 IMP BOOL WINAPI IsDialogMessageW(HWND, MSG *);
 IMP void WINAPI PostQuitMessage(int);
+IMP int WINAPI GetWindowTextW(HWND, WCHAR *, int);
 IMP LRESULT WINAPI SendMessageW(HWND, UINT, WPARAM, LPARAM);
 IMP BOOL WINAPI PostMessageW(HWND, UINT, WPARAM, LPARAM);
 IMP BOOL WINAPI SetWindowTextW(HWND, const WCHAR *);
@@ -140,6 +141,12 @@ IMP BOOL WINAPI SetCommTimeouts(HANDLE, COMMTIMEOUTS *);
 #define CW_USEDEFAULT ((int)0x80000000)
 #define SW_SHOW 5
 #define MB_ICONERROR 0x10u
+#define MB_YESNO_ASK 0x24u     /* YESNO | ICONQUESTION */
+#define IDYES 6
+#define EM_GETMODIFY 0x00B8
+#define EM_SETMODIFY 0x00B9
+#define EM_LIMITTEXT 0x00C5
+#define ES_WANTRETURN 0x1000u
 #define DT_VCENTER_SINGLE 0x24u
 #define IDC_ARROW ((const WCHAR *)(uintptr_t)32512)
 #define IDCANCEL 2

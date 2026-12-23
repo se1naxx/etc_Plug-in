@@ -2,10 +2,10 @@
 
 [日本語](README.md)
 
-**Hotaru receives a letter written on a real Game Boy, by infrared, and shows it in a window on your PC.**
+**Hotaru exchanges letters with a real Game Boy by infrared.**
 It belongs to the MusashiGB family. The project is called **MusashiIR**; **Hotaru** is its nickname.
 
-> This is a development version (window 0.3.0, Uno sketch 0.3.2). You need to build a small circuit yourself.
+> This is a development version (window 0.4.0, Uno sketch 0.4.0). You need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
 ![The Hotaru window with a letter (Japanese display)](images/window.png)
@@ -17,10 +17,10 @@ The window follows the language setting of MusashiGB. The picture shows the Japa
 
 | It can | It cannot yet |
 |---|---|
-| Receive a KISS MAIL letter | Send a letter |
-| Show the title and the text | Receive files sent from the KISS menu |
-| Save the letter as a text file | |
-| Give the letter to a game running inside MusashiGB (since 0.3.0) | |
+| Receive a KISS MAIL letter from a real Game Boy | Exchange files with the KISS menu |
+| Send a letter you write in the window to a real Game Boy (since 0.4.0) | Talk to games that use another start mark, such as Pokémon Card GB |
+| Save the letter as a text file | Use the infrared port of the Game Boy Color |
+| Give the letter in the window to a game running inside MusashiGB (since 0.3.0) | |
 
 The only game tested so far is **Robot Ponkottsu (Sun version, Japanese)**, on an original Game Boy (DMG).
 
@@ -96,11 +96,23 @@ It worked if the game says つうしんがしゅうりょうしました (Commun
 
 ![The Game Boy after a successful transfer](images/gameboy_done.jpg)
 
+### Send a letter to a real Game Boy (since 0.4.0)
+
+**Back up the game's save data first.**
+
+1. Write a title (up to 12 characters) and the text (up to 8 lines of 17 characters) in the Hotaru window. You can use hiragana, katakana, English letters, digits and symbols
+2. On the Game Boy, open **KISS MAIL** and choose **じゅしんする (Receive)** so that it waits
+3. Press **Send to GB** in Hotaru and point the infrared window of the cartridge at the parts
+4. It starts by itself when Hearing and Reaching both show **25**. Keep still until it finishes
+5. It worked if the game says つうしんがしゅうりょうしました (Communication finished). To keep the letter, choose セーブする (Save) in the game
+
+The button reads Stop while sending. If no Game Boy answers, it gives up after about 40 seconds.
+
 ### Give the letter to a game inside MusashiGB (since 0.3.0)
 
 1. Open a game with KISS MAIL in MusashiGB
 2. In the game, open **KISS MAIL** and choose **じゅしんする (Receive)** so that it waits. 受信 (Receive) in the KISS menu is something else
-3. Press **Give to the game** in Hotaru
+3. Press **Give to MusashiGB** in Hotaru
 4. It worked if the game says つうしんがしゅうりょうしました (Communication finished). To keep the letter, choose セーブする (Save) in the game
 
 Before giving the letter, MusashiGB saves a copy of the current save data in its `saves` folder (the name contains `before-letter`). If the transfer is cut off, the game is put back as it was.
@@ -116,6 +128,9 @@ The button only appears when Hotaru is opened from a MusashiGB version that supp
 | Light seen, but not a letter | Normal for a remote. For the game, change the angle or distance |
 | This was not a KISS MAIL letter | Choose そうしんする (Send) inside KISS MAIL, not 送信 (Send) in the KISS menu |
 | Stopped | Keep still and send again |
+| The letter cannot use "…" | Kanji and some symbols do not exist in the game. Use kana, letters and digits |
+| No Game Boy answered | Choose じゅしんする (Receive) in KISS MAIL, then press the button |
+| This Uno sketch cannot send yet | Write the new `Hotaru_Uno.ino` to the Uno |
 | The game is not waiting for a letter | Choose じゅしんする (Receive) in KISS MAIL, then press the button |
 | MusashiGB could not take the letter | Close any open menu or dialog |
 
@@ -125,16 +140,17 @@ The button only appears when Hotaru is opened from a MusashiGB version that supp
 
 ## 6. Safety
 
-- The Hotaru window **writes nothing to the port**. It only reads
+- Hotaru writes to the Uno **only when you press Send to GB**. It writes nothing until the device has identified itself as HOTARU and as able to send
 - It disconnects after 6 seconds from any device that does not identify itself as HOTARU
 - When opened from MusashiGB, it refuses the port MusashiGB remembers for your dumper. When opened without MusashiGB, it cannot know that port, so **do not choose your dumper's port**
-- It only sends the game the replies needed to receive a letter. The save data on a real cartridge has not yet been compared before and after sending, so **back up any save you care about first**
+- When receiving, it only sends the game the replies it needs. When sending, it hands over a letter only if the other side identifies itself as KISS-MAIL. The save data on a real cartridge has not yet been compared before and after sending, so **back up any save you care about first**
 - Infrared light is invisible. Do not look closely into the LED while it is on
 - Build and use it at your own risk
 
 ## 7. What has been tested (2026-12-23)
 
 - An original Game Boy with Robot Ponkottsu: one letter received and saved, with window 0.2.2 and Uno sketch 0.3.2. An earlier prototype sketch on the same circuit also succeeded once
+- With window 0.4.0 and Uno sketch 0.4.0, a letter written in the window (katakana title, hiragana text) was sent to Robot Ponkottsu on an original Game Boy (once)
 - With window 0.3.0, letters in English and hiragana were received and then given to Robot Ponkottsu running inside MusashiGB (Windows, twice)
 - Not tested yet: working distance, failure rate, the English display, other games, and the Game Boy Color
 

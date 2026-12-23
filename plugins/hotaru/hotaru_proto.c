@@ -61,17 +61,22 @@ static int on_hello(Hotaru *h, const char *p) {
     return HT_HELLO;
 }
 
+static uint8_t crc8(const char *p, uint32_t n) {
+    uint8_t c = 0;
+    while (n--) {
+        c ^= (uint8_t)*p++;
+        for (int k = 0; k < 8; k++) c = (c & 0x80) ? (uint8_t)((c << 1) ^ 0x07) : (uint8_t)(c << 1);
+    }
+    return c;
+}
+
 static int on_line(Hotaru *h) {
     const char *p = h->line;
     uint32_t n = h->n;
     /* @…*XX */
     if (n < 5 || p[0] != '@' || p[n - 3] != '*') return HT_NONE;
     int a = hexv(p[n - 2]), b = hexv(p[n - 1]);
-    uint8_t crc = 0;
-    for (uint32_t i = 1; i < n - 3; i++) {
-        crc ^= (uint8_t)p[i];
-        for (int k = 0; k < 8; k++) crc = (crc & 0x80) ? (uint8_t)((crc << 1) ^ 0x07) : (uint8_t)(crc << 1);
-    }
+    uint8_t crc = crc8(p + 1, n - 4);
     if (a < 0 || b < 0 || crc != (uint8_t)(a << 4 | b)) return HT_NONE;
     h->line[n - 3] = 0;
     char kind = p[1];
@@ -100,6 +105,17 @@ static int on_line(Hotaru *h) {
             h->mail[i] = (uint8_t)(hi << 4 | lo); h->have[i] = 1;
         }
         return HT_DATA;
+    }
+    case 'V':
+        if (!take(&p, ",SEND,1") || *p) return HT_NONE;
+        h->canSend = 1;
+        return HT_CAP;
+    case 'K': case 'E': {
+        int v = num(&p);
+        if (v < 0 || *p) return HT_NONE;
+        if (kind == 'K') { h->ack = v; return HT_ACK; }
+        h->sent = v;
+        return HT_SENT;
     }
     case 'R': {
         int r = num(&p), s = num(&p), f = num(&p), c = num(&p);
@@ -144,5 +160,88 @@ int hotaru_text(const uint8_t *src, int n, uint16_t *out) {
         out[i] = c;
     }
     out[n] = 0;
+    return n;
+}
+
+/* 1 文字を手紙の番号にする。だめなら -1 */
+static int encode_char(uint16_t c, uint16_t before) {
+    if (c == 0x30FC) return is_kana(before) ? '-' : -1;    /* 長音は、かなのすぐ後だけ（ほかではマイナスに見えてしまう） */
+    if (c == 0x25A1) return 0;                             /* 受け取った手紙に入っていた、名前のない文字 */
+    if (c == 0x3000) c = ' ';
+    if (c >= 0xFF01 && c <= 0xFF5E) c = (uint16_t)(c - 0xFEE0);          /* 全角の英数字と記号 */
+    if (c == 0x301C) c = '~';
+    if (c == 0xFFE5) c = 0xA5;
+    for (int i = 1; i < 256; i++) if (KISS_CHARS[i] == c) return i;
+    return -1;
+}
+
+int hotaru_encode(const uint16_t *title, const uint16_t *body, uint8_t *mail, uint16_t *bad) {
+    for (int i = 0; i < HOTARU_MAIL; i++) mail[i] = ' ';
+    int any = 0, n = 0;
+    for (uint16_t b = 0; *title; b = *title++) {
+        int k = encode_char(*title, b);
+        if (k < 0) { *bad = *title; return HE_CHAR; }
+        if (n >= HOTARU_TITLE) { if (k == ' ') continue; return HE_TITLE; }
+        mail[n++] = (uint8_t)k; any |= k != ' ';
+    }
+    int row = 0, col = 0;
+    for (uint16_t b = 0; *body; b = *body++) {
+        if (*body == '\r') continue;
+        if (*body == '\n') { row++; col = 0; continue; }
+        int k = encode_char(*body, b);
+        if (k < 0) { *bad = *body; return HE_CHAR; }
+        if (col >= HOTARU_COLS) { if (k == ' ') continue; row++; col = 0; }
+        if (row >= HOTARU_ROWS) { if (k == ' ') continue; return HE_BODY; }
+        mail[HOTARU_COLS * (row + 1) + col++] = (uint8_t)k; any |= k != ' ';
+    }
+    return any ? HE_OK : HE_EMPTY;
+}
+
+/* ------------------------------------------------------------------ 送る */
+
+#define ACK_START 200
+#define ACK_STOP  201
+#define POST_WAIT_MS 500u      /* [仮] 返事を待つ長さ。Uno が光を見ている 0.2 秒は、返事ができない */
+#define POST_TRIES   12        /* [仮] */
+
+void hotaru_post_begin(HotaruPost *p, const uint8_t *mail) {
+    p->state = HP_LOAD; p->at = 0; p->tries = 0; p->due = 0;
+    for (int i = 0; i < HOTARU_MAIL; i++) p->mail[i] = mail[i];
+}
+
+void hotaru_post_stop(HotaruPost *p) {
+    if (p->state == HP_IDLE) return;
+    p->state = HP_STOP; p->tries = 0; p->due = 0;
+}
+
+void hotaru_post_listening(HotaruPost *p) { if (p->state == HP_STOP) p->due = 0; }
+
+void hotaru_post_ack(HotaruPost *p, int v) {
+    if (p->state == HP_LOAD && v == p->at) {
+        p->at += 16;
+        if (p->at >= HOTARU_MAIL) p->state = HP_START;
+    } else if (p->state == HP_START && v == ACK_START) p->state = HP_RUN;
+    else if (p->state == HP_STOP && v == ACK_STOP) p->state = HP_IDLE;
+    else return;
+    p->tries = 0; p->due = 0;
+}
+
+int hotaru_post_next(HotaruPost *p, uint64_t now, char *out) {
+    static const char HEX[] = "0123456789ABCDEF";
+    if (p->state == HP_IDLE || p->state == HP_RUN || now < p->due) return 0;
+    if (p->tries++ >= POST_TRIES) { p->state = HP_IDLE; return -1; }
+    p->due = now + POST_WAIT_MS;
+    int n = 0;
+    out[n++] = '@';
+    if (p->state == HP_LOAD) {
+        out[n++] = 'T'; out[n++] = ',';
+        if (p->at >= 100) out[n++] = (char)('0' + p->at / 100);
+        if (p->at >= 10) out[n++] = (char)('0' + p->at / 10 % 10);
+        out[n++] = (char)('0' + p->at % 10);
+        out[n++] = ',';
+        for (int i = p->at; i < p->at + 16 && i < HOTARU_MAIL; i++) { out[n++] = HEX[p->mail[i] >> 4]; out[n++] = HEX[p->mail[i] & 15]; }
+    } else out[n++] = p->state == HP_START ? 'S' : 'C';
+    uint8_t crc = crc8(out + 1, (uint32_t)n - 1);
+    out[n++] = '*'; out[n++] = HEX[crc >> 4]; out[n++] = HEX[crc & 15]; out[n++] = '\n';
     return n;
 }
