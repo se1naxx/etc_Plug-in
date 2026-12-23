@@ -3,13 +3,15 @@
  * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
 /* hotaru_ui.c — ホタル（Hotaru）の窓。MusashiIR プロジェクト、1 段目：実機の手紙を受け取って見せる。
  * 光の会話は全部 Uno がする。ここは COM ポートを読んで、窓に出すだけ。
- * 試し方（Windows）：rundll32 hotaru.dll,HotaruOpen      英語で見る：rundll32 hotaru.dll,HotaruOpen en */
+ * 本体からは include/tool_plugin.h（道具プラグインの口 v1）で開く。
+ * 本体なしで試す（Windows）：rundll32 tool_hotaru.dll,HotaruOpen      英語：rundll32 tool_hotaru.dll,HotaruOpen en */
 #include "hotaru_win32.h"
 #include "hotaru_port.h"
 #include "hotaru_proto.h"
+#include "../../include/tool_plugin.h"
 
-#define VERSION_A "0.1.0"
-#define VERSION_W L"0.1.0"
+#define VERSION_A "0.2.0"
+#define VERSION_W L"0.2.0"
 
 static int g_en;
 #define TR(ja, en) (g_en ? (en) : (ja))
@@ -32,6 +34,7 @@ enum { ST_CLOSED, ST_ASKING, ST_READY };
 static struct {
     HWND hw, port, connect, refresh, status, title, body, save;
     int state, portNo;
+    int dumperNo;              /* 本体が教えてくれた、ダンパーのポート。0 = 分からない */
     uint64_t openedAt, meterAt;
     int busy;                  /* 1 = 会話の途中（動かさないで） */
     int got;                   /* 受け取った手紙の数 */
@@ -83,12 +86,13 @@ static void paint(HWND hw) {
 }
 
 static void list_ports(void) {
-    WCHAR t[16];
+    WCHAR t[32];
     SendMessageW(G.port, CB_RESETCONTENT, 0, 0);
     int sel = -1, k = 0;
     for (int n = 1; n <= 99; n++) {
         if (!hotaru_port_exists(n)) continue;
-        wsprintfW(t, L"COM%d", n);
+        if (n == G.dumperNo) wsprintfW(t, TR(L"COM%d（ダンパー）", L"COM%d (dumper)"), n);
+        else wsprintfW(t, L"COM%d", n);
         LRESULT i = SendMessageW(G.port, CB_ADDSTRING, 0, (LPARAM)t);
         if (i < 0) continue;
         SendMessageW(G.port, CB_SETITEMDATA, (WPARAM)i, n);
@@ -119,6 +123,12 @@ static void connect_port(void) {
     LRESULT i = SendMessageW(G.port, CB_GETCURSEL, 0, 0);
     if (i < 0) { set_status(TR(L"Uno の COM ポートを選んでください。\r\nダンパー（吸い出し機）のポートは選ばないでください。", L"Choose the Uno's COM port.\r\nDo not choose your dumper's port.")); return; }
     int n = (int)SendMessageW(G.port, CB_GETITEMDATA, (WPARAM)i, 0);
+    if (n < 1 || n == G.dumperNo) {         /* 本体が吸い出し機のために覚えているポートは、開かない */
+        WCHAR t[200];
+        wsprintfW(t, TR(L"COM%d は、吸い出し機のポートです。ホタルは開きません。\r\nUno のポートを選んでください。", L"COM%d is your dumper's port, so Hotaru will not open it.\r\nChoose the Uno's port."), n);
+        set_status(t);
+        return;
+    }
     uint32_t e = hotaru_port_open(n);
     if (e) {
         WCHAR t[200];
@@ -300,22 +310,13 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcW(hw, m, w, l);
 }
 
-/* 画面の言葉。0 = 日本語、1 = 英語。HotaruOpen の前に呼ぶ */
-__declspec(dllexport) void hotaru_set_language(int en);
-__declspec(dllexport) void hotaru_set_language(int en) { g_en = en == 1; }
-
-__declspec(dllexport) const char *hotaru_version(void);
-__declspec(dllexport) const char *hotaru_version(void) { return VERSION_A; }
-
-/* 本体（別のスレッドから HotaruOpen(本体の窓, 0, 0, 1)）と rundll32 の両方から呼べる。窓を閉じるまで戻らない */
-__declspec(dllexport) void CALLBACK HotaruOpen(HWND parent, HINSTANCE inst, char *cmd, int show);
-__declspec(dllexport) void CALLBACK HotaruOpen(HWND parent, HINSTANCE inst, char *cmd, int show) {
-    (void)inst; (void)show;
-    if (G.hw) return;                                          /* もう開いている */
-    if (cmd && cmd[0]) g_en = cmd[0] == 'e' && cmd[1] == 'n';  /* rundll32 のとき */
+/* 窓を開き、閉じるまで戻らない */
+static int run(HWND parent, int dumperNo) {
+    if (G.hw) return TOOL_E_WINDOW;                            /* もう開いている */
     int lastPort = G.portNo;
     memset(&G, 0, sizeof G);
-    G.portNo = lastPort;
+    G.portNo = lastPort == dumperNo ? 0 : lastPort;
+    G.dumperNo = dumperNo;
     g_face = CreateSolidBrush(RGB(245, 246, 248)); g_white = CreateSolidBrush(RGB(255, 255, 255));
     g_track = CreateSolidBrush(RGB(218, 222, 228)); g_green = CreateSolidBrush(RGB(120, 190, 60)); g_yellow = CreateSolidBrush(RGB(232, 190, 60));
     g_font = CreateFontW(-15, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, L"Yu Gothic UI");
@@ -343,4 +344,42 @@ __declspec(dllexport) void CALLBACK HotaruOpen(HWND parent, HINSTANCE inst, char
     UnregisterClassW(L"HotaruMain", g_inst);
     DeleteObject(g_font); DeleteObject(g_bold); DeleteObject(g_small); DeleteObject(g_mail);
     DeleteObject(g_face); DeleteObject(g_white); DeleteObject(g_track); DeleteObject(g_green); DeleteObject(g_yellow);
+    return w ? TOOL_OK : TOOL_E_WINDOW;
+}
+
+/* "COM6" → 6。ほかの形なら 0 */
+static int com_number(const char *s) {
+    if (!s || (s[0] | 32) != 'c' || (s[1] | 32) != 'o' || (s[2] | 32) != 'm') return 0;
+    int n = 0, k = 0;
+    for (s += 3; *s >= '0' && *s <= '9' && k < 4; s++, k++) n = n * 10 + (*s - '0');
+    return *s ? 0 : n;
+}
+
+/* ------------------------------------------------------------------ 道具プラグインの口 v1（include/tool_plugin.h） */
+
+__declspec(dllexport) uint32_t tool_api_version(void);
+__declspec(dllexport) uint32_t tool_api_version(void) { return TOOL_API_VERSION; }
+
+__declspec(dllexport) const ToolInfo *tool_info(void);
+__declspec(dllexport) const ToolInfo *tool_info(void) {
+    static const ToolInfo info = {
+        TOOL_API_VERSION, sizeof(ToolInfo), "ホタル", "Hotaru", VERSION_A,
+        "ホタル（赤外線の手紙）...", "Hotaru (infrared letters)...",
+    };
+    return &info;
+}
+
+__declspec(dllexport) int32_t tool_open(const ToolHost *h);
+__declspec(dllexport) int32_t tool_open(const ToolHost *h) {
+    if (!h || h->structSize < sizeof(ToolHost)) return TOOL_E_PARAM;
+    g_en = h->language == TOOL_LANG_EN;
+    return run((HWND)h->window, com_number(h->dumperPort));
+}
+
+/* 本体なしで試すため（rundll32）。"en" を付けると英語 */
+__declspec(dllexport) void CALLBACK HotaruOpen(HWND parent, HINSTANCE inst, char *cmd, int show);
+__declspec(dllexport) void CALLBACK HotaruOpen(HWND parent, HINSTANCE inst, char *cmd, int show) {
+    (void)inst; (void)show;
+    g_en = cmd && cmd[0] == 'e' && cmd[1] == 'n';
+    run(parent, 0);
 }
