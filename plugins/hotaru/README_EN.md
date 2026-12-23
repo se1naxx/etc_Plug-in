@@ -10,7 +10,8 @@ It belongs to the MusashiGB family. The project is called **MusashiIR**; **Hotar
 
 ![The Hotaru window with a letter (Japanese display)](images/window.png)
 
-The window follows the language setting of MusashiGB. The picture shows the Japanese display.
+The window follows the language setting of MusashiGB. The picture shows the Japanese display:
+つなぐ (Connect), 切る (Disconnect), 一覧を更新 (Refresh), つながり具合 (Connection), 聞く (Hearing), 届く (Reaching), 光 (Light), 手紙 (Letter), 保存... (Save...), 閉じる (Close). The message at the top, 手紙が届きました！, means "A letter has arrived!"
 
 ## What it can and cannot do
 
@@ -85,12 +86,12 @@ If no port appears, you may need the CH340 driver.
 1. Put `tool_hotaru.dll` in the `plugins` folder of MusashiGB
 2. Restart MusashiGB and open Hotaru from the Plugins menu
 3. Choose the Uno's COM port and press Connect. "Waiting for a letter" means it is ready
-4. On the Game Boy, open **GB KISS → KISS MAIL**, write a letter and choose **そうしんする** (Send)
+4. On the Game Boy, open **GB KISS → KISS MAIL**, write a letter and choose **そうしんする (Send)**
 5. Point the **infrared window of the cartridge** at the black part and the LED
 6. Find the spot where Hearing and Reaching both show **25**. The Light needle is best in the **green center**
 7. When you see "Connected!", keep still until it finishes
 
-It worked if the game says つうしんがしゅうりょうしました (communication finished). Press Save... to keep the letter as a file.
+It worked if the game says つうしんがしゅうりょうしました (Communication finished). Press Save... to keep the letter as a file.
 
 ![The Game Boy after a successful transfer](images/gameboy_done.jpg)
 
@@ -102,7 +103,7 @@ It worked if the game says つうしんがしゅうりょうしました (commun
 | Cannot open COM | Close the Serial Monitor and any other program using the port |
 | It keeps waiting and nothing changes | Press a button on a TV remote pointed at the black part. "Light seen" means the circuit works. If nothing appears, check the legs and wires |
 | Light seen, but not a letter | Normal for a remote. For the game, change the angle or distance |
-| This was not a KISS MAIL letter | Send with そうしんする inside KISS MAIL, not with the send item of the KISS menu |
+| This was not a KISS MAIL letter | Choose そうしんする (Send) inside KISS MAIL, not 送信 (Send) in the KISS menu |
 | Stopped | Keep still and send again |
 
 **The author had one leg in the wrong place too, and no light was seen.** This photo shows that moment.
