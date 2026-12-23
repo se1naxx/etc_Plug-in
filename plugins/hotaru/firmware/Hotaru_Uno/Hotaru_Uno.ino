@@ -2,7 +2,7 @@
  * Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
  * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
 /*
-  ホタル（Hotaru）  Uno R3 側  0.3.1  -  MusashiIR プロジェクト
+  ホタル（Hotaru）  Uno R3 側  0.3.2  -  MusashiIR プロジェクト
   ゲームボーイの赤外線で話すカートから、KISS MAIL の手紙を受け取り、パソコンの hotaru.dll へ渡す。
 
   つなぎ方（README の配線図と同じ）
@@ -11,7 +11,7 @@
 
   パソコンへは 115200 bps で、1 行ずつ「@種類,中身*確かめの数字」の形で送る。
   パソコンから受け取る命令はない（何が来ても読み捨てる）。
-    @H,HOTARU,MUSASHI-IR,0.3.1,1   名乗り。1 秒ごと(会話の間は除く)（最後の 1 は話し方の版）
+    @H,HOTARU,MUSASHI-IR,0.3.2,1   名乗り。1 秒ごと(会話の間は除く)（最後の 1 は話し方の版）
     @M,25,24,47                    つながり具合: 25 回中、聞こえた回数、届いた回数、見えた光の長さ(us)
     @L                             光は見えたが、手紙ではない
     @G                             会話を始めた
@@ -140,7 +140,7 @@ void sendByte(uint8_t v) {
 
 // ---- 会話 ----
 uint8_t pk[8];                                 // F A L H E D C B
-uint8_t sign[10], mail[153]; uint8_t mailN = 0; bool gotMail = false;
+uint8_t sign[10], mail[153]; uint8_t mailN = 0; bool gotMail = false, isMail = false;
 enum { OK_CLOSE, OK_NEXT, NG_HELLO, NG_HEAD, NG_BYTE, NG_SUM, NG_CMD, NG_CALL };
 
 uint8_t fixedN = 0;                            // 計算で直した文字の数
@@ -173,7 +173,7 @@ int talkOnce() {
   switch (pk[1]) {
     case 0x00: return OK_CLOSE;                // おわり
     case 0x08: {                               // 「そちらは何のソフト？」
-      if (cnt != sizeof sign) return NG_CMD;   // [仮] 文字数だけで見分けている。10 文字 = 名前を聞く KISS MAIL
+      if (cnt != sizeof sign) return NG_CMD;   // 10 文字 = 名前を聞く。本当に KISS MAIL かは、次の命令で確かめる
       static const uint8_t me[sizeof sign] = { 0, 'K','I','S','S','-','M','A','I','L' };
       if (!helloAsSender()) return NG_CALL;
       for (uint8_t i = 0; i < sizeof sign; i++) { sendByte(me[i]); sum += me[i]; }
@@ -186,6 +186,9 @@ int talkOnce() {
       r = readBlock(to, cnt);
       for (uint8_t i = 0; i < cnt; i++) sum += to[i];
       if (r != OK_NEXT) return r;
+      // 最初の 10 文字には「KISS-MAIL」が書いてあるはず。ちがう相手なら、ここでやめる
+      if (to == sign) { if (memcmp(sign + 1, "KISS-MAIL", 9)) return NG_CMD; isMail = true; }
+      else if (!isMail) return NG_CMD;
       sendByte((uint8_t)-sum);                 // 「合っていたよ」
       if (to == mail) gotMail = true;
       return OK_NEXT;
@@ -209,7 +212,7 @@ void end() { uint8_t c = crc; Serial.write('*'); putHex(c); Serial.write('\r'); 
 
 unsigned long saidAt = 0;                      // 最後に名乗った時刻
 void sayHello() {
-  begin('H'); for (const char *p = ",HOTARU,MUSASHI-IR,0.3.1,1"; *p; p++) putCh(*p); end();
+  begin('H'); for (const char *p = ",HOTARU,MUSASHI-IR,0.3.2,1"; *p; p++) putCh(*p); end();
   saidAt = millis();
 }
 void sayMail() {
@@ -249,7 +252,7 @@ void loop() {
   begin('G'); end(); Serial.flush();
 
   noInterrupts();
-  gotMail = false; mailN = 0; fixedN = 0;
+  gotMail = isMail = false; mailN = 0; fixedN = 0;
   int r = NG_HELLO; uint8_t steps = 0;
   for (uint8_t miss = 0; miss < 20;) {
     if (!steady(STEADY)) { r = NG_HELLO; break; }

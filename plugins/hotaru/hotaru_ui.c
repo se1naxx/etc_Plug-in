@@ -10,15 +10,15 @@
 #include "hotaru_proto.h"
 #include "../../include/tool_plugin.h"
 
-#define VERSION_A "0.2.1"
-#define VERSION_W L"0.2.1"
+#define VERSION_A "0.2.2"
+#define VERSION_W L"0.2.2"
 
 static int g_en;
 #define TR(ja, en) (g_en ? (en) : (ja))
 
 static HINSTANCE g_inst;
 static HFONT g_font, g_bold, g_small, g_mail;
-static HBRUSH g_face, g_white, g_track, g_green, g_yellow;
+static HBRUSH g_face, g_white, g_track, g_green, g_yellow, g_mid, g_needle;
 
 void *memset(void *d, int c, size_t n);
 void *memcpy(void *d, const void *s, size_t n);
@@ -30,7 +30,11 @@ BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if
 enum { ID_PORT = 101, ID_CONNECT, ID_REFRESH, ID_SAVE, ID_TIMER };
 enum { ST_CLOSED, ST_ASKING, ST_READY };
 #define HELLO_WAIT_MS 6000u    /* [仮] 名乗りを待つ長さ。Uno は最初の 1〜2 秒、起動の準備をしている */
-#define DAZZLE_US     70       /* [仮] 光がこれより長く見えたら「まぶしい」と知らせる。README の「数字の根拠」 */
+/* 光のメーター。ゲームのいちばん短い間かくは 110us。光が 0 なら見えず、110 なら次の光とつながって読めない。
+   だから、まんなかの 55 がいちばん余裕のある所になる（リコの案、2026-12-23） */
+#define LIGHT_FULL    110      /* [決] */
+#define LIGHT_MID     (LIGHT_FULL / 2)
+#define LIGHT_BAND    15       /* [仮] まんなかから、ここまでを「いい感じ」とする */
 
 static struct {
     HWND hw, port, connect, refresh, status, title, body, save;
@@ -54,6 +58,8 @@ static void set_status(const WCHAR *s) {
     SetWindowTextW(G.status, G.shown);
 }
 
+static int light_side(void) { return G.h.light < LIGHT_MID - LIGHT_BAND ? -1 : G.h.light > LIGHT_MID + LIGHT_BAND ? 1 : 0; }
+
 static const RECT METER = { 16, 142, 444, 232 };
 
 static void bar(HDC dc, int y, const WCHAR *name, int v) {
@@ -74,14 +80,23 @@ static void paint(HWND hw) {
     FillRect(dc, &METER, g_face);
     bar(dc, 142, TR(L"聞く", L"Hearing"), G.h.heard);
     bar(dc, 170, TR(L"届く", L"Reaching"), G.h.reached);
-    WCHAR t[96];
-    RECT a = { 16, 198, 96, 222 }, b = { 100, 198, 444, 222 };
+    /* 光：まんなかの緑に、針を合わせる */
+    WCHAR t[48];
+    int L = G.h.light, x0 = 100, w = 220;
+    RECT a = { 16, 198, 96, 222 }, b = { 330, 198, 444, 222 }, all = { x0, 203, x0 + w, 217 };
+    RECT good = { x0 + w * (LIGHT_MID - LIGHT_BAND) / LIGHT_FULL, 203, x0 + w * (LIGHT_MID + LIGHT_BAND) / LIGHT_FULL, 217 };
+    RECT mid = { x0 + w / 2, 200, x0 + w / 2 + 1, 220 };
     DrawTextW(dc, TR(L"光", L"Light"), -1, &a, DT_VCENTER_SINGLE);
-    if (!G.h.light) wsprintfW(t, L"-");
-    else wsprintfW(t, L"%d  %s", G.h.light,
-                   G.h.light > DAZZLE_US ? TR(L"まぶしすぎ：少し遠ざけてください", L"Too bright: move a little away")
-                                  : TR(L"（45〜65 が目安）", L"(45 to 65 is good)"));
-    DrawTextW(dc, t, -1, &b, DT_VCENTER_SINGLE);
+    FillRect(dc, &all, g_track);
+    FillRect(dc, &good, L ? g_green : g_mid);
+    FillRect(dc, &mid, g_needle);
+    if (L) {
+        int x = x0 + w * (L > LIGHT_FULL ? LIGHT_FULL : L) / LIGHT_FULL;
+        RECT n = { x - 3, 198, x + 3, 222 };
+        FillRect(dc, &n, g_needle);
+        wsprintfW(t, L"%d %s", L, light_side() < 0 ? TR(L"弱い", L"Weak") : light_side() > 0 ? TR(L"まぶしい", L"Too bright") : TR(L"いい感じ", L"Good"));
+        DrawTextW(dc, t, -1, &b, DT_VCENTER_SINGLE);
+    }
     SelectObject(dc, old);
     EndPaint(hw, &ps);
 }
@@ -197,7 +212,8 @@ static void tick(void) {
             case HT_METER:
                 G.meterAt = GetTickCount64();
                 InvalidateRect(G.hw, &METER, 0);
-                if (G.h.light > DAZZLE_US) set_status(TR(L"光がまぶしすぎて、点めつが読みにくくなっています。\r\n少し遠ざけてください。", L"The light is too bright to read the blinking.\r\nMove a little away."));
+                if (light_side() > 0) set_status(TR(L"光がまぶしすぎて、点めつが読みにくくなっています。\r\n少し遠ざけてください。", L"The light is too bright to read the blinking.\r\nMove a little away."));
+                else if (light_side() < 0 && G.h.heard < 25) set_status(TR(L"光が弱いです。もう少し近づけてください。", L"The light is weak. Move a little closer."));
                 else if (G.h.heard == 25 && G.h.reached == 25) set_status(TR(L"いい感じです。そのまま動かさないでください。", L"Good. Keep it still."));
                 else if (G.h.heard < 25) set_status(TR(L"ゲームの光が見えています。「聞く」が 25 になる場所を探してください。", L"The game's light is visible. Find the spot where Hearing reaches 25."));
                 else set_status(TR(L"よく聞こえています。「届く」が 25 になるように、LED のほうへ寄せてください。", L"Hearing is good. Move toward the LED until Reaching is 25."));
@@ -320,6 +336,7 @@ static int run(HWND parent, int dumperNo) {
     G.dumperNo = dumperNo;
     g_face = CreateSolidBrush(RGB(245, 246, 248)); g_white = CreateSolidBrush(RGB(255, 255, 255));
     g_track = CreateSolidBrush(RGB(218, 222, 228)); g_green = CreateSolidBrush(RGB(120, 190, 60)); g_yellow = CreateSolidBrush(RGB(232, 190, 60));
+    g_mid = CreateSolidBrush(RGB(196, 214, 178)); g_needle = CreateSolidBrush(RGB(30, 40, 55));
     g_font = CreateFontW(-15, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, L"Yu Gothic UI");
     g_bold = CreateFontW(-15, 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 5, 0, L"Yu Gothic UI");
     g_small = CreateFontW(-13, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, L"Yu Gothic UI");
@@ -345,6 +362,7 @@ static int run(HWND parent, int dumperNo) {
     UnregisterClassW(L"HotaruMain", g_inst);
     DeleteObject(g_font); DeleteObject(g_bold); DeleteObject(g_small); DeleteObject(g_mail);
     DeleteObject(g_face); DeleteObject(g_white); DeleteObject(g_track); DeleteObject(g_green); DeleteObject(g_yellow);
+    DeleteObject(g_mid); DeleteObject(g_needle);
     return w ? TOOL_OK : TOOL_E_WINDOW;
 }
 
