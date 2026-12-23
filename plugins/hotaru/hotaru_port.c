@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: MIT
  * Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
  * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
-/* hotaru_port.c — Uno の COM ポート。**読むだけ。** 書く関数は作らない（まちがえてダンパーを選んでも、何も送らないため） */
+/* hotaru_port.c — Uno の COM ポート。
+ * 書く関数は hotaru_port_write の 1 つだけ。まちがえてダンパーを選んでも何も送らないように、
+ * 相手が「HOTARU」と名乗り、使う人が「実機に送る」を押した時にしか呼ばない（hotaru_ui.c の post_line）。 */
 #include "hotaru_port.h"
 #include "hotaru_win32.h"
 
-#define GENERIC_READ_WRITE 0xC0000000u   /* 速さの設定（SetCommState）に両方が要る。WriteFile は使わない */
+#define GENERIC_READ_WRITE 0xC0000000u   /* 速さの設定（SetCommState）に両方が要る */
 #define OPEN_EXISTING 3u
 #define MAXDWORD 0xFFFFFFFFu
 
@@ -47,6 +49,11 @@ int hotaru_port_read(uint8_t *b, uint32_t cap) {
     DWORD got = 0;
     if (!g_h || !ReadFile(g_h, b, cap, &got, 0)) return -1;
     return (int)got;
+}
+
+int hotaru_port_write(const char *line, uint32_t n) {
+    DWORD done = 0;
+    return g_h && WriteFile(g_h, line, n, &done, 0) && done == n;
 }
 
 void hotaru_port_close(void) {
