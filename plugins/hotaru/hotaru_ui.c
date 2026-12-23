@@ -10,8 +10,8 @@
 #include "hotaru_proto.h"
 #include "../../include/tool_plugin.h"
 
-#define VERSION_A "0.2.2"
-#define VERSION_W L"0.2.2"
+#define VERSION_A "0.2.3"
+#define VERSION_W L"0.2.3"
 
 static int g_en;
 #define TR(ja, en) (g_en ? (en) : (ja))
@@ -29,6 +29,7 @@ BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if
 
 enum { ID_PORT = 101, ID_CONNECT, ID_REFRESH, ID_SAVE, ID_TIMER };
 enum { ST_CLOSED, ST_ASKING, ST_READY };
+#define BLIND_MS      10000u    /* [仮] つないでから光がまったく来ない時に、リモコンで試す案内を出すまで */
 #define HELLO_WAIT_MS 6000u    /* [仮] 名乗りを待つ長さ。Uno は最初の 1〜2 秒、起動の準備をしている */
 /* 光のメーター。ゲームのいちばん短い間かくは 110us。光が 0 なら見えず、110 なら次の光とつながって読めない。
    だから、まんなかの 55 がいちばん余裕のある所になる（リコの案、2026-12-23） */
@@ -41,6 +42,7 @@ static struct {
     int state, portNo;
     int dumperNo;              /* 本体が教えてくれた、ダンパーのポート。0 = 分からない */
     uint64_t openedAt, meterAt;
+    uint64_t blindAt;                     /* 0 でなければ、つないでから光を 1 度も見ていない（始めた時刻） */
     int busy;                  /* 1 = 会話の途中（動かさないで） */
     int got;                   /* 受け取った手紙の数 */
     WCHAR titleW[HOTARU_COLS + 1], bodyW[8 * (HOTARU_COLS + 2) + 1];
@@ -155,7 +157,7 @@ static void connect_port(void) {
         return;
     }
     hotaru_init(&G.h);
-    G.portNo = n; G.openedAt = GetTickCount64(); G.meterAt = 0; G.busy = 0;
+    G.portNo = n; G.openedAt = GetTickCount64(); G.meterAt = 0; G.busy = 0; G.blindAt = 0;
     set_state(ST_ASKING);
     set_status(TR(L"相手がホタルか確かめています…（こちらからは何も送りません）", L"Checking that this is Hotaru... (nothing is sent)"));
 }
@@ -191,6 +193,11 @@ static void on_result(void) {
     G.busy = 0;
     if (G.h.complete) { show_mail(); return; }
     int r = G.h.result;
+    if (r == 6) {                                 /* 同じ所から送りなおしても届かないので、送る場所を案内する */
+        set_status(TR(L"KISS MAIL の手紙ではない通信でした。\r\nKISS メニューの「送信」ではなく、KISS MAIL を開いて「そうしんする」を選んでください。",
+                      L"This was not a KISS MAIL letter.\r\nOpen KISS MAIL and choose そうしんする (Send), not the send item of the KISS menu."));
+        return;
+    }
     const WCHAR *why = r == 0 ? TR(L"手紙は届きましたが、パソコンへ送る途中で欠けました", L"The letter arrived, but part of it was lost on the way to the PC")
                      : r >= 2 && r <= 7 ? TR(ja[r], en[r]) : TR(L"分からない結果です", L"Unknown result");
     wsprintfW(t, TR(L"途中で切れました：%s（%d 文字まで）。\r\n動かさずに、もう一度送ってください。", L"Stopped: %s (%d characters).\r\nSend again and keep it still."), why, G.h.count);
@@ -207,9 +214,10 @@ static void tick(void) {
             switch (hotaru_feed(&G.h, b[i])) {
             case HT_HELLO:
                 if (G.h.hello < 0) { disconnect(TR(L"Uno のプログラムの版が合いません。Hotaru_Uno を新しくしてください。", L"The Uno sketch version does not match. Please update Hotaru_Uno.")); return; }
-                if (G.state == ST_ASKING) { set_state(ST_READY); waiting(); }
+                if (G.state == ST_ASKING) { set_state(ST_READY); waiting(); G.blindAt = GetTickCount64(); }
                 break;
             case HT_METER:
+                G.blindAt = 0;
                 G.meterAt = GetTickCount64();
                 InvalidateRect(G.hw, &METER, 0);
                 if (light_side() > 0) set_status(TR(L"光がまぶしすぎて、点めつが読みにくくなっています。\r\n少し遠ざけてください。", L"The light is too bright to read the blinking.\r\nMove a little away."));
@@ -219,6 +227,7 @@ static void tick(void) {
                 else set_status(TR(L"よく聞こえています。「届く」が 25 になるように、LED のほうへ寄せてください。", L"Hearing is good. Move toward the LED until Reaching is 25."));
                 break;
             case HT_LIGHT:
+                G.blindAt = 0;
                 set_status(TR(L"光は見えましたが、手紙ではありません（リモコンなど）。\r\nゲームのときは、向きと距離を変えてみてください。", L"Light seen, but not a letter (a TV remote, for example).\r\nIf it is the game, change the angle or distance."));
                 break;
             case HT_GO:
@@ -237,6 +246,11 @@ static void tick(void) {
         disconnect(TR(L"ホタルの返事がないので切りました（何も送っていません）。\r\nポートの番号と、Uno のプログラムを見てください。",
                       L"Hotaru did not introduce itself, so the port was closed. Nothing was sent.\r\nCheck the port number and that Hotaru_Uno is on the Uno."));
         return;
+    }
+    if (G.state == ST_READY && G.blindAt && now - G.blindAt > BLIND_MS) {
+        G.blindAt = 0;
+        set_status(TR(L"まだ光が 1 つも見えていません。テレビのリモコンを黒い部品に向けて、ボタンを押してみてください。それでも変わらなければ、部品の足と線を見てください。",
+                      L"No light seen yet. Point a TV remote at the black part and press a button. If nothing changes, check its legs and wires."));
     }
     if (G.meterAt && !G.busy && now - G.meterAt > 3000) {      /* 光が離れた */
         G.meterAt = 0; G.h.heard = G.h.reached = G.h.light = 0;
