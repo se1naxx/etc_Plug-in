@@ -2,7 +2,7 @@
  * Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
  * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
 /*
-  ホタル（Hotaru）  Uno R3 側  0.3.0  -  MusashiIR プロジェクト
+  ホタル（Hotaru）  Uno R3 側  0.3.1  -  MusashiIR プロジェクト
   ゲームボーイの赤外線で話すカートから、KISS MAIL の手紙を受け取り、パソコンの hotaru.dll へ渡す。
 
   つなぎ方（README の配線図と同じ）
@@ -11,7 +11,7 @@
 
   パソコンへは 115200 bps で、1 行ずつ「@種類,中身*確かめの数字」の形で送る。
   パソコンから受け取る命令はない（何が来ても読み捨てる）。
-    @H,HOTARU,MUSASHI-IR,0.3.0,1   名乗り。1 秒ごと(会話の間は除く)（最後の 1 は話し方の版）
+    @H,HOTARU,MUSASHI-IR,0.3.1,1   名乗り。1 秒ごと(会話の間は除く)（最後の 1 は話し方の版）
     @M,25,24,47                    つながり具合: 25 回中、聞こえた回数、届いた回数、見えた光の長さ(us)
     @L                             光は見えたが、手紙ではない
     @G                             会話を始めた
@@ -35,14 +35,26 @@ bool waitFor(bool want, uint16_t us) {
 }
 
 // ---- 光の長さ (us) ----
-const uint16_t ON_US = 50, ZERO_US = 58, ONE_US = 145, END_US = 260;    // 出すとき(39us だと見落とされやすいので長め)
-const uint16_t MID_US = 140, SYNC_US = 230;                            // 読むとき(光の終わりから終わりまで)
+// 数字のわけは README の「数字の根拠」にまとめてある。[決] = ゲームの決まりから決まる / [仮] = 試して選んだ余裕
+// 出すとき。ゲームは「光 + 暗さ」を約 8.6us きざみで数え、15 以上を 1、26 以上を区切りと読む
+const uint16_t ON_US = 50;                     // [仮] ゲームは 39us。39 だと見落とされることがあったので長め
+const uint16_t ZERO_US = 58, ONE_US = 145;     // [決] 合計 108 と 195us。0 と 1 の範囲のまんなか寄り
+const uint16_t END_US = 260;                   // [決] 合計 310us。区切りの範囲
+// 読むとき。ゲームの間かく(光の終わりから終わりまで)は 0 = 110、1 = 171、区切り = 291us
+const uint16_t MID_US = 140, SYNC_US = 230;    // [決] 110 と 171、171 と 291 の、ほぼまんなか
+const uint16_t GAP_US = 205;                   // [決] 光を 1 つ落とすと 220us 以上になる。171 との間
+// 待つ長さ
+const uint16_t TURN_US = 150;                  // [仮] 相手が話し終えてから、聞く側に回るまでの間
+const uint16_t TAIL_US = 200;                  // [仮] 自分の光の余韻が消えるまで
+const uint16_t NOD_US = 220;                   // [仮] うなずく光の長さ。相手は約 21us ごとに見ている
+const uint16_t READY_US = 250, NEXT_US = 400;  // [仮] 相手が読む用意をする間、次の文字までの間
+const uint16_t REPLY_US = 2300;                // [決] ゲームが返事を待つ長さと同じ
 
 void pulse(uint16_t darkUs) { led(true); waitUs(ON_US); led(false); waitUs(darkUs); }
 void sendBits(uint8_t v) { for (uint8_t i = 0; i < 8; i++, v <<= 1) pulse((v & 0x80) ? ONE_US : ZERO_US); }
 
 // ---- あいさつ用の 1 文字 (相手の合図を待たない形) ----
-void sendHello(uint8_t v) { waitUs(150); sendBits(v); pulse(END_US); pulse(0); }
+void sendHello(uint8_t v) { waitUs(TURN_US); sendBits(v); pulse(END_US); pulse(0); }
 uint16_t lastL = 0;                            // 最後に見えた光の長さ
 int readHello(uint16_t firstUs) {
   if (!waitFor(true, firstUs)) return -1;
@@ -63,11 +75,13 @@ bool helloAsReceiver() {                       // AA -> 55 , C3 -> 3C
   sendHello(0x55);
   if (readHello(3000) != 0xC3) return false;
   sendHello(0x3C);
-  waitUs(200);                                 // 自分の光の余韻を、相手の合図と読みちがえないように
+  waitUs(TAIL_US);                             // 自分の光の余韻を、相手の合図と読みちがえないように
   return true;
 }
 // つながり具合を測る。最後の 3C を返さないので、ロボポンは呼びかけを続けるだけ
-const uint8_t ROUNDS = 25;
+const uint8_t ROUNDS = 25;                     // [仮] 1 回に測る数。約 0.2 秒ぶん
+const uint8_t GOOD_ROUNDS = 2;                 // [仮] 全部通じた回が、これだけ続いたら始める
+const uint8_t STEADY = 6;                      // [仮] 会話の途中で、続けて通じたらよしとする数
 uint8_t heard, reached; uint16_t avgL;
 void meter() {
   heard = reached = 0; uint32_t sum = 0;
@@ -94,10 +108,10 @@ bool helloAsSender() {                         // こちらから呼びかける
   uint8_t ok = 0;
   for (uint16_t i = 0; i < 600; i++) {
     sendHello(0xAA);
-    if (readHello(2300) != 0x55) continue;     // ロボポンは 1 回おきに答える
-    if (++ok < 6) { waitUs(2600); continue; }  // 何回か通じてから先へ進む
+    if (readHello(REPLY_US) != 0x55) continue;     // ロボポンは 1 回おきに答える
+    if (++ok < STEADY) { waitUs(2600); continue; }  // 何回か通じてから先へ進む
     sendHello(0xC3);
-    if (readHello(2300) == 0x3C) return true;
+    if (readHello(REPLY_US) == 0x3C) return true;
   }
   return false;
 }
@@ -106,22 +120,22 @@ bool helloAsSender() {                         // こちらから呼びかける
 // 戻り値: 0〜255 = 読めた、-1 = 相手の光が来ない、-2 = 1 文字ぶん来たが読めなかった(次の文字へは進める)
 int readByte() {
   if (!waitFor(true, 6000)) return -1;
-  led(true); waitUs(220); led(false);          // うなずく
+  led(true); waitUs(NOD_US); led(false);       // うなずく
   if (!waitFor(false, 1000)) return -1;
   uint16_t e = now2(); uint8_t n = 0, v = 0; bool bad = false;
   for (;;) {                                   // 長い光か、静けさが来るまで読み、最後の 8 個を使う
     if (!waitFor(true, n ? 260 : 1500)) break;
     if (!waitFor(false, 110)) break;           // 長い光 = 次の文字の合図
     uint16_t t = now2(), p = (uint16_t)(t - e) / 2; e = t;
-    if (n && p >= 205) bad = true;             // 間があきすぎ = 光を 1 つ見のがした
+    if (n && p >= GAP_US) bad = true;             // 間があきすぎ = 光を 1 つ見のがした
     if (n < 20) n++;
     v = (v << 1) | (p >= MID_US ? 1 : 0);
   }
   return (n >= 8 && n <= 9 && !bad) ? v : -2;
 }
 void sendByte(uint8_t v) {
-  led(true); waitUs(220); led(false); waitUs(250);
-  sendBits(v); pulse(0); waitUs(400);
+  led(true); waitUs(NOD_US); led(false); waitUs(READY_US);
+  sendBits(v); pulse(0); waitUs(NEXT_US);
 }
 
 // ---- 会話 ----
@@ -159,16 +173,16 @@ int talkOnce() {
   switch (pk[1]) {
     case 0x00: return OK_CLOSE;                // おわり
     case 0x08: {                               // 「そちらは何のソフト？」
-      if (cnt != 10) return NG_CMD;
-      static const uint8_t me[10] = { 0, 'K','I','S','S','-','M','A','I','L' };
+      if (cnt != sizeof sign) return NG_CMD;   // [仮] 文字数だけで見分けている。10 文字 = 名前を聞く KISS MAIL
+      static const uint8_t me[sizeof sign] = { 0, 'K','I','S','S','-','M','A','I','L' };
       if (!helloAsSender()) return NG_CALL;
-      for (uint8_t i = 0; i < 10; i++) { sendByte(me[i]); sum += me[i]; }
+      for (uint8_t i = 0; i < sizeof sign; i++) { sendByte(me[i]); sum += me[i]; }
       sendByte((uint8_t)-sum);
       return OK_NEXT;
     }
     case 0x0B: {                               // 「これを受け取って」
-      if (cnt != 10 && cnt != sizeof mail) return NG_CMD;
-      uint8_t *to = cnt == 10 ? sign : mail;
+      if (cnt != sizeof sign && cnt != sizeof mail) return NG_CMD;
+      uint8_t *to = cnt == sizeof sign ? sign : mail;
       r = readBlock(to, cnt);
       for (uint8_t i = 0; i < cnt; i++) sum += to[i];
       if (r != OK_NEXT) return r;
@@ -195,7 +209,7 @@ void end() { uint8_t c = crc; Serial.write('*'); putHex(c); Serial.write('\r'); 
 
 unsigned long saidAt = 0;                      // 最後に名乗った時刻
 void sayHello() {
-  begin('H'); for (const char *p = ",HOTARU,MUSASHI-IR,0.3.0,1"; *p; p++) putCh(*p); end();
+  begin('H'); for (const char *p = ",HOTARU,MUSASHI-IR,0.3.1,1"; *p; p++) putCh(*p); end();
   saidAt = millis();
 }
 void sayMail() {
@@ -230,7 +244,7 @@ void loop() {
   if (!heard) { good = 0; begin('L'); end(); return; }
   begin('M'); putNum(heard); putNum(reached); putNum(avgL); end();
   good = (heard == ROUNDS && reached == ROUNDS) ? good + 1 : 0;
-  if (good < 2) return;
+  if (good < GOOD_ROUNDS) return;
   good = 0;
   begin('G'); end(); Serial.flush();
 
@@ -238,7 +252,7 @@ void loop() {
   gotMail = false; mailN = 0; fixedN = 0;
   int r = NG_HELLO; uint8_t steps = 0;
   for (uint8_t miss = 0; miss < 20;) {
-    if (!steady(6)) { r = NG_HELLO; break; }
+    if (!steady(STEADY)) { r = NG_HELLO; break; }
     r = talkOnce();
     if (r == OK_NEXT) { steps++; continue; }
     if (r == NG_HELLO) { miss++; continue; }

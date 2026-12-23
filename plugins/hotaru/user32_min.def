@@ -27,3 +27,4 @@ DrawTextW
 SetTimer
 KillTimer
 wsprintfW
+PostMessageW

@@ -68,6 +68,7 @@ IMP LRESULT WINAPI DispatchMessageW(const MSG *);
 IMP BOOL WINAPI IsDialogMessageW(HWND, MSG *);
 IMP void WINAPI PostQuitMessage(int);
 IMP LRESULT WINAPI SendMessageW(HWND, UINT, WPARAM, LPARAM);
+IMP BOOL WINAPI PostMessageW(HWND, UINT, WPARAM, LPARAM);
 IMP BOOL WINAPI SetWindowTextW(HWND, const WCHAR *);
 IMP BOOL WINAPI EnableWindow(HWND, BOOL);
 IMP BOOL WINAPI InvalidateRect(HWND, const RECT *, BOOL);

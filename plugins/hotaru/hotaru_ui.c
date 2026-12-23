@@ -10,8 +10,8 @@
 #include "hotaru_proto.h"
 #include "../../include/tool_plugin.h"
 
-#define VERSION_A "0.2.0"
-#define VERSION_W L"0.2.0"
+#define VERSION_A "0.2.1"
+#define VERSION_W L"0.2.1"
 
 static int g_en;
 #define TR(ja, en) (g_en ? (en) : (ja))
@@ -29,7 +29,8 @@ BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if
 
 enum { ID_PORT = 101, ID_CONNECT, ID_REFRESH, ID_SAVE, ID_TIMER };
 enum { ST_CLOSED, ST_ASKING, ST_READY };
-#define HELLO_WAIT_MS 6000u    /* 名乗りを待つ長さ。Uno は最初の 1〜2 秒、起動の準備をしている */
+#define HELLO_WAIT_MS 6000u    /* [仮] 名乗りを待つ長さ。Uno は最初の 1〜2 秒、起動の準備をしている */
+#define DAZZLE_US     70       /* [仮] 光がこれより長く見えたら「まぶしい」と知らせる。README の「数字の根拠」 */
 
 static struct {
     HWND hw, port, connect, refresh, status, title, body, save;
@@ -78,7 +79,7 @@ static void paint(HWND hw) {
     DrawTextW(dc, TR(L"光", L"Light"), -1, &a, DT_VCENTER_SINGLE);
     if (!G.h.light) wsprintfW(t, L"-");
     else wsprintfW(t, L"%d  %s", G.h.light,
-                   G.h.light > 70 ? TR(L"まぶしすぎ：少し遠ざけてください", L"Too bright: move a little away")
+                   G.h.light > DAZZLE_US ? TR(L"まぶしすぎ：少し遠ざけてください", L"Too bright: move a little away")
                                   : TR(L"（45〜65 が目安）", L"(45 to 65 is good)"));
     DrawTextW(dc, t, -1, &b, DT_VCENTER_SINGLE);
     SelectObject(dc, old);
@@ -196,7 +197,7 @@ static void tick(void) {
             case HT_METER:
                 G.meterAt = GetTickCount64();
                 InvalidateRect(G.hw, &METER, 0);
-                if (G.h.light > 70) set_status(TR(L"光がまぶしすぎて、点めつが読みにくくなっています。\r\n少し遠ざけてください。", L"The light is too bright to read the blinking.\r\nMove a little away."));
+                if (G.h.light > DAZZLE_US) set_status(TR(L"光がまぶしすぎて、点めつが読みにくくなっています。\r\n少し遠ざけてください。", L"The light is too bright to read the blinking.\r\nMove a little away."));
                 else if (G.h.heard == 25 && G.h.reached == 25) set_status(TR(L"いい感じです。そのまま動かさないでください。", L"Good. Keep it still."));
                 else if (G.h.heard < 25) set_status(TR(L"ゲームの光が見えています。「聞く」が 25 になる場所を探してください。", L"The game's light is visible. Find the spot where Hearing reaches 25."));
                 else set_status(TR(L"よく聞こえています。「届く」が 25 になるように、LED のほうへ寄せてください。", L"Hearing is good. Move toward the LED until Reaching is 25."));
@@ -374,6 +375,13 @@ __declspec(dllexport) int32_t tool_open(const ToolHost *h) {
     if (!h || h->structSize < sizeof(ToolHost)) return TOOL_E_PARAM;
     g_en = h->language == TOOL_LANG_EN;
     return run((HWND)h->window, com_number(h->dumperPort));
+}
+
+/* 本体が終わるとき、別のスレッドから呼ばれる。待たずに戻る */
+__declspec(dllexport) void tool_request_close(void);
+__declspec(dllexport) void tool_request_close(void) {
+    HWND w = G.hw;
+    if (w) PostMessageW(w, WM_CLOSE, 0, 0);
 }
 
 /* 本体なしで試すため（rundll32）。"en" を付けると英語 */
