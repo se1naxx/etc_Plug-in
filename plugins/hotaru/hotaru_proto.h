@@ -2,7 +2,7 @@
  * Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
  * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
 /* hotaru_proto.h — Uno と話す行を読み書きする所と、手紙の文字を直す所（OS に関係ない部分）。
- * 行の形は firmware/Hotaru_Uno/Hotaru_Uno.ino の頭に書いてある。 */
+ * 行の形は MusashiIR の firmware/Hachi/Hachi.ino の頭に書いてある。 */
 #ifndef HOTARU_PROTO_H
 #define HOTARU_PROTO_H
 #include <stdint.h>
