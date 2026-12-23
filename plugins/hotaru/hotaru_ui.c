@@ -168,7 +168,7 @@ static void connect_port(void) {
     int n = (int)SendMessageW(G.port, CB_GETITEMDATA, (WPARAM)i, 0);
     if (n < 1 || n == G.dumperNo) {         /* 本体が吸い出し機のために覚えているポートは、開かない */
         WCHAR t[200];
-        wsprintfW(t, TR(L"COM%d は、吸い出し機のポートです。ホタルは開きません。\r\nUno のポートを選んでください。", L"COM%d is your dumper's port, so Hotaru will not open it.\r\nChoose the Uno's port."), n);
+        wsprintfW(t, TR(L"COM%d は、吸い出し専用です。ホタルは開きません。\r\nUno のポートを選んでください。", L"COM%d is only for your dumper. Hotaru will not open it.\r\nChoose the Uno's port."), n);
         set_status(t);
         return;
     }
@@ -184,7 +184,7 @@ static void connect_port(void) {
     hotaru_init(&G.h);
     G.portNo = n; G.openedAt = GetTickCount64(); G.meterAt = 0; G.busy = 0; G.blindAt = 0;
     set_state(ST_ASKING);
-    set_status(TR(L"相手がホタルか確かめています…（こちらからは何も送りません）", L"Checking that this is Hotaru... (nothing is sent)"));
+    set_status(TR(L"相手がハチ（Uno）か確かめています…（まだ何も書きません）", L"Checking that this is Hachi (the Uno)... Nothing is written yet."));
 }
 
 static void waiting(void) {
@@ -361,8 +361,8 @@ static void tick(void) {
         set_status(TR(L"Uno から結果が来ませんでした。\r\nゲームの画面で、届いたか見てください。", L"The Uno did not report a result.\r\nCheck the game screen to see whether it arrived."));
     }
     if (G.state == ST_ASKING && now - G.openedAt > HELLO_WAIT_MS) {
-        disconnect(TR(L"ホタルの返事がないので切りました（何も送っていません）。\r\nポートの番号と、Uno のプログラムを見てください。",
-                      L"Hotaru did not introduce itself, so the port was closed. Nothing was sent.\r\nCheck the port number and that Hachi.ino is on the Uno."));
+        disconnect(TR(L"ハチ（Uno）が見つかりません。何も書いていません。\r\nポートの番号、配線、Uno のプログラムを確かめてください。",
+                      L"Hachi (the Uno) was not found. Nothing was written.\r\nCheck the port, the wiring and that Hachi.ino is on the Uno."));
         return;
     }
     if (G.po.state != HP_IDLE) G.blindAt = 0;
