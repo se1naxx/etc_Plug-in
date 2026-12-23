@@ -1,0 +1,14 @@
+LIBRARY kernel32.dll
+EXPORTS
+WideCharToMultiByte
+CreateFileW
+ReadFile
+WriteFile
+CloseHandle
+GetLastError
+GetLocalTime
+GetTickCount64
+QueryDosDeviceW
+GetCommState
+SetCommState
+SetCommTimeouts
