@@ -1,5 +1,5 @@
 # etc_Plug-in の Windows ビルド（GitHub Actions）
-# プラグイン（カート・吸い出し機・ムッピー・画面フィルター）を全部作って、plugins フォルダごと残す。
+# プラグイン（カート・吸い出し機・ムッピー・画面フィルター・ホタル）を全部作って、plugins フォルダごと残す。
 # 本体（MusashiGB）の配布物は exe と gb.dll だけにして、プラグインはこちらで配る（リコの決定、2026-12-19）。
 name: Build
 
@@ -24,7 +24,7 @@ jobs:
           set -e
           OUT="$GITHUB_WORKSPACE/dist/etc_Plug-in/plugins"
           mkdir -p "$OUT"
-          for p in cart_gbmem cart_mbc7 cart_mmm01 chibi dumper_musashi muppi filter_battery filter_lcd; do
+          for p in cart_gbmem cart_mbc7 cart_mmm01 chibi dumper_musashi muppi filter_battery filter_lcd hotaru; do
             echo "== $p"
             (cd plugins/$p && OUT="$OUT" sh build.sh)
           done

@@ -3,9 +3,9 @@
 [日本語](README.md)
 
 **Hotaru exchanges letters with a real Game Boy by infrared.**
-It belongs to the MusashiGB family. The project is called **MusashiIR**; **Hotaru** is its nickname.
+It belongs to the MusashiGB family. The hardware side (the circuit and the Uno sketch) is **[MusashiIR](https://github.com/se1naxx/MusashiIR)**.
 
-> This is a development version (window 0.4.0, Uno sketch 0.4.0). You need to build a small circuit yourself.
+> This is a development version (0.4.0). To talk to a real Game Boy, you need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
 ![The Hotaru window with a letter (Japanese display)](images/window.png)
@@ -26,63 +26,18 @@ The only game tested so far is **Robot Ponkottsu (Sun version, Japanese)**, on a
 
 ## 1. What you need
 
-![The parts (lot numbers and barcodes are blurred)](images/parts.jpg)
-
-**Electronic parts**
-
-| Part | Qty | What the author used |
-|---|---|---|
-| Arduino Uno R3 (a compatible board is fine) | 1 | A compatible board with a CH340C USB chip |
-| USB cable for the Uno (one that carries data) | 1 | |
-| Breadboard (30 rows) | 1 | EIC-801 |
-| Phototransistor, 5 mm, 940 nm, black | 1 | L-51ROPT1D1 |
-| Infrared LED, 5 mm, 940 nm | 1 | OSI5LA5113A |
-| 10 kΩ resistor (brown, black, orange, gold) | 2 | 1/4 W |
-| 100 Ω resistor (brown, black, brown, gold) | 3 | 1/4 W |
-| Jumper wires, male to male | 8 | Any color |
-
-The receiving part must be a **phototransistor with two legs**. A three-legged infrared remote receiver module will not work.
-
-**Other things**
-
-- A Windows PC
-- The [Arduino IDE](https://www.arduino.cc/en/software), free software for writing the sketch to the Uno
-- A MusashiGB version that lists Hotaru in the Plugins menu (newer than 0.9.0a). You can also try it without MusashiGB (see DEVELOPMENT.md)
+- A Windows PC and a MusashiGB version that lists Hotaru in the Plugins menu (newer than 0.9.0a)
+- **[MusashiIR](https://github.com/se1naxx/MusashiIR)**, an infrared transceiver you build with an Arduino Uno. **The parts, schematic, photos and upload steps are in its own manual**
 - A real Game Boy and a cartridge with KISS MAIL. **Use ones you own**
-- A TV remote, handy for checking that light is being seen
 
-## 2. Build the circuit
+| Hotaru | MusashiIR (Uno) | What works |
+|---|---|---|
+| **0.4.0** | **0.4.0** | Receiving and sending letters |
+| 0.2.0 or later | 0.3.x | Receiving letters |
 
-**Keep the USB cable unplugged while you build.** Insert everything as shown below.
+Without MusashiIR you can still write a letter in the window and give it to a game inside MusashiGB.
 
-![Wiring picture](images/wiring_en.png)
-
-**Easy mistakes**
-
-- **The phototransistor and the LED go opposite ways.** The + side is the **short** leg of the phototransistor and the **long** leg of the LED
-- The phototransistor goes in `f10` and `f11`. Its two legs must not touch
-- Bend both round heads to face the same way
-
-Here is the finished circuit. Your wire colors and routing can differ from the picture.
-
-![The finished circuit](images/photo_wiring.jpg)
-
-If you prefer a schematic:
-
-![Schematic](images/schematic_en.png)
-
-## 3. Write the sketch to the Uno
-
-1. **If you have a cartridge dumper, unplug it from the PC**, so you cannot write to it by mistake
-2. Connect the Uno by USB
-3. Open `Hotaru_Uno.ino` in the `firmware/Hotaru_Uno` folder with the Arduino IDE
-4. Choose "Arduino Uno" as the board and the Uno's COM number as the port
-5. Press the arrow button (Upload)
-6. **Close the Serial Monitor.** Hotaru cannot connect while it is open
-
-If no port appears, you may need the CH340 driver.
-
-## 4. Receive a letter
+## 2. Receive a letter
 
 1. Put `tool_hotaru.dll` in the `plugins` folder of MusashiGB
 2. Restart MusashiGB and open Hotaru from the Plugins menu
@@ -118,7 +73,7 @@ The button reads Stop while sending. If no Game Boy answers, it gives up after a
 Before giving the letter, MusashiGB saves a copy of the current save data in its `saves` folder (the name contains `before-letter`). If the transfer is cut off, the game is put back as it was.
 The button only appears when Hotaru is opened from a MusashiGB version that supports it.
 
-## 5. If it does not work
+## 3. If it does not work
 
 | What you see | What to check |
 |---|---|
@@ -134,11 +89,9 @@ The button only appears when Hotaru is opened from a MusashiGB version that supp
 | The game is not waiting for a letter | Choose じゅしんする (Receive) in KISS MAIL, then press the button |
 | MusashiGB could not take the letter | Close any open menu or dialog |
 
-**The author had one leg in the wrong place too, and no light was seen.** This photo shows that moment.
+To check the circuit, see [the MusashiIR manual](https://github.com/se1naxx/MusashiIR).
 
-![A leg in the wrong place](images/leg_out_en.jpg)
-
-## 6. Safety
+## 4. Safety
 
 - Hotaru writes to the Uno **only when you press Send to GB**. It writes nothing until the device has identified itself as HOTARU and as able to send
 - It disconnects after 6 seconds from any device that does not identify itself as HOTARU
@@ -147,7 +100,7 @@ The button only appears when Hotaru is opened from a MusashiGB version that supp
 - Infrared light is invisible. Do not look closely into the LED while it is on
 - Build and use it at your own risk
 
-## 7. What has been tested (2026-12-23)
+## 5. What has been tested (2026-12-23)
 
 - An original Game Boy with Robot Ponkottsu: one letter received and saved, with window 0.2.2 and Uno sketch 0.3.2. An earlier prototype sketch on the same circuit also succeeded once
 - With window 0.4.0 and Uno sketch 0.4.0, a letter written in the window (katakana title, hiragana text) was sent to Robot Ponkottsu on an original Game Boy (once)
@@ -158,9 +111,8 @@ The button only appears when Hotaru is opened from a MusashiGB version that supp
 
 | File | Contents |
 |---|---|
-| `firmware/Hotaru_Uno` | The sketch for the Uno |
 | `images` | Diagrams and photos |
-| [DEVELOPMENT.md](DEVELOPMENT.md) | How it works, where the numbers come from, and how to build it (Japanese) |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | How it works, what was tested, and how to build it (Japanese) |
 
 ## Credits
 
