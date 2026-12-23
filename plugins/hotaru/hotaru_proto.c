@@ -157,6 +157,8 @@ int hotaru_text(const uint8_t *src, int n, uint16_t *out) {
         uint16_t c = KISS_CHARS[src[i]];
         /* 長音とマイナスは同じ番号。かなのすぐ後なら長音 */
         if (c == '-' && i && is_kana(out[i - 1])) c = 0x30FC;
+        /* ゲームの「,」は「、」の形をしている。かなのすぐ後なら読点（数字の 1,000 はそのまま） */
+        if (c == ',' && i && is_kana(out[i - 1])) c = 0x3001;
         out[i] = c;
     }
     out[n] = 0;
@@ -170,6 +172,8 @@ static int encode_char(uint16_t c, uint16_t before) {
     if (c == 0x3000) c = ' ';
     if (c >= 0xFF01 && c <= 0xFF5E) c = (uint16_t)(c - 0xFEE0);          /* 全角の英数字と記号 */
     if (c == 0x301C) c = '~';
+    if (c == 0x3001 || c == 0xFF64) c = ',';                /* 、：ゲームでも「、」の形で出る */
+    if (c == 0x3002 || c == 0xFF61) c = '.';                /* 。：ゲームに丸はない。同じ役目の「.」にする */
     if (c == 0xFFE5) c = 0xA5;
     for (int i = 1; i < 256; i++) if (KISS_CHARS[i] == c) return i;
     return -1;
