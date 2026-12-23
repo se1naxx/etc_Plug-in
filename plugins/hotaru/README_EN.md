@@ -5,13 +5,12 @@
 **Hotaru exchanges letters with a real Game Boy by infrared.**
 It belongs to the MusashiGB family. The hardware side (the circuit and the Uno sketch) is nicknamed **Hachi** and lives in **[MusashiIR](https://github.com/se1naxx/MusashiIR)**.
 
-> This is a development version (0.4.1). To talk to a real Game Boy, you need to build a small circuit yourself.
+> This is a development version (0.5.0). To talk to a real Game Boy, you need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
-![The Hotaru window with a letter (Japanese display)](images/window.png)
+![The Hotaru window](images/window_en.png)
 
-The window follows the language setting of MusashiGB. The picture shows the Japanese display:
-つなぐ (Connect), 切る (Disconnect), 一覧を更新 (Refresh), つながり具合 (Connection), 聞く (Hearing), 届く (Reaching), 光 (Light), 手紙 (Letter), 保存... (Save...), 閉じる (Close). The message at the top, 手紙が届きました！, means "A letter has arrived!"
+The window follows the language setting of MusashiGB.
 
 ## What it can and cannot do
 
@@ -21,6 +20,7 @@ The window follows the language setting of MusashiGB. The picture shows the Japa
 | Send a letter you write in the window to a real Game Boy (since 0.4.0) | Talk to games that use another start mark, such as Pokémon Card GB |
 | Save the letter as a text file | Use the infrared port of the Game Boy Color |
 | Give the letter in the window to a game running inside MusashiGB (since 0.3.0) | |
+| Take a letter written in a game inside MusashiGB (since 0.5.0) | |
 
 The only game tested so far is **Robot Ponkottsu (Sun version, Japanese)**, on an original Game Boy (DMG).
 
@@ -73,6 +73,15 @@ The button reads Stop while sending. If no Game Boy answers, it gives up after a
 Before giving the letter, MusashiGB saves a copy of the current save data in its `saves` folder (the name contains `before-letter`). If the transfer is cut off, the game is put back as it was.
 The button only appears when Hotaru is opened from a MusashiGB version that supports it.
 
+### Take a letter from a game inside MusashiGB (since 0.5.0)
+
+1. In the game inside MusashiGB, open **KISS MAIL**, write a letter and choose **そうしんする (Send)** so that it waits
+2. Press **Take from MusashiGB** in Hotaru
+3. It worked if the game says つうしんがしゅうりょうしました (Communication finished) and the letter appears in the window
+
+Press **Send to GB** next to send the letter on to a real Game Boy.
+If the transfer is cut off, the game is put back as it was. Sending a letter does not change the game's save data.
+
 ## 3. If it does not work
 
 | What you see | What to check |
@@ -87,7 +96,8 @@ The button only appears when Hotaru is opened from a MusashiGB version that supp
 | No Game Boy answered | Choose じゅしんする (Receive) in KISS MAIL, then press the button |
 | This Uno sketch cannot send yet | Write the new `Hachi.ino` to the Uno |
 | The game is not waiting for a letter | Choose じゅしんする (Receive) in KISS MAIL, then press the button |
-| MusashiGB could not take the letter | Close any open menu or dialog |
+| The game is not sending a letter | Choose そうしんする (Send) in KISS MAIL, then press the button |
+| MusashiGB did not answer | Close any open menu or dialog |
 
 To check the circuit, see [the MusashiIR manual](https://github.com/se1naxx/MusashiIR).
 
@@ -105,7 +115,9 @@ To check the circuit, see [the MusashiIR manual](https://github.com/se1naxx/Musa
 - An original Game Boy with Robot Ponkottsu: one letter received and saved, with window 0.2.2 and Uno sketch 0.3.2. An earlier prototype sketch on the same circuit also succeeded once
 - With window 0.4.0 and Uno sketch 0.4.0, a letter written in the window (katakana title, hiragana text) was sent to Robot Ponkottsu on an original Game Boy (once)
 - With window 0.3.0, letters in English and hiragana were received and then given to Robot Ponkottsu running inside MusashiGB (Windows, twice)
-- Not tested yet: working distance, failure rate, the English display, other games, and the Game Boy Color
+- A letter with a title and eight lines was also sent to an original Game Boy, with every line break intact (window 0.4.0)
+- A letter written in Robot Ponkottsu inside MusashiGB was taken into the window and sent on to an original Game Boy (window 0.5.0, Windows, once)
+- Not tested yet: working distance, failure rate, other games, and the Game Boy Color
 
 ## Files
 

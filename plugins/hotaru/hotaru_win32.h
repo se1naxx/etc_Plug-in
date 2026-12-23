@@ -143,6 +143,9 @@ IMP BOOL WINAPI SetCommTimeouts(HANDLE, COMMTIMEOUTS *);
 #define MB_ICONERROR 0x10u
 #define MB_YESNO_ASK 0x24u     /* YESNO | ICONQUESTION */
 #define IDYES 6
+#define EM_SETSEL 0x00B1
+#define EN_CHANGE 0x0300
+#define HIWORD(l) ((WORD)(((uint64_t)(l) >> 16) & 0xffff))
 #define EM_GETMODIFY 0x00B8
 #define EM_SETMODIFY 0x00B9
 #define EM_LIMITTEXT 0x00C5
