@@ -65,6 +65,13 @@ int main(void) {
         OK(hotaru_encode(u"", t, m, &bad) == HE_OK && m[17] == c);
     }
     OK(hotaru_encode(u"ホタルー１！", u"　Ａ", m, &bad) == HE_OK && hotaru_text(m, 17, o) == 6 && same(o, u"ホタルー1!") && m[17] == ' ' && m[18] == 'A');
+    /* 「、」「。」。画面の文字盤で「ー 、 . ！」を打つと 2D 2C 2E 21 になる */
+    OK(hotaru_encode(u"てすと、です。", u"ー", m, &bad) == HE_CHAR);
+    OK(hotaru_encode(u"てすと、です。", u"あ、ー", m, &bad) == HE_CHAR);   /* 長音は、かなのすぐ後だけ */
+    OK(hotaru_encode(u"てすと、です。", u"1、000､2｡", m, &bad) == HE_OK && m[3] == 0x2C && m[6] == 0x2E && m[18] == 0x2C && m[22] == 0x2C && m[24] == 0x2E);
+    OK(hotaru_text(m, 17, o) == 7 && same(o, u"てすと、です."));
+    OK(hotaru_text(m + 17, 17, o) == 8 && same(o, u"1,000,2."));
+    OK(hotaru_encode(u"てすと、です.", u"", m, &bad) == HE_OK && m[3] == 0x2C && m[6] == 0x2E);   /* 受け取った文を、そのまま送り返せる */
     OK(hotaru_encode(u"漢", u"", m, &bad) == HE_CHAR && bad == 0x6F22);
     OK(hotaru_encode(u"Aー", u"", m, &bad) == HE_CHAR && bad == 0x30FC);
     OK(hotaru_encode(u"", u"", m, &bad) == HE_EMPTY && hotaru_encode(u"  ", u" \r\n ", m, &bad) == HE_EMPTY);

@@ -5,7 +5,7 @@
 **Hotaru exchanges letters with a real Game Boy by infrared.**
 It belongs to the MusashiGB family. The hardware side (the circuit and the Uno sketch) is nicknamed **Hachi** and lives in **[MusashiIR](https://github.com/se1naxx/MusashiIR)**.
 
-> This is a development version (0.5.0). To talk to a real Game Boy, you need to build a small circuit yourself.
+> This is a development version (0.5.1). To talk to a real Game Boy, you need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
 ![The Hotaru window](images/window_en.png)
@@ -71,7 +71,7 @@ The button reads Stop while sending. If no Game Boy answers, it gives up after a
 4. It worked if the game says つうしんがしゅうりょうしました (Communication finished). To keep the letter, choose セーブする (Save) in the game
 
 Before giving the letter, MusashiGB saves a copy of the current save data in its `saves` folder (the name contains `before-letter`). If the transfer is cut off, the game is put back as it was.
-The button only appears when Hotaru is opened from a MusashiGB version that supports it.
+The button only appears when Hotaru is opened from MusashiGB. If it says "This MusashiGB does not support it yet", please use a newer MusashiGB.
 
 ### Take a letter from a game inside MusashiGB (since 0.5.0)
 
@@ -92,7 +92,7 @@ If the transfer is cut off, the game is put back as it was. Sending a letter doe
 | Light seen, but not a letter | Normal for a remote. For the game, change the angle or distance |
 | This was not a KISS MAIL letter | Choose そうしんする (Send) inside KISS MAIL, not 送信 (Send) in the KISS menu |
 | Stopped | Keep still and send again |
-| The letter cannot use "…" | Kanji and some symbols do not exist in the game. Use kana, letters and digits |
+| The letter cannot use "…" | Kanji and some symbols do not exist in the game. Use kana, letters and digits. 、 works; 。 becomes "." because the game has no such mark (since 0.5.1) |
 | No Game Boy answered | Choose じゅしんする (Receive) in KISS MAIL, then press the button |
 | This Uno sketch cannot send yet | Write the new `Hachi.ino` to the Uno |
 | The game is not waiting for a letter | Choose じゅしんする (Receive) in KISS MAIL, then press the button |
