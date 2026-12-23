@@ -3,9 +3,9 @@
 [日本語](README.md)
 
 **Hotaru exchanges letters with a real Game Boy by infrared.**
-It belongs to the MusashiGB family. The hardware side (the circuit and the Uno sketch) is **[MusashiIR](https://github.com/se1naxx/MusashiIR)**.
+It belongs to the MusashiGB family. The hardware side (the circuit and the Uno sketch) is nicknamed **Hachi** and lives in **[MusashiIR](https://github.com/se1naxx/MusashiIR)**.
 
-> This is a development version (0.4.0). To talk to a real Game Boy, you need to build a small circuit yourself.
+> This is a development version (0.4.1). To talk to a real Game Boy, you need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
 ![The Hotaru window with a letter (Japanese display)](images/window.png)
@@ -27,15 +27,15 @@ The only game tested so far is **Robot Ponkottsu (Sun version, Japanese)**, on a
 ## 1. What you need
 
 - A Windows PC and a MusashiGB version that lists Hotaru in the Plugins menu (newer than 0.9.0a)
-- **[MusashiIR](https://github.com/se1naxx/MusashiIR)**, an infrared transceiver you build with an Arduino Uno. **The parts, schematic, photos and upload steps are in its own manual**
+- **[Hachi (MusashiIR)](https://github.com/se1naxx/MusashiIR)**, an infrared transceiver you build with an Arduino Uno. **The parts, schematic, photos and upload steps are in its own manual**
 - A real Game Boy and a cartridge with KISS MAIL. **Use ones you own**
 
-| Hotaru | MusashiIR (Uno) | What works |
+| Hotaru | Hachi (Uno) | What works |
 |---|---|---|
-| **0.4.0** | **0.4.0** | Receiving and sending letters |
+| **0.4.0 or later** | **0.4.0** | Receiving and sending letters |
 | 0.2.0 or later | 0.3.x | Receiving letters |
 
-Without MusashiIR you can still write a letter in the window and give it to a game inside MusashiGB.
+Without Hachi you can still write a letter in the window and give it to a game inside MusashiGB.
 
 ## 2. Receive a letter
 
@@ -77,7 +77,7 @@ The button only appears when Hotaru is opened from a MusashiGB version that supp
 
 | What you see | What to check |
 |---|---|
-| Hotaru did not introduce itself | The COM number, and that `Hotaru_Uno.ino` is on the Uno |
+| Hotaru did not introduce itself | The COM number, and that `Hachi.ino` is on the Uno |
 | Cannot open COM | Close the Serial Monitor and any other program using the port |
 | It keeps waiting and nothing changes | Press a button on a TV remote pointed at the black part. "Light seen" means the circuit works. If nothing appears, check the legs and wires |
 | Light seen, but not a letter | Normal for a remote. For the game, change the angle or distance |
@@ -85,7 +85,7 @@ The button only appears when Hotaru is opened from a MusashiGB version that supp
 | Stopped | Keep still and send again |
 | The letter cannot use "…" | Kanji and some symbols do not exist in the game. Use kana, letters and digits |
 | No Game Boy answered | Choose じゅしんする (Receive) in KISS MAIL, then press the button |
-| This Uno sketch cannot send yet | Write the new `Hotaru_Uno.ino` to the Uno |
+| This Uno sketch cannot send yet | Write the new `Hachi.ino` to the Uno |
 | The game is not waiting for a letter | Choose じゅしんする (Receive) in KISS MAIL, then press the button |
 | MusashiGB could not take the letter | Close any open menu or dialog |
 
@@ -118,6 +118,6 @@ To check the circuit, see [the MusashiIR manual](https://github.com/se1naxx/Musa
 
 - Idea, circuit building, photos and choice of nickname: Rico (KuroiLoliko)
 - Nickname suggested by: Muse
-- Programs, diagrams and manual: Claude
+- Programs, diagrams and manual: Reco (Claude)
 
 Hotaru is a personal project. It is not affiliated with the makers of the games or the consoles.

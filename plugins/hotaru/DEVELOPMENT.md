@@ -5,7 +5,7 @@
 ## しくみ
 
 ```
-ゲームボーイ実機 ⇄（赤外線）⇄ Arduino Uno →（USB）→ tool_hotaru.dll の窓
+ゲームボーイ実機 ⇄（赤外線）⇄ ハチ（Arduino Uno）⇄（USB）⇄ tool_hotaru.dll の窓
 ```
 
 赤外線の会話は、100 万分の 1 秒の単位で進みます。USB では間に合わないので、**会話は全部 Uno がします。**
@@ -18,6 +18,8 @@
 本体なしで試すときは `rundll32 tool_hotaru.dll,HotaruOpen`。
 
 ## 確かめたこと（2026-12-23）
+
+`Hotaru_Uno.ino` は、いまのハチ（`Hachi.ino`）の古い名前です。
 
 | したこと | 結果 |
 |---|---|

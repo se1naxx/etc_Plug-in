@@ -10,8 +10,8 @@
 #include "hotaru_proto.h"
 #include "../../include/tool_plugin.h"
 
-#define VERSION_A "0.4.0"
-#define VERSION_W L"0.4.0"
+#define VERSION_A "0.4.1"
+#define VERSION_W L"0.4.1"
 
 static int g_en;
 #define TR(ja, en) (g_en ? (en) : (ja))
@@ -285,7 +285,7 @@ static void tick(void) {
         for (int i = 0; i < n; i++) {
             switch (hotaru_feed(&G.h, b[i])) {
             case HT_HELLO:
-                if (G.h.hello < 0) { disconnect(TR(L"Uno のプログラムの版が合いません。Hotaru_Uno を新しくしてください。", L"The Uno sketch version does not match. Please update Hotaru_Uno.")); return; }
+                if (G.h.hello < 0) { disconnect(TR(L"Uno のプログラムの版が合いません。ハチ（Hachi.ino）を新しくしてください。", L"The Uno sketch version does not match. Please update Hachi.ino.")); return; }
                 if (G.state == ST_ASKING) { set_state(ST_READY); waiting(); G.blindAt = GetTickCount64(); }
                 break;
             case HT_METER:
@@ -332,7 +332,7 @@ static void tick(void) {
     }
     if (G.state == ST_ASKING && now - G.openedAt > HELLO_WAIT_MS) {
         disconnect(TR(L"ホタルの返事がないので切りました（何も送っていません）。\r\nポートの番号と、Uno のプログラムを見てください。",
-                      L"Hotaru did not introduce itself, so the port was closed. Nothing was sent.\r\nCheck the port number and that Hotaru_Uno is on the Uno."));
+                      L"Hotaru did not introduce itself, so the port was closed. Nothing was sent.\r\nCheck the port number and that Hachi.ino is on the Uno."));
         return;
     }
     if (G.po.state != HP_IDLE) G.blindAt = 0;
@@ -387,7 +387,7 @@ static void post_mail(void) {
         return;
     }
     if (G.state != ST_READY) { set_status(TR(L"先に、Uno とつないでください。", L"Connect to the Uno first.")); return; }
-    if (!G.h.canSend) { set_status(TR(L"この Uno のプログラムは、まだ送れません。\r\n新しい Hotaru_Uno（0.4.0 から）を書き込んでください。", L"This Uno sketch cannot send yet.\r\nPlease write the new Hotaru_Uno (0.4.0 or later).")); return; }
+    if (!G.h.canSend) { set_status(TR(L"この Uno のプログラムは、まだ送れません。\r\n新しいハチ（Hachi.ino、0.4.0 から）を書き込んでください。", L"This Uno sketch cannot send yet.\r\nPlease write the new Hachi.ino (0.4.0 or later).")); return; }
     if (G.busy || !make_mail(mail)) return;
     hotaru_post_begin(&G.po, mail);
     G.postAt = GetTickCount64();

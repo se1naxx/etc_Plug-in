@@ -28,7 +28,7 @@
 | `dumper_chibi.dll` | チビ | **吸い出し専用。** 吸い出し機 GBxCart RW v1.3 で、ROM・セーブを吸い出す（GB メモリカートリッジへの書き込みは、ムッピーから頼まれたときの「手」として動くだけ） |
 | `muppi.dll` | ムッピー | **書き込み専用。** GB メモリカートリッジに、ゲームを書く・メニューに登録する・消す・入れ替える・控えから戻す（本体の「プラグイン」メニューから開く） |
 | `filter_lcd.dll` | 液晶フィルター | 画面を液晶らしく見せる |
-| `tool_hotaru.dll` | [ホタル](plugins/hotaru/README.md) | 赤外線つきカートと、KISS MAIL の手紙をやり取りする（ロボットポンコッツで確認）。実機と話すには、Arduino で作る [MusashiIR](https://github.com/se1naxx/MusashiIR) が要る。MusashiGB 0.9.0a より後の版で使える。**まだ配布の zip には入っていません**（次の版から） |
+| `tool_hotaru.dll` | [ホタル](plugins/hotaru/README.md) | 赤外線つきカートと、KISS MAIL の手紙をやり取りする（ロボットポンコッツで確認）。実機と話すには、Arduino で作る [ハチ（MusashiIR）](https://github.com/se1naxx/MusashiIR) が要る。MusashiGB 0.9.0a より後の版で使える。**まだ配布の zip には入っていません**（次の版から） |
 
 ### 配布の版（v1.2.0a、MusashiGB 0.9.0a 用）
 
@@ -130,7 +130,7 @@ This repository holds the official plugins for [MusashiGB](https://github.com/se
 | `dumper_chibi.dll` | Chibi | **For dumping only.** Dumps ROMs, saves, and clocks with a GBxCart RW v1.3 (firmware L1). The only time it writes to a cartridge is when Muppi asks it to write a GB Memory cartridge. | |
 | `muppi.dll` | Muppi | **For writing only.** Writes games to a GB Memory cartridge: add games, put them in the menu, delete or replace them, or restore the cartridge from a backup. Open it from MusashiGB's Plugins menu. | |
 | `filter_lcd.dll` | LCD filter | Makes the screen look like a real LCD. | |
-| `tool_hotaru.dll` | [Hotaru](plugins/hotaru/README_EN.md) | Exchanges KISS MAIL letters with infrared cartridges (tested with Robot Ponkottsu). To talk to a real Game Boy you need [MusashiIR](https://github.com/se1naxx/MusashiIR), which you build with an Arduino. Needs a MusashiGB version newer than 0.9.0a. **Not in the release zip yet; it will be in the next one.** | 0.4.0 |
+| `tool_hotaru.dll` | [Hotaru](plugins/hotaru/README_EN.md) | Exchanges KISS MAIL letters with infrared cartridges (tested with Robot Ponkottsu). To talk to a real Game Boy you need [Hachi (MusashiIR)](https://github.com/se1naxx/MusashiIR), which you build with an Arduino. Needs a MusashiGB version newer than 0.9.0a. **Not in the release zip yet; it will be in the next one.** | 0.4.1 |
 
 More details on MusashiDumper: with supporting firmware, writing saves back to MBC7 and regular battery-save carts has been tested on real hardware. Since version 1.3 it also works with MusashiRipper. With MusashiRipper 1.0.0, dumping ROM-only, MBC1M, MBC5, MBC30 (including the clock), MBC7, TAMA5, HuC1, HuC3, and MMM01 carts was tested on real hardware from December 7 to 11, 2026. Writing saves back with MusashiRipper has not been tested on real hardware yet.
 
