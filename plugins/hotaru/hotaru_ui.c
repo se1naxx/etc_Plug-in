@@ -10,8 +10,8 @@
 #include "hotaru_proto.h"
 #include "../../include/tool_plugin.h"
 
-#define VERSION_A "0.5.1"
-#define VERSION_W L"0.5.1"
+#define VERSION_A "0.5.2"
+#define VERSION_W L"0.5.2"
 
 static int g_en;
 #define TR(ja, en) (g_en ? (en) : (ja))
@@ -41,7 +41,7 @@ enum { ST_CLOSED, ST_ASKING, ST_READY };
 static struct {
     HWND hw, port, connect, refresh, status, title, body, save, give, post;
     int state, portNo;
-    int dumperNo;              /* 本体が教えてくれた、ダンパーのポート。0 = 分からない */
+    int dumperNo;              /* 本体が教えてくれた、吸い出し機のポート。0 = 分からない */
     uint64_t openedAt, meterAt, postAt;
     uint64_t blindAt;                     /* 0 でなければ、つないでから光を 1 度も見ていない（始めた時刻） */
     int busy;                  /* 1 = 会話の途中（動かさないで） */
@@ -110,14 +110,18 @@ static void paint(HWND hw) {
     EndPaint(hw, &ps);
 }
 
+static int g_okNo;             /* 前に「HOTARU」と名乗ったポート。0 = まだない */
+
+/* 番号を先に書く。箱がせまくても、番号は見える */
 static void list_ports(void) {
-    WCHAR t[32];
+    WCHAR t[160], name[96];
     SendMessageW(G.port, CB_RESETCONTENT, 0, 0);
     int sel = -1, k = 0;
     for (int n = 1; n <= 99; n++) {
         if (!hotaru_port_exists(n)) continue;
-        if (n == G.dumperNo) wsprintfW(t, TR(L"COM%d（ダンパー）", L"COM%d (dumper)"), n);
-        else wsprintfW(t, L"COM%d", n);
+        hotaru_port_name(n, name, 96);
+        wsprintfW(t, name[0] ? L"COM%d — %s%s" : L"COM%d%s%s", n, name,
+                  n == G.dumperNo ? TR(L"（吸い出し機）", L" (dumper)") : n == g_okNo ? TR(L"（前回）", L" (last used)") : L"");
         LRESULT i = SendMessageW(G.port, CB_ADDSTRING, 0, (LPARAM)t);
         if (i < 0) continue;
         SendMessageW(G.port, CB_SETITEMDATA, (WPARAM)i, n);
@@ -164,7 +168,7 @@ static void disconnect(const WCHAR *why) {
 
 static void connect_port(void) {
     LRESULT i = SendMessageW(G.port, CB_GETCURSEL, 0, 0);
-    if (i < 0) { set_status(TR(L"Uno の COM ポートを選んでください。\r\nダンパー（吸い出し機）のポートは選ばないでください。", L"Choose the Uno's COM port.\r\nDo not choose your dumper's port.")); return; }
+    if (i < 0) { set_status(TR(L"Uno の COM ポートを選んでください。\r\n吸い出し機のポートは選ばないでください。", L"Choose the Uno's COM port.\r\nDo not choose your dumper's port.")); return; }
     int n = (int)SendMessageW(G.port, CB_GETITEMDATA, (WPARAM)i, 0);
     if (n < 1 || n == G.dumperNo) {         /* 本体が吸い出し機のために覚えているポートは、開かない */
         WCHAR t[200];
@@ -316,7 +320,7 @@ static void tick(void) {
             switch (hotaru_feed(&G.h, b[i])) {
             case HT_HELLO:
                 if (G.h.hello < 0) { disconnect(TR(L"Uno のプログラムの版が合いません。ハチ（Hachi.ino）を新しくしてください。", L"The Uno sketch version does not match. Please update Hachi.ino.")); return; }
-                if (G.state == ST_ASKING) { set_state(ST_READY); waiting(); G.blindAt = GetTickCount64(); }
+                if (G.state == ST_ASKING) { g_okNo = G.portNo; set_state(ST_READY); waiting(); G.blindAt = GetTickCount64(); }
                 break;
             case HT_METER:
                 G.blindAt = 0;
@@ -497,6 +501,7 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
         G.hw = hw;
         child(L"STATIC", TR(L"COM ポート", L"COM port"), 0, 0, 16, 18, 84, 22, 0, g_font);
         G.port = child(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 0, 100, 14, 120, 240, ID_PORT, g_font);
+        SendMessageW(G.port, CB_SETDROPPEDWIDTH, 330, 0);      /* 開いた時は、製品名まで見えるように広げる */
         G.connect = child(L"BUTTON", L"", BS_DEFPUSHBUTTON | WS_TABSTOP, 0, 230, 13, 104, 28, ID_CONNECT, g_bold);
         G.refresh = child(L"BUTTON", TR(L"一覧を更新", L"Refresh"), WS_TABSTOP, 0, 340, 13, 104, 28, ID_REFRESH, g_font);
         G.status = child(L"STATIC", L"", 0, 0, 16, 50, 428, 64, 0, g_font);
@@ -514,7 +519,7 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
         child(L"STATIC", TR(L"Uno へ書くのは「実機に送る」を押した時だけです。", L"Writes to the Uno only when you press Send to GB."), 0, 0, 16, G.host ? 576 : 540, 428, 20, 0, g_small);
         set_state(ST_CLOSED);
         list_ports();
-        set_status(TR(L"Uno の COM ポートを選んで「つなぐ」を押してください。\r\nダンパー（吸い出し機）のポートは選ばないでください。", L"Choose the Uno's COM port and press Connect.\r\nDo not choose your dumper's port."));
+        set_status(TR(L"Uno の COM ポートを選んで「つなぐ」を押してください。\r\n吸い出し機のポートは選ばないでください。", L"Choose the Uno's COM port and press Connect.\r\nDo not choose your dumper's port."));
         SetTimer(hw, ID_TIMER, 30, 0);
         return 0;
     case WM_TIMER: tick(); return 0;
