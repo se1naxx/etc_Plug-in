@@ -103,6 +103,13 @@ IMP DWORD WINAPI GetLastError(void);
 IMP void WINAPI GetLocalTime(SYSTEMTIME *);
 IMP uint64_t WINAPI GetTickCount64(void);
 IMP DWORD WINAPI QueryDosDeviceW(const WCHAR *, WCHAR *, DWORD);
+/* つながっている COM ポートの製品名を読む（機械には何も送らない） */
+typedef struct { DWORD a; WORD b, c; BYTE d[8]; } GUID;
+typedef struct { DWORD cbSize; GUID cls; DWORD devInst; uintptr_t reserved; } SP_DEVINFO_DATA;
+IMP HANDLE WINAPI SetupDiGetClassDevsW(const GUID *, const WCHAR *, HWND, DWORD);
+IMP BOOL WINAPI SetupDiEnumDeviceInfo(HANDLE, DWORD, SP_DEVINFO_DATA *);
+IMP BOOL WINAPI SetupDiGetDeviceRegistryPropertyW(HANDLE, SP_DEVINFO_DATA *, DWORD, DWORD *, BYTE *, DWORD, DWORD *);
+IMP BOOL WINAPI SetupDiDestroyDeviceInfoList(HANDLE);
 IMP BOOL WINAPI GetCommState(HANDLE, DCB *);
 IMP BOOL WINAPI SetCommState(HANDLE, DCB *);
 IMP BOOL WINAPI SetCommTimeouts(HANDLE, COMMTIMEOUTS *);
@@ -120,6 +127,7 @@ IMP BOOL WINAPI SetCommTimeouts(HANDLE, COMMTIMEOUTS *);
 #define WM_TIMER 0x0113
 #define WM_CTLCOLORSTATIC 0x0138
 #define CB_ADDSTRING 0x0143
+#define CB_SETDROPPEDWIDTH 0x0160
 #define CB_GETCURSEL 0x0147
 #define CB_RESETCONTENT 0x014B
 #define CB_SETITEMDATA 0x0151

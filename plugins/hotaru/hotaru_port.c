@@ -19,6 +19,31 @@ int hotaru_port_exists(int n) {
     return QueryDosDeviceW(name, dev, 512) != 0;   /* 名前を調べるだけで、開かない */
 }
 
+void hotaru_port_name(int n, uint16_t *out, int cap) {
+    static const GUID PORTS = { 0x4D36E978, 0xE325, 0x11CE, { 0xBF, 0xC1, 0x08, 0x00, 0x2B, 0xE1, 0x03, 0x18 } };
+    WCHAR name[128], tail[16];
+    int tn = wsprintfW(tail, L" (COM%d)", n);
+    out[0] = 0;
+    HANDLE h = SetupDiGetClassDevsW(&PORTS, 0, 0, 2 /* DIGCF_PRESENT */);
+    if (h == INVALID_HANDLE) return;
+    SP_DEVINFO_DATA d;
+    for (uint32_t k = 0; k < sizeof d; k++) ((BYTE *)&d)[k] = 0;
+    d.cbSize = sizeof d;
+    for (DWORD i = 0; i < 256 && SetupDiEnumDeviceInfo(h, i, &d); i++) {
+        for (int k = 0; k < 128; k++) name[k] = 0;
+        if (!SetupDiGetDeviceRegistryPropertyW(h, &d, 12 /* SPDRP_FRIENDLYNAME */, 0, (BYTE *)name, sizeof name - sizeof name[0], 0)) continue;
+        int len = 0, k = 0;
+        while (name[len]) len++;
+        if (len <= tn) continue;
+        while (k < tn && name[len - tn + k] == tail[k]) k++;
+        if (k < tn) continue;                      /* ほかの番号のポート */
+        for (k = 0; k < len - tn && k < cap - 1; k++) out[k] = name[k];
+        out[k] = 0;
+        break;
+    }
+    SetupDiDestroyDeviceInfoList(h);
+}
+
 uint32_t hotaru_port_open(int n) {
     if (g_h) return 0xFFFFFFFFu;
     WCHAR name[24];

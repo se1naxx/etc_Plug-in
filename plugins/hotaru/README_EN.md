@@ -5,7 +5,7 @@
 **Hotaru exchanges letters with a real Game Boy by infrared.**
 It belongs to the MusashiGB family. The hardware side (the circuit and the Uno sketch) is nicknamed **Hachi** and lives in **[MusashiIR](https://github.com/se1naxx/MusashiIR)**.
 
-> This is a development version (0.5.1). To talk to a real Game Boy, you need to build a small circuit yourself.
+> This is a development version (0.5.2). To talk to a real Game Boy, you need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
 ![The Hotaru window](images/window_en.png)
@@ -87,6 +87,7 @@ If the transfer is cut off, the game is put back as it was. Sending a letter doe
 | What you see | What to check |
 |---|---|
 | COM… is only for your dumper | Choose the Uno's port. Hotaru does not open the dumper's port |
+| Two ports have the same product name | Uno clones and dumpers can use the same chip (CH340). Choose the one without "(dumper)". If unsure, unplug the Uno and press Refresh: the one that disappears is the Uno |
 | Hotaru was not found | Nothing was written, so no harm is done. Check the COM number, the wiring, and that `Hachi.ino` is on the Uno |
 | Cannot open COM | Close the Serial Monitor and any other program using the port |
 | It keeps waiting and nothing changes | Press a button on a TV remote pointed at the black part. "Light seen" means the circuit works. If nothing appears, check the legs and wires |
