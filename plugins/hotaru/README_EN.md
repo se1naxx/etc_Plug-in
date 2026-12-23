@@ -5,7 +5,7 @@
 **Hotaru receives a letter written on a real Game Boy, by infrared, and shows it in a window on your PC.**
 It belongs to the MusashiGB family. The project is called **MusashiIR**; **Hotaru** is its nickname.
 
-> This is a development version (window 0.2.3, Uno sketch 0.3.2). You need to build a small circuit yourself.
+> This is a development version (window 0.3.0, Uno sketch 0.3.2). You need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
 ![The Hotaru window with a letter (Japanese display)](images/window.png)
@@ -19,7 +19,8 @@ The window follows the language setting of MusashiGB. The picture shows the Japa
 |---|---|
 | Receive a KISS MAIL letter | Send a letter |
 | Show the title and the text | Receive files sent from the KISS menu |
-| Save the letter as a text file | Pass the letter to a game running inside MusashiGB |
+| Save the letter as a text file | |
+| Give the letter to a game running inside MusashiGB (since 0.3.0) | |
 
 The only game tested so far is **Robot Ponkottsu (Sun version, Japanese)**, on an original Game Boy (DMG).
 
@@ -95,6 +96,16 @@ It worked if the game says つうしんがしゅうりょうしました (Commun
 
 ![The Game Boy after a successful transfer](images/gameboy_done.jpg)
 
+### Give the letter to a game inside MusashiGB (since 0.3.0)
+
+1. Open a game with KISS MAIL in MusashiGB
+2. In the game, open **KISS MAIL** and choose **じゅしんする (Receive)** so that it waits. 受信 (Receive) in the KISS menu is something else
+3. Press **Give to the game** in Hotaru
+4. It worked if the game says つうしんがしゅうりょうしました (Communication finished). To keep the letter, choose セーブする (Save) in the game
+
+Before giving the letter, MusashiGB saves a copy of the current save data in its `saves` folder (the name contains `before-letter`). If the transfer is cut off, the game is put back as it was.
+The button only appears when Hotaru is opened from a MusashiGB version that supports it.
+
 ## 5. If it does not work
 
 | What you see | What to check |
@@ -105,6 +116,8 @@ It worked if the game says つうしんがしゅうりょうしました (Commun
 | Light seen, but not a letter | Normal for a remote. For the game, change the angle or distance |
 | This was not a KISS MAIL letter | Choose そうしんする (Send) inside KISS MAIL, not 送信 (Send) in the KISS menu |
 | Stopped | Keep still and send again |
+| The game is not waiting for a letter | Choose じゅしんする (Receive) in KISS MAIL, then press the button |
+| MusashiGB could not take the letter | Close any open menu or dialog |
 
 **The author had one leg in the wrong place too, and no light was seen.** This photo shows that moment.
 
@@ -122,8 +135,8 @@ It worked if the game says つうしんがしゅうりょうしました (Commun
 ## 7. What has been tested (2026-12-23)
 
 - An original Game Boy with Robot Ponkottsu: one letter received and saved, with window 0.2.2 and Uno sketch 0.3.2. An earlier prototype sketch on the same circuit also succeeded once
-- Letters in Japanese have only been tested with the game running inside MusashiGB
-- Not tested yet: working distance, failure rate, the English display, the look of the hints added in 0.2.3, other games, and the Game Boy Color
+- With window 0.3.0, letters in English and hiragana were received and then given to Robot Ponkottsu running inside MusashiGB (Windows, twice)
+- Not tested yet: working distance, failure rate, the English display, other games, and the Game Boy Color
 
 ## Files
 

@@ -10,8 +10,8 @@
 #include "hotaru_proto.h"
 #include "../../include/tool_plugin.h"
 
-#define VERSION_A "0.2.3"
-#define VERSION_W L"0.2.3"
+#define VERSION_A "0.3.0"
+#define VERSION_W L"0.3.0"
 
 static int g_en;
 #define TR(ja, en) (g_en ? (en) : (ja))
@@ -27,7 +27,7 @@ void *memcpy(void *d, const void *s, size_t n) { uint8_t *p = d; const uint8_t *
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-enum { ID_PORT = 101, ID_CONNECT, ID_REFRESH, ID_SAVE, ID_TIMER };
+enum { ID_PORT = 101, ID_CONNECT, ID_REFRESH, ID_SAVE, ID_GIVE, ID_TIMER };
 enum { ST_CLOSED, ST_ASKING, ST_READY };
 #define BLIND_MS      10000u    /* [仮] つないでから光がまったく来ない時に、リモコンで試す案内を出すまで */
 #define HELLO_WAIT_MS 6000u    /* [仮] 名乗りを待つ長さ。Uno は最初の 1〜2 秒、起動の準備をしている */
@@ -38,13 +38,15 @@ enum { ST_CLOSED, ST_ASKING, ST_READY };
 #define LIGHT_BAND    15       /* [仮] まんなかから、ここまでを「いい感じ」とする */
 
 static struct {
-    HWND hw, port, connect, refresh, status, title, body, save;
+    HWND hw, port, connect, refresh, status, title, body, save, give;
     int state, portNo;
     int dumperNo;              /* 本体が教えてくれた、ダンパーのポート。0 = 分からない */
     uint64_t openedAt, meterAt;
     uint64_t blindAt;                     /* 0 でなければ、つないでから光を 1 度も見ていない（始めた時刻） */
     int busy;                  /* 1 = 会話の途中（動かさないで） */
     int got;                   /* 受け取った手紙の数 */
+    int32_t (*send)(const uint8_t *, uint32_t);   /* 本体の「中のゲームへ渡す」口。0 = 本体が対応していない */
+    uint8_t letter[HOTARU_MAIL];                   /* 窓に出ている手紙（次の通信が始まっても残る） */
     WCHAR titleW[HOTARU_COLS + 1], bodyW[8 * (HOTARU_COLS + 2) + 1];
     SYSTEMTIME when;
     WCHAR shown[256];
@@ -181,7 +183,9 @@ static void show_mail(void) {
     G.got++;
     SetWindowTextW(G.title, G.titleW);
     SetWindowTextW(G.body, G.bodyW);
+    for (int i = 0; i < HOTARU_MAIL; i++) G.letter[i] = G.h.mail[i];
     EnableWindow(G.save, 1);
+    if (G.give) EnableWindow(G.give, 1);
     set_status(TR(L"手紙が届きました！\r\nゲームのほうにも、終わりの知らせが出ているか見てください。",
                   L"A letter has arrived!\r\nCheck that the game also says it has finished."));
 }
@@ -285,6 +289,37 @@ static void save_mail(void) {
     else set_status(TR(L"手紙を保存しました。", L"The letter was saved."));
 }
 
+/* 窓に出ている手紙を、MusashiGB の中のゲームへ渡す。押されたときだけ */
+static void give_mail(void) {
+    if (!G.got || !G.send) return;
+    set_status(TR(L"中のゲームへ渡しています…", L"Giving the letter to the game..."));
+    UpdateWindow(G.status);
+    const WCHAR *t;
+    switch (G.send(G.letter, HOTARU_MAIL)) {
+    case TOOL_LETTER_OK:
+        t = TR(L"中のゲームへ渡しました！\r\nゲームの画面を見てください。手紙を残すには、ゲームの「セーブする」を選びます。",
+               L"The game has the letter!\r\nLook at the game screen. To keep it, choose セーブする (Save) in the game."); break;
+    case TOOL_LETTER_E_NO_GAME:
+        t = TR(L"MusashiGB でゲームが動いていません。\r\n先にゲームを開いてください。", L"No game is running in MusashiGB.\r\nOpen a game first."); break;
+    case TOOL_LETTER_E_NO_IR:
+        t = TR(L"このゲームのカートには、赤外線がありません。", L"This game's cartridge has no infrared."); break;
+    case TOOL_LETTER_E_WAITING:
+        t = TR(L"中のゲームが、手紙を待っていません。\r\nKISS MAIL の「じゅしんする」で待たせてから、押してください。（KISS メニューの「受信」は別のものです）",
+               L"The game is not waiting for a letter.\r\nChoose じゅしんする (Receive) in KISS MAIL first (not 受信 in the KISS menu), then press again."); break;
+    case TOOL_LETTER_E_BROKEN:
+        t = TR(L"途中で切れました。ゲームは、渡す前に戻しました。\r\nもう一度押してください。", L"It was cut off. The game was put back as it was.\r\nPlease press again."); break;
+    case TOOL_LETTER_E_BUSY:
+        t = TR(L"いまは渡せません。\r\n一時停止や 2P の通信をやめてから、もう一度押してください。", L"Not possible right now.\r\nEnd the pause or 2P link play, then press again."); break;
+    case TOOL_LETTER_E_TIMEOUT:
+        t = TR(L"MusashiGB が受け取れませんでした。\r\n開いているメニューや設定の窓を閉じて、もう一度押してください。", L"MusashiGB could not take the letter.\r\nClose any open menu or dialog, then press again."); break;
+    case TOOL_LETTER_E_BACKUP:
+        t = TR(L"セーブの控えを取れなかったので、渡しませんでした。\r\nディスクの空きを見てください。", L"The save data could not be backed up, so nothing was given.\r\nCheck the free disk space."); break;
+    default:
+        t = TR(L"渡せませんでした。", L"The letter could not be given."); break;
+    }
+    set_status(t);
+}
+
 static HWND child(const WCHAR *cls, const WCHAR *text, DWORD style, DWORD ex, int x, int y, int w, int h, int id, HFONT f) {
     HWND c = CreateWindowExW(ex, cls, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h, G.hw, (HMENU)(uintptr_t)id, g_inst, 0);
     SendMessageW(c, WM_SETFONT, (WPARAM)f, 1);
@@ -305,8 +340,9 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
         G.title = child(L"EDIT", L"", ES_READONLY | ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, 16, 260, 428, 30, 0, g_mail);
         G.body = child(L"EDIT", L"", ES_READONLY | ES_MULTILINE | WS_TABSTOP, WS_EX_CLIENTEDGE, 16, 296, 428, 196, 0, g_mail);
         G.save = child(L"BUTTON", TR(L"保存...", L"Save..."), WS_TABSTOP | WS_DISABLED, 0, 16, 502, 104, 28, ID_SAVE, g_font);
+        if (G.send) G.give = child(L"BUTTON", TR(L"中のゲームへ渡す", L"Give to the game"), WS_TABSTOP | WS_DISABLED, 0, 130, 502, 160, 28, ID_GIVE, g_font);
         child(L"BUTTON", TR(L"閉じる", L"Close"), WS_TABSTOP, 0, 340, 502, 104, 28, IDCANCEL, g_font);
-        child(L"STATIC", TR(L"受け取るだけのプラグインです。ポートへは何も書きません。", L"Receive only. Nothing is written to the port."), 0, 0, 16, 540, 428, 20, 0, g_small);
+        child(L"STATIC", TR(L"ポートへは何も書きません。読むだけです。", L"Nothing is written to the port. It is only read."), 0, 0, 16, 540, 428, 20, 0, g_small);
         set_state(ST_CLOSED);
         list_ports();
         set_status(TR(L"Uno の COM ポートを選んで「つなぐ」を押してください。\r\nダンパー（吸い出し機）のポートは選ばないでください。", L"Choose the Uno's COM port and press Connect.\r\nDo not choose your dumper's port."));
@@ -328,6 +364,7 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
             break;
         case ID_REFRESH: list_ports(); break;
         case ID_SAVE: save_mail(); break;
+        case ID_GIVE: give_mail(); break;
         case IDCANCEL: DestroyWindow(hw); break;
         }
         return 0;
@@ -342,12 +379,13 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
 }
 
 /* 窓を開き、閉じるまで戻らない */
-static int run(HWND parent, int dumperNo) {
+static int run(HWND parent, int dumperNo, int32_t (*send)(const uint8_t *, uint32_t)) {
     if (G.hw) return TOOL_E_WINDOW;                            /* もう開いている */
     int lastPort = G.portNo;
     memset(&G, 0, sizeof G);
     G.portNo = lastPort == dumperNo ? 0 : lastPort;
     G.dumperNo = dumperNo;
+    G.send = send;
     g_face = CreateSolidBrush(RGB(245, 246, 248)); g_white = CreateSolidBrush(RGB(255, 255, 255));
     g_track = CreateSolidBrush(RGB(218, 222, 228)); g_green = CreateSolidBrush(RGB(120, 190, 60)); g_yellow = CreateSolidBrush(RGB(232, 190, 60));
     g_mid = CreateSolidBrush(RGB(196, 214, 178)); g_needle = CreateSolidBrush(RGB(30, 40, 55));
@@ -404,9 +442,11 @@ __declspec(dllexport) const ToolInfo *tool_info(void) {
 
 __declspec(dllexport) int32_t tool_open(const ToolHost *h);
 __declspec(dllexport) int32_t tool_open(const ToolHost *h) {
-    if (!h || h->structSize < sizeof(ToolHost)) return TOOL_E_PARAM;
+    if (!h || h->structSize < offsetof(ToolHost, send_kiss_mail_letter)) return TOOL_E_PARAM;
     g_en = h->language == TOOL_LANG_EN;
-    return run((HWND)h->window, com_number(h->dumperPort));
+    /* 前の本体には、手紙を渡す口がない。そのときはボタンを出さない */
+    int has = h->structSize >= offsetof(ToolHost, send_kiss_mail_letter) + sizeof h->send_kiss_mail_letter;
+    return run((HWND)h->window, com_number(h->dumperPort), has ? h->send_kiss_mail_letter : 0);
 }
 
 /* 本体が終わるとき、別のスレッドから呼ばれる。待たずに戻る */
@@ -421,5 +461,5 @@ __declspec(dllexport) void CALLBACK HotaruOpen(HWND parent, HINSTANCE inst, char
 __declspec(dllexport) void CALLBACK HotaruOpen(HWND parent, HINSTANCE inst, char *cmd, int show) {
     (void)inst; (void)show;
     g_en = cmd && cmd[0] == 'e' && cmd[1] == 'n';
-    run(parent, 0);
+    run(parent, 0, 0);
 }
