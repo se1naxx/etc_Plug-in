@@ -135,8 +135,8 @@ The button only appears when Hotaru is opened from a MusashiGB version that supp
 ## 7. What has been tested (2026-12-23)
 
 - An original Game Boy with Robot Ponkottsu: one letter received and saved, with window 0.2.2 and Uno sketch 0.3.2. An earlier prototype sketch on the same circuit also succeeded once
-- Letters in Japanese have only been tested with the game running inside MusashiGB
-- Not tested yet: working distance, failure rate, the English display, the button that gives a letter to the game (Windows), other games, and the Game Boy Color
+- With window 0.3.0, letters in English and hiragana were received and then given to Robot Ponkottsu running inside MusashiGB (Windows, twice)
+- Not tested yet: working distance, failure rate, the English display, other games, and the Game Boy Color
 
 ## Files
 
