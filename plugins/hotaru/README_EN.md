@@ -8,10 +8,9 @@ It belongs to the MusashiGB family. The hardware side (the circuit and the Uno s
 > This is a development version (0.5.0). To talk to a real Game Boy, you need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
-![The Hotaru window with a letter (Japanese display)](images/window.png)
+![The Hotaru window](images/window_en.png)
 
-The window follows the language setting of MusashiGB. The picture shows the Japanese display:
-つなぐ (Connect), 切る (Disconnect), 一覧を更新 (Refresh), つながり具合 (Connection), 聞く (Hearing), 届く (Reaching), 光 (Light), 手紙 (Letter), 保存... (Save...), 閉じる (Close). The message at the top, 手紙が届きました！, means "A letter has arrived!"
+The window follows the language setting of MusashiGB.
 
 ## What it can and cannot do
 
@@ -118,7 +117,7 @@ To check the circuit, see [the MusashiIR manual](https://github.com/se1naxx/Musa
 - With window 0.3.0, letters in English and hiragana were received and then given to Robot Ponkottsu running inside MusashiGB (Windows, twice)
 - A letter with a title and eight lines was also sent to an original Game Boy, with every line break intact (window 0.4.0)
 - A letter written in Robot Ponkottsu inside MusashiGB was taken into the window and sent on to an original Game Boy (window 0.5.0, Windows, once)
-- Not tested yet: working distance, failure rate, the English display, other games, and the Game Boy Color
+- Not tested yet: working distance, failure rate, other games, and the Game Boy Color
 
 ## Files
 
