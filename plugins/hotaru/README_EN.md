@@ -87,7 +87,7 @@ If the transfer is cut off, the game is put back as it was. Sending a letter doe
 | What you see | What to check |
 |---|---|
 | COM… is only for your dumper | Choose the Uno's port. Hotaru does not open the dumper's port |
-| Hachi (the Uno) was not found | Nothing was written, so no harm is done. Check the COM number, the wiring, and that `Hachi.ino` is on the Uno |
+| Hotaru was not found | Nothing was written, so no harm is done. Check the COM number, the wiring, and that `Hachi.ino` is on the Uno |
 | Cannot open COM | Close the Serial Monitor and any other program using the port |
 | It keeps waiting and nothing changes | Press a button on a TV remote pointed at the black part. "Light seen" means the circuit works. If nothing appears, check the legs and wires |
 | Light seen, but not a letter | Normal for a remote. For the game, change the angle or distance |

@@ -184,7 +184,7 @@ static void connect_port(void) {
     hotaru_init(&G.h);
     G.portNo = n; G.openedAt = GetTickCount64(); G.meterAt = 0; G.busy = 0; G.blindAt = 0;
     set_state(ST_ASKING);
-    set_status(TR(L"相手がハチ（Uno）か確かめています…（まだ何も書きません）", L"Checking that this is Hachi (the Uno)... Nothing is written yet."));
+    set_status(TR(L"相手がホタルか確かめています…（まだ何も書きません）", L"Checking that this is Hotaru... Nothing is written yet."));
 }
 
 static void waiting(void) {
@@ -361,8 +361,8 @@ static void tick(void) {
         set_status(TR(L"Uno から結果が来ませんでした。\r\nゲームの画面で、届いたか見てください。", L"The Uno did not report a result.\r\nCheck the game screen to see whether it arrived."));
     }
     if (G.state == ST_ASKING && now - G.openedAt > HELLO_WAIT_MS) {
-        disconnect(TR(L"ハチ（Uno）が見つかりません。何も書いていません。\r\nポートの番号、配線、Uno のプログラムを確かめてください。",
-                      L"Hachi (the Uno) was not found. Nothing was written.\r\nCheck the port, the wiring and that Hachi.ino is on the Uno."));
+        disconnect(TR(L"ホタルが見つかりません。何も書いていません。\r\nポートの番号、配線、Uno のプログラム（ハチ）を確かめてください。",
+                      L"Hotaru was not found. Nothing was written.\r\nCheck the port, the wiring and the Uno sketch (Hachi)."));
         return;
     }
     if (G.po.state != HP_IDLE) G.blindAt = 0;
