@@ -8,7 +8,7 @@ It belongs to the MusashiGB family. The hardware side (the circuit and the Uno s
 **A game running inside an emulator and a real Game Boy exchanged KISS MAIL letters, linked by a homemade infrared circuit** (December 23, 2026, with an original Game Boy and Robot Ponkottsu).
 As far as we could find, nobody else has shown this.
 
-> This is a development version (0.5.3). To talk to a real Game Boy, you need to build a small circuit yourself.
+> This is a development version (0.5.4). To talk to a real Game Boy, you need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
 ![The Hotaru window](images/window_en.png)
@@ -35,7 +35,7 @@ The only game tested so far is **Robot Ponkottsu (Sun version, Japanese)**, on a
 
 | Hotaru | Hachi (Uno) | What works |
 |---|---|---|
-| **0.4.0 or later** | **0.4.0** | Receiving and sending letters |
+| **0.4.0 or later** | **0.4.0, 0.5.0** | Receiving and sending letters |
 | 0.2.0 or later | 0.3.x | Receiving letters |
 
 Without Hachi you can still write a letter in the window and give it to a game inside MusashiGB.
@@ -127,7 +127,8 @@ To check the circuit, see [the MusashiIR manual](https://github.com/se1naxx/Musa
 - A letter with a title and eight lines was also sent to an original Game Boy, with every line break intact (window 0.4.0)
 - A letter written in Robot Ponkottsu inside MusashiGB was taken into the window and sent on to an original Game Boy (window 0.5.0, Windows, once)
 - December 24, 2026, window 0.5.3: automatic connection to the last port, and Cancel (Windows)
-- The same day, with the Robot Ponkottsu cartridge in a **Game Boy Color**, a letter was sent and another received (window 0.5.3, once each, with a 0.5.0 test version of the Uno sketch)
+- The same day, with the Robot Ponkottsu cartridge in a **Game Boy Color**, a letter was sent and another received (window 0.5.3, once each, with Uno sketch 0.5.0)
+- 0.5.4 only changes the guidance text and the width of the COM port list (no "Too bright" while every signal is being read)
 - Not tested yet: working distance, failure rate, letters in other games, and letters over the Game Boy Color's own infrared port
 
 ## Files
