@@ -12,7 +12,7 @@ The next day, **Pokemon Pinball high scores were exchanged in both directions** 
 
 Other emulators already link two emulated games by infrared. When we searched on December 24, 2026, we found no example of an emulated game linked with a real Game Boy. If you know of one, please tell us.
 
-**The schematic and the Arduino code are all public. Everyone, please use them!**
+**The schematic and the Arduino code are all public. Feel free to use them!**
 [MusashiIR](https://github.com/se1naxx/MusashiIR) has the parts list, the wiring diagram, `Hachi.ino` and notes on the infrared protocols. It is under the MIT License, so you are welcome to use it in your own programs and emulators.
 
 > This is a development version (0.6.1). To talk to a real Game Boy, you need to build a small circuit yourself.
