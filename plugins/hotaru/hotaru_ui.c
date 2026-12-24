@@ -10,8 +10,8 @@
 #include "hotaru_proto.h"
 #include "../../include/tool_plugin.h"
 
-#define VERSION_A "0.5.2"
-#define VERSION_W L"0.5.2"
+#define VERSION_A "0.5.3"
+#define VERSION_W L"0.5.3"
 
 static int g_en;
 #define TR(ja, en) (g_en ? (en) : (ja))
@@ -27,7 +27,7 @@ void *memcpy(void *d, const void *s, size_t n) { uint8_t *p = d; const uint8_t *
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-enum { ID_PORT = 101, ID_CONNECT, ID_REFRESH, ID_SAVE, ID_GIVE, ID_POST, ID_TAKE, ID_BODY, ID_CLOSE, ID_TIMER };
+enum { ID_PORT = 101, ID_CONNECT, ID_REFRESH, ID_SAVE, ID_GIVE, ID_POST, ID_TAKE, ID_BODY, ID_CLOSE, ID_AUTO, ID_TIMER };
 enum { ST_CLOSED, ST_ASKING, ST_READY };
 #define BLIND_MS      10000u    /* [仮] つないでから光がまったく来ない時に、リモコンで試す案内を出すまで */
 #define POST_QUIET_MS 15000u   /* [仮] 送る会話はふつう 1 秒。呼びなおしを入れても、これより短い */
@@ -39,7 +39,7 @@ enum { ST_CLOSED, ST_ASKING, ST_READY };
 #define LIGHT_BAND    20       /* [仮] まんなかから、ここまでを「いい感じ」とする。実機では 74us で送れた。90us では通りにくかった */
 
 static struct {
-    HWND hw, port, connect, refresh, status, title, body, save, give, post;
+    HWND hw, port, autoBox, connect, refresh, status, title, body, save, give, post;
     int state, portNo;
     int dumperNo;              /* 本体が教えてくれた、吸い出し機のポート。0 = 分からない */
     uint64_t openedAt, meterAt, postAt;
@@ -111,6 +111,56 @@ static void paint(HWND hw) {
 }
 
 static int g_okNo;             /* 前に「HOTARU」と名乗ったポート。0 = まだない */
+static int g_auto = 1;         /* 1 = 窓を開いたら、g_okNo に自動でつなぐ */
+
+/* 覚え書き。DLL と同じフォルダの hotaru.ini に、名乗ったポートの番号と製品名、自動でつなぐかを置く。
+ * 書けない場所なら、覚えないだけで、ほかは同じに動く */
+static WCHAR g_ini[300], g_okName[96];
+
+static int same_text(const WCHAR *a, const WCHAR *b) {
+    while (*a && *a == *b) { a++; b++; }
+    return *a == *b;
+}
+
+static void ini_load(void) {
+    int n = (int)GetModuleFileNameW(g_inst, g_ini, 280), k = n;
+    g_ini[k = n > 0 && n < 280 ? n : 0] = 0;
+    while (k > 0 && g_ini[k - 1] != '\\') k--;
+    if (!k) { g_ini[0] = 0; return; }
+    const WCHAR *f = L"hotaru.ini";
+    for (int i = 0; i < 11; i++) g_ini[k + i] = f[i];
+    int port = (int)GetPrivateProfileIntW(L"hotaru", L"port", 0, g_ini);
+    g_okNo = port >= 1 && port <= 99 ? port : 0;
+    g_auto = GetPrivateProfileIntW(L"hotaru", L"auto", 1, g_ini) != 0;
+    GetPrivateProfileStringW(L"hotaru", L"name", L"", g_okName, 96, g_ini);
+}
+
+static void ini_save(void) {
+    WCHAR t[16];
+    if (!g_ini[0]) return;
+    wsprintfW(t, L"%d", g_okNo);
+    WritePrivateProfileStringW(L"hotaru", L"port", t, g_ini);
+    WritePrivateProfileStringW(L"hotaru", L"name", g_okName, g_ini);
+    WritePrivateProfileStringW(L"hotaru", L"auto", g_auto ? L"1" : L"0", g_ini);
+}
+
+/* 相手が HOTARU と名乗った時だけ呼ぶ */
+static void remember_port(void) {
+    WCHAR name[96];
+    hotaru_port_name(G.portNo, name, 96);
+    if (g_okNo == G.portNo && same_text(name, g_okName)) return;
+    g_okNo = G.portNo;
+    for (int i = 0; i < 96; i++) g_okName[i] = name[i];
+    ini_save();
+}
+
+/* 自動で開いてよいのは、前に名乗ったポートだけ。吸い出し機のポートや、別の製品に変わったポートは開かない */
+static int auto_port(void) {
+    WCHAR name[96];
+    if (!g_auto || !g_okNo || g_okNo == G.dumperNo || !hotaru_port_exists(g_okNo)) return 0;
+    hotaru_port_name(g_okNo, name, 96);
+    return same_text(name, g_okName) ? g_okNo : 0;
+}
 
 /* 番号を先に書く。箱がせまくても、番号は見える */
 static void list_ports(void) {
@@ -121,7 +171,7 @@ static void list_ports(void) {
         if (!hotaru_port_exists(n)) continue;
         hotaru_port_name(n, name, 96);
         wsprintfW(t, name[0] ? L"COM%d — %s%s" : L"COM%d%s%s", n, name,
-                  n == G.dumperNo ? TR(L"（吸い出し機）", L" (dumper)") : n == g_okNo ? TR(L"（前回）", L" (last used)") : L"");
+                  n == G.dumperNo ? TR(L"（吸い出し機）", L" (dumper)") : n == g_okNo ? TR(L"（ホタル）", L" (Hotaru)") : L"");
         LRESULT i = SendMessageW(G.port, CB_ADDSTRING, 0, (LPARAM)t);
         if (i < 0) continue;
         SendMessageW(G.port, CB_SETITEMDATA, (WPARAM)i, n);
@@ -151,8 +201,6 @@ static void post_line(void) {
 static void set_state(int st) {
     G.state = st;
     SetWindowTextW(G.connect, st == ST_CLOSED ? TR(L"つなぐ", L"Connect") : TR(L"切る", L"Disconnect"));
-    EnableWindow(G.port, st == ST_CLOSED);
-    EnableWindow(G.refresh, st == ST_CLOSED);
 }
 
 static void disconnect(const WCHAR *why) {
@@ -189,6 +237,21 @@ static void connect_port(void) {
     G.portNo = n; G.openedAt = GetTickCount64(); G.meterAt = 0; G.busy = 0; G.blindAt = 0;
     set_state(ST_ASKING);
     set_status(TR(L"相手がホタルか確かめています…（まだ何も書きません）", L"Checking that this is Hotaru... Nothing is written yet."));
+}
+
+/* つないだまま、別の COM を選んだ時（ホタルを 2 つ持っている人など）。
+ * 矢印キーで動かしただけでも来るので、切るだけにして、開くのは「つなぐ」を押した時だけ */
+static void pick_port(void) {
+    LRESULT i = SendMessageW(G.port, CB_GETCURSEL, 0, 0);
+    if (G.state == ST_CLOSED || i < 0) return;
+    int n = (int)SendMessageW(G.port, CB_GETITEMDATA, (WPARAM)i, 0);
+    if (n == G.portNo) return;
+    if (G.busy || G.po.state != HP_IDLE) {                 /* 会話の途中では変えない */
+        for (LRESULT k = 0; k < 99; k++)
+            if ((int)SendMessageW(G.port, CB_GETITEMDATA, (WPARAM)k, 0) == G.portNo) { SendMessageW(G.port, CB_SETCURSEL, (WPARAM)k, 0); break; }
+        return;
+    }
+    disconnect(TR(L"前の COM を切りました。\r\n選んだ COM につなぐには「つなぐ」を押してください。", L"Disconnected the previous port.\r\nPress Connect to use the port you chose."));
 }
 
 static void waiting(void) {
@@ -320,7 +383,7 @@ static void tick(void) {
             switch (hotaru_feed(&G.h, b[i])) {
             case HT_HELLO:
                 if (G.h.hello < 0) { disconnect(TR(L"Uno のプログラムの版が合いません。ハチ（Hachi.ino）を新しくしてください。", L"The Uno sketch version does not match. Please update Hachi.ino.")); return; }
-                if (G.state == ST_ASKING) { g_okNo = G.portNo; set_state(ST_READY); waiting(); G.blindAt = GetTickCount64(); }
+                if (G.state == ST_ASKING) { remember_port(); set_state(ST_READY); waiting(); G.blindAt = GetTickCount64(); }
                 break;
             case HT_METER:
                 G.blindAt = 0;
@@ -497,7 +560,7 @@ static HWND child(const WCHAR *cls, const WCHAR *text, DWORD style, DWORD ex, in
 
 static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
-    case WM_CREATE:
+    case WM_CREATE: {
         G.hw = hw;
         child(L"STATIC", TR(L"COM ポート", L"COM port"), 0, 0, 16, 18, 84, 22, 0, g_font);
         G.port = child(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 0, 100, 14, 120, 240, ID_PORT, g_font);
@@ -506,6 +569,8 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
         G.refresh = child(L"BUTTON", TR(L"一覧を更新", L"Refresh"), WS_TABSTOP, 0, 340, 13, 104, 28, ID_REFRESH, g_font);
         G.status = child(L"STATIC", L"", 0, 0, 16, 50, 428, 64, 0, g_font);
         child(L"STATIC", TR(L"つながり具合", L"Connection"), 0, 0, 16, 120, 200, 22, 0, g_bold);
+        G.autoBox = child(L"BUTTON", TR(L"開いたら自動でつなぐ", L"Connect automatically"), BS_AUTOCHECKBOX | WS_TABSTOP, 0, 250, 118, 194, 24, ID_AUTO, g_font);
+        SendMessageW(G.autoBox, BM_SETCHECK, (WPARAM)g_auto, 0);
         child(L"STATIC", TR(L"手紙", L"Letter"), 0, 0, 16, 236, 200, 22, 0, g_bold);
         G.title = child(L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, 16, 260, 428, 30, 0, g_mail);
         G.body = child(L"EDIT", L"", ES_MULTILINE | ES_WANTRETURN | WS_TABSTOP, WS_EX_CLIENTEDGE, 16, 296, 428, 196, ID_BODY, g_mail);
@@ -518,10 +583,14 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
         SendMessageW(G.title, EM_LIMITTEXT, 40, 0); SendMessageW(G.body, EM_LIMITTEXT, 400, 0);
         child(L"STATIC", TR(L"Uno へ書くのは「実機に送る」を押した時だけです。", L"Writes to the Uno only when you press Send to GB."), 0, 0, 16, G.host ? 576 : 540, 428, 20, 0, g_small);
         set_state(ST_CLOSED);
+        int ok = auto_port();
+        if (ok) G.portNo = ok;
         list_ports();
         set_status(TR(L"Uno の COM ポートを選んで「つなぐ」を押してください。\r\n吸い出し機のポートは選ばないでください。", L"Choose the Uno's COM port and press Connect.\r\nDo not choose your dumper's port."));
+        if (ok) connect_port();
         SetTimer(hw, ID_TIMER, 30, 0);
         return 0;
+    }
     case WM_TIMER: tick(); return 0;
     case WM_PAINT: paint(hw); return 0;
     case WM_CTLCOLORSTATIC: {
@@ -536,6 +605,8 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
             else disconnect(TR(L"切りました。", L"Disconnected."));
             break;
         case ID_REFRESH: list_ports(); break;
+        case ID_PORT: if (HIWORD(w) == CBN_SELCHANGE) pick_port(); break;
+        case ID_AUTO: g_auto = SendMessageW(G.autoBox, BM_GETCHECK, 0, 0) == 1; ini_save(); break;
         case ID_SAVE: save_mail(); break;
         case ID_GIVE: give_mail(); break;
         case ID_TAKE: take_mail(); break;
@@ -565,6 +636,7 @@ static int run(HWND parent, int host, int dumperNo, int32_t (*send)(const uint8_
     G.host = host;
     G.send = send;
     G.take = take;
+    ini_load();
     g_face = CreateSolidBrush(RGB(245, 246, 248));
     g_track = CreateSolidBrush(RGB(218, 222, 228)); g_green = CreateSolidBrush(RGB(120, 190, 60)); g_yellow = CreateSolidBrush(RGB(232, 190, 60));
     g_mid = CreateSolidBrush(RGB(196, 214, 178)); g_needle = CreateSolidBrush(RGB(30, 40, 55));
