@@ -62,7 +62,7 @@ MusashiGB の配布物には、本体（exe）とコア（`gb.dll`）だけが�
 3. 出てきた `plugins` フォルダを、MusashiGB のフォルダに上書きします。同じ名前の DLL だけが新しくなり、ほかのファイル（`gb.dll` やセーブ）は消えません。
 4. MusashiGB を起動して、「プラグイン」→「プラグイン情報」に `cart_mbc7.dll` と `dumper_musashi.dll` が出ていれば完了です（古い `dumper_cheapdumperjp.dll` が残っていたら消してください）。
 
-くわしくは、zip の中の `README_etc_Plug-in.txt` を読んでください。
+くわしい使い方は、上の表のそれぞれの説明書にあります。
 
 ## プラグインを作りたい人へ
 
