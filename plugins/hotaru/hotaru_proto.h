@@ -13,7 +13,7 @@
 #define HOTARU_ROWS     8     /* 本文の行 */
 #define HOTARU_PROTO    1     /* 話し方の版 */
 
-enum { HT_NONE, HT_HELLO, HT_METER, HT_LIGHT, HT_GO, HT_DATA, HT_RESULT, HT_CAP, HT_ACK, HT_SENT, HT_TRADED };
+enum { HT_NONE, HT_HELLO, HT_METER, HT_LIGHT, HT_GO, HT_DATA, HT_RESULT, HT_CAP, HT_ACK, HT_SENT, HT_TRADED, HT_AGAIN };
 
 typedef struct {
     char     line[96];
@@ -37,6 +37,7 @@ typedef struct {
     /* ピンボールの点のこうかん（ハチ 0.6.0 から） */
     int      canTrade;         /* 1 = このハチは、点をこうかんできる */
     int      traded;           /* 結果（HQ_*） */
+    int      way;              /* ハチが使う光の長さの番号（@U = 次に試す、@W = うまくいった）。-1 = まだない */
     uint32_t bad;              /* 壊れていて捨てた行の数 */
 } Hotaru;
 

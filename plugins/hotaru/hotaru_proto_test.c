@@ -119,6 +119,7 @@ int main(void) {
     k0 = hotaru_post_next(&q, now, l); OK(lines == 10 && k0 == 6 && l[1] == 'P');
     hotaru_post_ack(&q, 200); OK(q.state == HP_START); hotaru_post_ack(&q, 202); OK(q.state == HP_RUN);
     data(0, -1); OK(hotaru_have(&h, PIN_SIZE)); hotaru_clear(&h); OK(!hotaru_have(&h, 1)); data(0, 16); OK(hotaru_have(&h, 16) && !hotaru_have(&h, 17));
+    OK(say("U,2") == HT_AGAIN && h.way == 2 && say("W,3") == HT_CAP && h.way == 3);
     OK(say("Q,5") == HT_TRADED && h.traded == HQ_UNSURE && say("Q") == HT_NONE);
     /* ---- ゲームの表 ---- */
     uint8_t hd[80] = { 0 }; uint16_t nm[48];

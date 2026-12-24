@@ -12,8 +12,8 @@
 #include "hotaru_games.h"
 #include "../../include/tool_plugin.h"
 
-#define VERSION_A "0.6.0"
-#define VERSION_W L"0.6.0"
+#define VERSION_A "0.6.1"
+#define VERSION_W L"0.6.1"
 
 static int g_en;
 #define TR(ja, en) (g_en ? (en) : (ja))
@@ -531,7 +531,10 @@ static void on_talked(int32_t code) {
         G.xs = XS_IDLE;
         trade_button();
         if (code == TOOL_TALK_COMMIT) {
-            show_scores(TR(L"実機から届いた点", L"Scores from the real game"), G.h.mail);
+            WCHAR t[80];
+            if (G.h.way >= 0 && !G.unsure) wsprintfW(t, TR(L"実機から届いた点（光の長さ：%d 番）", L"Scores from the real game (light length %d)"), G.h.way);
+            else wsprintfW(t, L"%s", TR(L"実機から届いた点", L"Scores from the real game"));
+            show_scores(t, G.h.mail);
             set_status(G.unsure ? TR(L"MusashiGB に実機の点が入りました。\r\n実機の返事が読めなかったので、実機のハイスコアも見てください。入っていなければ、もう一度こうかんできます。",
                                      L"MusashiGB has the scores of the real game.\r\nIts last answer could not be read, so check the high scores there too. You can exchange again if needed.")
                                 : TR(L"点をこうかんしました！\r\n両方のハイスコアを見てください。", L"The scores were exchanged!\r\nLook at the high scores on both sides."));
@@ -564,7 +567,7 @@ static void on_traded(void) {
 
 /* 実機を待つ間の、つながり具合の言葉 */
 static void trade_meter(void) {
-    if (G.h.heard == 25 && G.h.reached == 25) return;
+    if (G.h.heard == 25 && G.h.reached == 25) return;          /* すぐあとに、結果か「もう一度」が来る */
     if (!G.h.reached) set_status(TR(L"実機の合図は見えましたが、こちらの返事が届いていません。\r\nLED のほうへ寄せて、もう一度「そうしん」を選んでください。", L"The real game's call is visible, but our answer does not reach it.\r\nMove it toward the LED and choose そうしん (Send) again."));
     else set_status(TR(L"光が途中で欠けました。実機の点は変わっていません。\r\n向きを少し変えて、もう一度「そうしん」を選んでください。", L"Part of the light was lost. The real game's scores were not changed.\r\nChange the angle a little and choose そうしん (Send) again."));
 }
@@ -674,6 +677,9 @@ static void tick(void) {
             case HT_TRADED:
                 on_traded();
                 break;
+            case HT_AGAIN:
+                if (G.xs == XS_REAL) set_status(TR(L"実機の点は受け取れました。渡すほうが届いたか分かりません。\r\n実機に「失敗」と出たら、もう一度「そうしん」を選んでください（光の長さを変えて試します）。", L"We have the real game's scores, but cannot tell whether ours arrived.\r\nIf the real game shows a failure, choose そうしん (Send) again. Another light length will be tried."));
+                break;
             case HT_GO:
                 G.busy = 1;
                 G.postAt = GetTickCount64();
@@ -709,7 +715,7 @@ static void tick(void) {
         set_status(TR(L"まだ光が 1 つも見えていません。テレビのリモコンを黒い部品に向けて、ボタンを押してみてください。それでも変わらなければ、部品の足と線を見てください。",
                       L"No light seen yet. Point a TV remote at the black part and press a button. If nothing changes, check its legs and wires."));
     }
-    if (G.meterAt && !G.busy && now - G.meterAt > 3000) {      /* 光が離れた */
+    if (G.meterAt && !G.busy && G.xs != XS_REAL && now - G.meterAt > 3000) {      /* 光が離れた */
         G.meterAt = 0; G.h.heard = G.h.reached = G.h.light = 0;
         InvalidateRect(G.hw, &METER, 0);
     }

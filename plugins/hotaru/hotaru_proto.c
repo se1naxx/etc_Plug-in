@@ -36,7 +36,7 @@ void hotaru_init(Hotaru *h) {
 
 void hotaru_clear(Hotaru *h) {
     for (int i = 0; i < HOTARU_MAIL; i++) h->mail[i] = h->have[i] = 0;
-    h->complete = 0; h->count = 0;
+    h->complete = 0; h->count = 0; h->way = -1;
 }
 
 int hotaru_have(const Hotaru *h, int n) {
@@ -120,10 +120,11 @@ static int on_line(Hotaru *h) {
         if (!take(&p, ",SEND,1") || *p) return HT_NONE;
         h->canSend = 1;
         return HT_CAP;
-    case 'K': case 'E': case 'Q': {
+    case 'K': case 'E': case 'Q': case 'U': case 'W': {
         int v = num(&p);
         if (v < 0 || *p) return HT_NONE;
         if (kind == 'K') { h->ack = v; return HT_ACK; }
+        if (kind == 'U' || kind == 'W') { h->way = v; return kind == 'U' ? HT_AGAIN : HT_CAP; }
         if (kind == 'Q') { h->traded = v; return HT_TRADED; }
         h->sent = v;
         return HT_SENT;
