@@ -108,13 +108,13 @@ The copyright holder does not consent to, and does not authorize, using the cont
 - **CheapDumperJP のファームウェア**（吸い出し機の中のプログラム）は、このリポジトリには入っていません。ファームウェアのライセンスは GPL-3.0 です。このプラグインは、ファームウェアと USB の通信で話すだけで、ファームウェアのコードは含んでいません。
 - **安全について：** プラグインは MusashiGB の中で、本体と同じ権限で動くプログラムです。信頼できる配布元の DLL だけを入れてください。
 
----
-
-<a id="english"></a>
-
 ## 商標について
 
 ゲームボーイ（GAME BOY）は任天堂株式会社の登録商標です。本プロジェクトは個人が作ったもので、任天堂株式会社とは無関係であり、同社の公認・推薦を受けたものではありません。
+
+---
+
+<a id="english"></a>
 
 # etc_Plug-in: official plugins for MusashiGB
 
