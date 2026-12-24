@@ -15,6 +15,17 @@ As far as we could find, nobody else has shown this.
 
 The window follows the language setting of MusashiGB.
 
+## Videos (Hotaru 0.5.3)
+
+![A letter received on a real Game Boy Color (Hotaru 0.5.3)](docs/media/hotaru-0.5.3-cgb.jpg)
+
+A letter received on a real Game Boy Color (Hotaru 0.5.3).
+
+- [Giving a letter from Hotaru to a game inside MusashiGB (13 seconds, no audio)](docs/media/hotaru-0.5.3-to-game.mp4)
+- [Taking a letter from a game inside MusashiGB and sending it to a real Game Boy (62 seconds, no audio)](docs/media/hotaru-0.5.3-to-real-gb.mp4)
+
+The videos and photo are kept in `docs/media`. No ROMs are included. All rights to the games belong to their respective owners. They are placed so they can be removed immediately if asked.
+
 ## What it can and cannot do
 
 | It can | It cannot yet |
