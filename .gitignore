@@ -6,6 +6,9 @@ dist/
 *.o
 *.so
 *.exe
+# Python の作業ファイル / Python cache
+__pycache__/
+*.pyc
 # ROM・セーブ・ログは載せない / never commit ROMs, saves or logs
 *.gb
 *.gbc
