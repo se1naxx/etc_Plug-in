@@ -11,7 +11,7 @@ MusashiGB 0.8.1 以降用（cart API v1）
 
 ■ 入れ方
   1. cart_mbc7.dll を、MusashiGB の plugins フォルダにコピーします（gb.dll と同じ場所）。
-     etc_Plug-in の zip を使う場合は、zip の README_etc_Plug-in.txt の手順のとおりです。
+     etc_Plug-in の zip を使う場合は、[README](../../README.md) の手順のとおりです。
   2. MusashiGB を起動して、MBC7 の ROM を開きます。
   確かめ方：logs フォルダの記録に次の2行が出ていれば読み込まれています。
      cart extension: cart_mbc7.dll (API v1)
@@ -73,7 +73,7 @@ What it is
 
 Install
   Copy cart_mbc7.dll into MusashiGB's plugins folder (next to gb.dll), or follow
-  README_etc_Plug-in_EN.txt in the etc_Plug-in zip. Then open
+  the main README of etc_Plug-in. Then open
   an MBC7 ROM. The log shows "cart extension: cart_mbc7.dll (API v1)" and
   "cart: cart_mbc7.dll attached for type $22" when it is in use.
 
