@@ -12,3 +12,7 @@ QueryDosDeviceW
 GetCommState
 SetCommState
 SetCommTimeouts
+GetModuleFileNameW
+GetPrivateProfileIntW
+GetPrivateProfileStringW
+WritePrivateProfileStringW

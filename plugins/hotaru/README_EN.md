@@ -8,7 +8,7 @@ It belongs to the MusashiGB family. The hardware side (the circuit and the Uno s
 **A game running inside an emulator and a real Game Boy exchanged KISS MAIL letters, linked by a homemade infrared circuit** (December 23, 2026, with an original Game Boy and Robot Ponkottsu).
 As far as we could find, nobody else has shown this.
 
-> This is a development version (0.5.2). To talk to a real Game Boy, you need to build a small circuit yourself.
+> This is a development version (0.5.3). To talk to a real Game Boy, you need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
 ![The Hotaru window](images/window_en.png)
@@ -45,6 +45,9 @@ Without Hachi you can still write a letter in the window and give it to a game i
 1. Put `tool_hotaru.dll` in the `plugins` folder of MusashiGB
 2. Restart MusashiGB and open Hotaru from the Plugins menu
 3. Choose the Uno's COM port and press Connect. "Waiting for a letter" means it is ready
+   - From the second time on, Hotaru connects to the last working port when you open it (since 0.5.3)
+   - To stop this, clear "Connect automatically". To use another Uno, choose it from the list and press Connect
+   - Only a port that has introduced itself as Hotaru is opened automatically. The note is kept in `hotaru.ini` in the `plugins` folder
 4. On the Game Boy, open **GB KISS → KISS MAIL**, write a letter and choose **そうしんする (Send)**
 5. Point the **infrared window of the cartridge** at the black part and the LED
 6. Find the spot where Hearing and Reaching both show **25**. The Light needle is best in the **green center**

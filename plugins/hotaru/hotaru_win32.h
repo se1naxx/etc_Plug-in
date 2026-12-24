@@ -110,6 +110,11 @@ IMP HANDLE WINAPI SetupDiGetClassDevsW(const GUID *, const WCHAR *, HWND, DWORD)
 IMP BOOL WINAPI SetupDiEnumDeviceInfo(HANDLE, DWORD, SP_DEVINFO_DATA *);
 IMP BOOL WINAPI SetupDiGetDeviceRegistryPropertyW(HANDLE, SP_DEVINFO_DATA *, DWORD, DWORD *, BYTE *, DWORD, DWORD *);
 IMP BOOL WINAPI SetupDiDestroyDeviceInfoList(HANDLE);
+/* ホタルの覚え書き（plugins\\hotaru.ini） */
+IMP DWORD WINAPI GetModuleFileNameW(HINSTANCE, WCHAR *, DWORD);
+IMP UINT WINAPI GetPrivateProfileIntW(const WCHAR *, const WCHAR *, int, const WCHAR *);
+IMP DWORD WINAPI GetPrivateProfileStringW(const WCHAR *, const WCHAR *, const WCHAR *, WCHAR *, DWORD, const WCHAR *);
+IMP BOOL WINAPI WritePrivateProfileStringW(const WCHAR *, const WCHAR *, const WCHAR *, const WCHAR *);
 IMP BOOL WINAPI GetCommState(HANDLE, DCB *);
 IMP BOOL WINAPI SetCommState(HANDLE, DCB *);
 IMP BOOL WINAPI SetCommTimeouts(HANDLE, COMMTIMEOUTS *);
@@ -153,6 +158,10 @@ IMP BOOL WINAPI SetCommTimeouts(HANDLE, COMMTIMEOUTS *);
 #define IDYES 6
 #define EM_SETSEL 0x00B1
 #define EN_CHANGE 0x0300
+#define CBN_SELCHANGE 1
+#define BS_AUTOCHECKBOX 0x3u
+#define BM_GETCHECK 0x00F0
+#define BM_SETCHECK 0x00F1
 #define HIWORD(l) ((WORD)(((uint64_t)(l) >> 16) & 0xffff))
 #define EM_GETMODIFY 0x00B8
 #define EM_SETMODIFY 0x00B9
