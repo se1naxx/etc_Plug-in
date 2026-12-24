@@ -8,7 +8,7 @@ It belongs to the MusashiGB family. The hardware side (the circuit and the Uno s
 **A game running inside an emulator and a real Game Boy exchanged KISS MAIL letters, linked by a homemade infrared circuit** (December 23, 2026, with an original Game Boy and Robot Ponkottsu).
 As far as we could find, nobody else has shown this.
 
-> This is a development version (0.5.3). To talk to a real Game Boy, you need to build a small circuit yourself.
+> This is a development version (0.5.4). To talk to a real Game Boy, you need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
 ![The Hotaru window](images/window_en.png)
@@ -25,17 +25,17 @@ The window follows the language setting of MusashiGB.
 | Give the letter in the window to a game running inside MusashiGB (since 0.3.0) | |
 | Take a letter written in a game inside MusashiGB (since 0.5.0) | |
 
-The only game tested so far is **Robot Ponkottsu (Sun version, Japanese)**, on an original Game Boy (DMG).
+The only game tested so far is **Robot Ponkottsu (Sun version, Japanese)**, on an original Game Boy (DMG) and a Game Boy Color. Both use the infrared port on the **cartridge**.
 
 ## 1. What you need
 
-- A Windows PC and a MusashiGB version that lists Hotaru in the Plugins menu (newer than 0.9.0a)
+- A Windows PC and a MusashiGB version that lists Hotaru in the Plugins menu (the 0.9.0a download replaced on December 24, 2026, or later)
 - **[Hachi (MusashiIR)](https://github.com/se1naxx/MusashiIR)**, an infrared transceiver you build with an Arduino Uno. **The parts, schematic, photos and upload steps are in its own manual**
 - A real Game Boy and a cartridge with KISS MAIL. **Use ones you own**
 
 | Hotaru | Hachi (Uno) | What works |
 |---|---|---|
-| **0.4.0 or later** | **0.4.0** | Receiving and sending letters |
+| **0.4.0 or later** | **0.4.0, 0.5.0** | Receiving and sending letters |
 | 0.2.0 or later | 0.3.x | Receiving letters |
 
 Without Hachi you can still write a letter in the window and give it to a game inside MusashiGB.
@@ -93,6 +93,7 @@ If the transfer is cut off, the game is put back as it was. Sending a letter doe
 | What you see | What to check |
 |---|---|
 | COM… is only for your dumper | Choose the Uno's port. Hotaru does not open the dumper's port |
+| You swap the Uno and your dumper on the same USB socket | They may get the same COM number. Close Hotaru before dumping. Hotaru cannot open a number that MusashiGB remembers as your dumper; in that case, plug the Uno into another socket |
 | Two ports have the same product name | Uno clones and dumpers can use the same chip (CH340). Choose the one without "(dumper)". If unsure, unplug the Uno and press Refresh: the one that disappears is the Uno |
 | Hotaru was not found | Nothing was written, so no harm is done. Check the COM number, the wiring, and that `Hachi.ino` is on the Uno |
 | Cannot open COM | Close the Serial Monitor and any other program using the port |
@@ -125,7 +126,10 @@ To check the circuit, see [the MusashiIR manual](https://github.com/se1naxx/Musa
 - With window 0.3.0, letters in English and hiragana were received and then given to Robot Ponkottsu running inside MusashiGB (Windows, twice)
 - A letter with a title and eight lines was also sent to an original Game Boy, with every line break intact (window 0.4.0)
 - A letter written in Robot Ponkottsu inside MusashiGB was taken into the window and sent on to an original Game Boy (window 0.5.0, Windows, once)
-- Not tested yet: working distance, failure rate, other games, and the Game Boy Color
+- December 24, 2026, window 0.5.3: automatic connection to the last port, and Cancel (Windows)
+- The same day, with the Robot Ponkottsu cartridge in a **Game Boy Color**, a letter was sent and another received (window 0.5.3, once each, with Uno sketch 0.5.0)
+- 0.5.4 only changes the guidance text and the width of the COM port list (no "Too bright" while every signal is being read)
+- Not tested yet: working distance, failure rate, letters in other games, and letters over the Game Boy Color's own infrared port
 
 ## Files
 

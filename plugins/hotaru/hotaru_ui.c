@@ -10,8 +10,8 @@
 #include "hotaru_proto.h"
 #include "../../include/tool_plugin.h"
 
-#define VERSION_A "0.5.3"
-#define VERSION_W L"0.5.3"
+#define VERSION_A "0.5.4"
+#define VERSION_W L"0.5.4"
 
 static int g_en;
 #define TR(ja, en) (g_en ? (en) : (ja))
@@ -103,7 +103,7 @@ static void paint(HWND hw) {
         int x = x0 + w * (L > LIGHT_FULL ? LIGHT_FULL : L) / LIGHT_FULL;
         RECT n = { x - 3, 198, x + 3, 222 };
         FillRect(dc, &n, g_needle);
-        wsprintfW(t, L"%d %s", L, light_side() < 0 ? TR(L"弱い", L"Weak") : light_side() > 0 ? TR(L"まぶしい", L"Too bright") : TR(L"いい感じ", L"Good"));
+        wsprintfW(t, L"%d %s", L, light_side() < 0 ? TR(L"弱い", L"Weak") : light_side() > 0 && G.h.heard < 25 ? TR(L"まぶしい", L"Too bright") : TR(L"いい感じ", L"Good"));
         DrawTextW(dc, t, -1, &b, DT_VCENTER_SINGLE);
     }
     SelectObject(dc, old);
@@ -354,8 +354,9 @@ static void on_result(void) {
 
 /* 実機へ送っている間の、つながり具合の言葉 */
 static void post_meter(void) {
-    if (light_side() > 0) set_status(TR(L"光がまぶしすぎます。少し遠ざけてください。", L"The light is too bright. Move a little away."));
-    else if (G.h.heard == 25) set_status(TR(L"いい感じです。そのまま動かさないでください。", L"Good. Keep it still."));
+    /* 全部読めていれば、まぶしくても困らない（実機で 83〜86us でも送れた） */
+    if (G.h.heard == 25) set_status(TR(L"いい感じです。そのまま動かさないでください。", L"Good. Keep it still."));
+    else if (light_side() > 0) set_status(TR(L"光がまぶしすぎます。少し遠ざけてください。", L"The light is too bright. Move a little away."));
     else if (G.h.heard) set_status(TR(L"ゲームが答えています。両方が 25 になる場所を探してください。", L"The game answers. Find the spot where both bars reach 25."));
     else set_status(TR(L"実機を呼んでいます。\r\nゲームの KISS MAIL で「じゅしんする」を選び、赤外線の窓を近づけてください。", L"Calling the Game Boy.\r\nIn KISS MAIL, choose じゅしんする (Receive), then bring the infrared window close."));
 }
@@ -390,7 +391,7 @@ static void tick(void) {
                 G.meterAt = GetTickCount64();
                 InvalidateRect(G.hw, &METER, 0);
                 if (G.po.state != HP_IDLE) { G.postAt = G.meterAt; hotaru_post_listening(&G.po); if (G.po.state == HP_RUN) post_meter(); break; }
-                if (light_side() > 0) set_status(TR(L"光がまぶしすぎて、点めつが読みにくくなっています。\r\n少し遠ざけてください。", L"The light is too bright to read the blinking.\r\nMove a little away."));
+                if (light_side() > 0 && G.h.heard < 25) set_status(TR(L"光がまぶしすぎて、点めつが読みにくくなっています。\r\n少し遠ざけてください。", L"The light is too bright to read the blinking.\r\nMove a little away."));
                 else if (light_side() < 0 && G.h.heard < 25) set_status(TR(L"光が弱いです。もう少し近づけてください。", L"The light is weak. Move a little closer."));
                 else if (G.h.heard == 25 && G.h.reached == 25) set_status(TR(L"いい感じです。そのまま動かさないでください。", L"Good. Keep it still."));
                 else if (G.h.heard < 25) set_status(TR(L"ゲームの光が見えています。「聞く」が 25 になる場所を探してください。", L"The game's light is visible. Find the spot where Hearing reaches 25."));
@@ -563,10 +564,10 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
     case WM_CREATE: {
         G.hw = hw;
         child(L"STATIC", TR(L"COM ポート", L"COM port"), 0, 0, 16, 18, 84, 22, 0, g_font);
-        G.port = child(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 0, 100, 14, 120, 240, ID_PORT, g_font);
+        G.port = child(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 0, 100, 14, 160, 240, ID_PORT, g_font);
         SendMessageW(G.port, CB_SETDROPPEDWIDTH, 330, 0);      /* 開いた時は、製品名まで見えるように広げる */
-        G.connect = child(L"BUTTON", L"", BS_DEFPUSHBUTTON | WS_TABSTOP, 0, 230, 13, 104, 28, ID_CONNECT, g_bold);
-        G.refresh = child(L"BUTTON", TR(L"一覧を更新", L"Refresh"), WS_TABSTOP, 0, 340, 13, 104, 28, ID_REFRESH, g_font);
+        G.connect = child(L"BUTTON", L"", BS_DEFPUSHBUTTON | WS_TABSTOP, 0, 266, 13, 84, 28, ID_CONNECT, g_bold);
+        G.refresh = child(L"BUTTON", TR(L"一覧を更新", L"Refresh"), WS_TABSTOP, 0, 356, 13, 88, 28, ID_REFRESH, g_font);
         G.status = child(L"STATIC", L"", 0, 0, 16, 50, 428, 64, 0, g_font);
         child(L"STATIC", TR(L"つながり具合", L"Connection"), 0, 0, 16, 120, 200, 22, 0, g_bold);
         G.autoBox = child(L"BUTTON", TR(L"開いたら自動でつなぐ", L"Connect automatically"), BS_AUTOCHECKBOX | WS_TABSTOP, 0, 250, 118, 194, 24, ID_AUTO, g_font);
