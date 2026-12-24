@@ -16,3 +16,5 @@ GetModuleFileNameW
 GetPrivateProfileIntW
 GetPrivateProfileStringW
 WritePrivateProfileStringW
+CreateThread
+WaitForSingleObject

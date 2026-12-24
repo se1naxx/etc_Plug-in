@@ -1,17 +1,19 @@
 /* SPDX-License-Identifier: MIT
  * Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
  * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
-/* hotaru_ui.c — ホタル（Hotaru）の窓。MusashiIR プロジェクト、1 段目：実機の手紙を受け取って見せる。
+/* hotaru_ui.c — ホタル（Hotaru）の窓。MusashiIR プロジェクト。実機の手紙のやり取りと、ポケモンピンボールの点のこうかん。
  * 光の会話は全部 Uno がする。ここは COM ポートを読んで、窓に出すだけ。
  * 本体からは include/tool_plugin.h（道具プラグインの口 v1）で開く。
  * 本体なしで試す（Windows）：rundll32 tool_hotaru.dll,HotaruOpen      英語：rundll32 tool_hotaru.dll,HotaruOpen en */
 #include "hotaru_win32.h"
 #include "hotaru_port.h"
 #include "hotaru_proto.h"
+#include "hotaru_pinball.h"
+#include "hotaru_games.h"
 #include "../../include/tool_plugin.h"
 
-#define VERSION_A "0.5.4"
-#define VERSION_W L"0.5.4"
+#define VERSION_A "0.6.0"
+#define VERSION_W L"0.6.0"
 
 static int g_en;
 #define TR(ja, en) (g_en ? (en) : (ja))
@@ -27,19 +29,40 @@ void *memcpy(void *d, const void *s, size_t n) { uint8_t *p = d; const uint8_t *
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-enum { ID_PORT = 101, ID_CONNECT, ID_REFRESH, ID_SAVE, ID_GIVE, ID_POST, ID_TAKE, ID_BODY, ID_CLOSE, ID_AUTO, ID_TIMER };
+enum { ID_PORT = 101, ID_CONNECT, ID_REFRESH, ID_SAVE, ID_GIVE, ID_POST, ID_TAKE, ID_BODY, ID_CLOSE, ID_AUTO, ID_GAME, ID_TRADE, ID_TIMER };
+#define WM_TALKED     0x8001u   /* 本体との会話（別のスレッド）が終わった。w = 答え */
 enum { ST_CLOSED, ST_ASKING, ST_READY };
 #define BLIND_MS      10000u    /* [仮] つないでから光がまったく来ない時に、リモコンで試す案内を出すまで */
 #define POST_QUIET_MS 15000u   /* [仮] 送る会話はふつう 1 秒。呼びなおしを入れても、これより短い */
 #define HELLO_WAIT_MS 6000u    /* [仮] 名乗りを待つ長さ。Uno は最初の 1〜2 秒、起動の準備をしている */
+#define ARM_MS        60000u   /* [仮] ゲームの「そうしん」を待つ長さ。本体の上限と同じ */
+#define HOLD_MS       180000u  /* 実機を待つ間、ゲームを止めておく長さ。ハチは 170 秒であきらめる */
+#define GAMES_MAX     64
 /* 光のメーター。ゲームのいちばん短い間かくは 110us。光が 0 なら見えず、110 なら次の光とつながって読めない。
    だから、まんなかの 55 がいちばん余裕のある所になる（リコの案、2026-12-23） */
 #define LIGHT_FULL    110      /* [決] */
 #define LIGHT_MID     (LIGHT_FULL / 2)
 #define LIGHT_BAND    20       /* [仮] まんなかから、ここまでを「いい感じ」とする。実機では 74us で送れた。90us では通りにくかった */
 
+/* 点のこうかんの段 */
+enum { XS_IDLE, XS_ARM /* 中のゲームの「そうしん」を待つ */, XS_REAL /* 実機の「そうしん」を待つ */, XS_GIVE /* 中のゲームへ渡す */ };
+typedef struct { int kind, running; WCHAR name[48]; } Item;
+
 static struct {
     HWND hw, port, autoBox, connect, refresh, status, title, body, save, give, post;
+    HWND game, mailHead, takeBtn, head, red, blue, trade, note;
+    Item items[GAMES_MAX + 1];
+    int itemN, sel, picked;    /* picked = 1: 使う人が自分で選んだ。動いているゲームに合わせない */
+    uint64_t listAt;
+    int xs, asked, unsure;
+    uint32_t turn;             /* 何回目の会話か。やめた会話の答えが、あとから来ても使わない */
+    uint64_t realAt;           /* 実機を待ち始めた時刻 */
+    HANDLE thread;
+    ToolTalk tt;
+    PinTalk px;
+    int32_t (*talk)(const ToolTalk *);            /* 本体の口。0 = 本体が対応していない */
+    void (*cancel)(void);
+    int32_t (*games)(ToolGame *, int32_t, int32_t *);
     int state, portNo;
     int dumperNo;              /* 本体が教えてくれた、吸い出し機のポート。0 = 分からない */
     uint64_t openedAt, meterAt, postAt;
@@ -69,7 +92,7 @@ static void set_status(const WCHAR *s) {
 
 static int light_side(void) { return G.h.light < LIGHT_MID - LIGHT_BAND ? -1 : G.h.light > LIGHT_MID + LIGHT_BAND ? 1 : 0; }
 
-static const RECT METER = { 16, 142, 444, 232 };
+static const RECT METER = { 16, 176, 444, 266 };
 
 static void bar(HDC dc, int y, const WCHAR *name, int v) {
     WCHAR t[32];
@@ -87,21 +110,21 @@ static void paint(HWND hw) {
     HGDIOBJ old = SelectObject(dc, g_font);
     SetBkMode(dc, 1); SetTextColor(dc, RGB(30, 40, 55));
     FillRect(dc, &METER, g_face);
-    bar(dc, 142, TR(L"聞く", L"Hearing"), G.h.heard);
-    bar(dc, 170, TR(L"届く", L"Reaching"), G.h.reached);
+    bar(dc, 176, TR(L"聞く", L"Hearing"), G.h.heard);
+    bar(dc, 204, TR(L"届く", L"Reaching"), G.h.reached);
     /* 光：まんなかの緑に、針を合わせる */
     WCHAR t[48];
     int L = G.h.light, x0 = 100, w = 220;
-    RECT a = { 16, 198, 96, 222 }, b = { 330, 198, 444, 222 }, all = { x0, 203, x0 + w, 217 };
-    RECT good = { x0 + w * (LIGHT_MID - LIGHT_BAND) / LIGHT_FULL, 203, x0 + w * (LIGHT_MID + LIGHT_BAND) / LIGHT_FULL, 217 };
-    RECT mid = { x0 + w / 2, 200, x0 + w / 2 + 1, 220 };
+    RECT a = { 16, 232, 96, 256 }, b = { 330, 232, 444, 256 }, all = { x0, 237, x0 + w, 251 };
+    RECT good = { x0 + w * (LIGHT_MID - LIGHT_BAND) / LIGHT_FULL, 237, x0 + w * (LIGHT_MID + LIGHT_BAND) / LIGHT_FULL, 251 };
+    RECT mid = { x0 + w / 2, 234, x0 + w / 2 + 1, 254 };
     DrawTextW(dc, TR(L"光", L"Light"), -1, &a, DT_VCENTER_SINGLE);
     FillRect(dc, &all, g_track);
     FillRect(dc, &good, L ? g_green : g_mid);
     FillRect(dc, &mid, g_needle);
     if (L) {
         int x = x0 + w * (L > LIGHT_FULL ? LIGHT_FULL : L) / LIGHT_FULL;
-        RECT n = { x - 3, 198, x + 3, 222 };
+        RECT n = { x - 3, 232, x + 3, 256 };
         FillRect(dc, &n, g_needle);
         wsprintfW(t, L"%d %s", L, light_side() < 0 ? TR(L"弱い", L"Weak") : light_side() > 0 && G.h.heard < 25 ? TR(L"まぶしい", L"Too bright") : TR(L"いい感じ", L"Good"));
         DrawTextW(dc, t, -1, &b, DT_VCENTER_SINGLE);
@@ -183,17 +206,22 @@ static void list_ports(void) {
 }
 
 static void post_button(void) {
-    SetWindowTextW(G.post, G.po.state == HP_IDLE ? TR(L"実機に送る", L"Send to GB") : TR(L"やめる", L"Stop"));
+    SetWindowTextW(G.post, G.po.state == HP_IDLE || G.po.go == 'P' ? TR(L"実機に送る", L"Send to GB") : TR(L"やめる", L"Stop"));
 }
 
-/* Uno へ書くのは、ここだけ。相手がホタルだと名乗っていて、使う人が「実機に送る」を押した時の行だけを書く */
+static void trade_end(const WCHAR *why);
+static void too_old(void);
+
+/* Uno へ書くのは、ここだけ。相手がホタルだと名乗っていて、使う人が「実機に送る」か「点をこうかんする」を押した時の行だけを書く */
 static void post_line(void) {
     char line[HOTARU_OUT];
     if (G.state != ST_READY || G.h.hello != 1 || !G.h.canSend) return;
+    int trading = G.po.go == 'P';
     int n = hotaru_post_next(&G.po, GetTickCount64(), line);
     if (n > 0) hotaru_port_write(line, (uint32_t)n);
     else if (n < 0) {
         post_button();
+        if (trading) { if (G.xs == XS_REAL) trade_end(TR(L"Uno が点を預かってくれませんでした。実機には何も渡していません。\r\n一度切って、つなぎなおしてください。", L"The Uno did not take the scores. Nothing was given to the real game.\r\nDisconnect and connect again.")); return; }
         set_status(TR(L"Uno が手紙を預かってくれませんでした。\r\n一度切って、つなぎなおしてください。", L"The Uno did not take the letter.\r\nDisconnect and connect again."));
     }
 }
@@ -210,6 +238,7 @@ static void disconnect(const WCHAR *why) {
     G.busy = 0; G.po.state = HP_IDLE;
     post_button();
     set_state(ST_CLOSED);
+    if (G.xs == XS_ARM || G.xs == XS_REAL) trade_end(0);
     set_status(why);
     InvalidateRect(G.hw, &METER, 0);
 }
@@ -246,7 +275,7 @@ static void pick_port(void) {
     if (G.state == ST_CLOSED || i < 0) return;
     int n = (int)SendMessageW(G.port, CB_GETITEMDATA, (WPARAM)i, 0);
     if (n == G.portNo) return;
-    if (G.busy || G.po.state != HP_IDLE) {                 /* 会話の途中では変えない */
+    if (G.busy || G.po.state != HP_IDLE || G.xs != XS_IDLE) {                 /* 会話の途中では変えない */
         for (LRESULT k = 0; k < 99; k++)
             if ((int)SendMessageW(G.port, CB_GETITEMDATA, (WPARAM)k, 0) == G.portNo) { SendMessageW(G.port, CB_SETCURSEL, (WPARAM)k, 0); break; }
         return;
@@ -254,8 +283,15 @@ static void pick_port(void) {
     disconnect(TR(L"前の COM を切りました。\r\n選んだ COM につなぐには「つなぐ」を押してください。", L"Disconnected the previous port.\r\nPress Connect to use the port you chose."));
 }
 
+static int kind(void) { return G.items[G.sel].kind; }
+
 static void waiting(void) {
-    set_status(TR(L"手紙を待っています。\r\nゲームの KISS MAIL で「そうしんする」を選び、赤外線の窓を近づけてください。",
+    if (kind() == GK_PINBALL)
+        set_status(TR(L"ハチとつながりました。\r\nMusashiGB と実機の両方で、ハイスコアの画面を出してから「点をこうかんする」を押してください。",
+                      L"Hachi is connected.\r\nOpen the high score screen in MusashiGB and on the real console, then press Exchange scores."));
+    else if (kind() == GK_LATER)
+        set_status(TR(L"ハチとつながりました。", L"Hachi is connected."));
+    else set_status(TR(L"手紙を待っています。\r\nゲームの KISS MAIL で「そうしんする」を選び、赤外線の窓を近づけてください。",
                   L"Waiting for a letter.\r\nIn KISS MAIL, choose そうしんする (Send), then bring the infrared window close."));
 }
 
@@ -374,7 +410,228 @@ static void on_sent(void) {
     }
 }
 
+/* ------------------------------------------------------------------ 点のこうかん
+ * 1. 構える: 中のゲームの「そうしん」を待ち、点を読む。ゲームは読む前に戻り、止まったまま待つ
+ * 2. ハチに点を預ける。ハチが実機の「そうしん」に答えて、点をこうかんする
+ * 3. 実機の点を持って、止めておいたゲームに答える
+ * 途中でやめたら、中のゲームには何も残らない */
+
+static void trade_button(void) {
+    SetWindowTextW(G.trade, G.xs == XS_IDLE ? TR(L"点をこうかんする", L"Exchange scores") : TR(L"やめる", L"Stop"));
+    EnableWindow(G.trade, G.xs != XS_GIVE);
+    EnableWindow(G.game, G.xs == XS_IDLE);
+}
+
+/* やめる。止めておいたゲームも動かす。why が 0 なら、言葉は変えない */
+static void trade_end(const WCHAR *why) {
+    if (G.xs == XS_IDLE) return;
+    G.xs = XS_IDLE;
+    if (G.cancel) G.cancel();
+    trade_button();
+    if (why) set_status(why);
+}
+
+static void show_scores(const WCHAR *head, const uint8_t *p) {
+    WCHAR t[240];
+    SetWindowTextW(G.head, head);
+    for (int k = 0; k < 2; k++) {
+        const WCHAR *name = k ? TR(L"青の台", L"Blue field") : TR(L"赤の台", L"Red field");
+        int n = 0;
+        while (*name) t[n++] = *name++;
+        for (int r = 0; r < PIN_RANKS; r++) {
+            t[n++] = '\r'; t[n++] = '\n'; t[n++] = (WCHAR)('1' + r); t[n++] = ' ';
+            n += pin_row(p, k, r, t + n);
+        }
+        SetWindowTextW(k ? G.blue : G.red, t);
+    }
+}
+
+/* 本体と話す間も窓が動くように、別のスレッドで呼ぶ。答えは WM_TALKED で来る */
+static DWORD WINAPI talk_thread(void *arg) {
+    PostMessageW(G.hw, WM_TALKED, (WPARAM)(uint32_t)G.talk(&G.tt), (LPARAM)arg);
+    return 0;
+}
+
+static int talk_start(int give) {
+    if (G.thread) { WaitForSingleObject(G.thread, 1000); CloseHandle(G.thread); G.thread = 0; }
+    memset(&G.tt, 0, sizeof G.tt);
+    G.tt.structSize = sizeof G.tt; G.tt.port = TOOL_LIGHT_CGB;
+    G.tt.armMs = ARM_MS; G.tt.talkMs = PIN_TALK_MS; G.tt.holdMs = HOLD_MS; G.tt.resume = (uint32_t)give;
+    G.tt.talk = pin_talk; G.tt.user = &G.px;
+    G.px.give = give;
+    G.thread = CreateThread(0, 0, talk_thread, (void *)(uintptr_t)++G.turn, 0, 0);
+    return G.thread != 0;
+}
+
+static void trade_why(int32_t code) {
+    const WCHAR *t;
+    switch (code) {
+    case TOOL_LIGHT_E_NO_GAME: case TOOL_LIGHT_E_NO_IR:
+        t = TR(L"MusashiGB で、ポケモンピンボールが動いていません。\r\nカラーモードで開いてください。", L"Pokemon Pinball is not running in MusashiGB.\r\nOpen it in color mode."); break;
+    case TOOL_LIGHT_E_WAITING:
+        t = TR(L"MusashiGB のゲームが「そうしん」になりませんでした。\r\nもう一度押してから、ハイスコアの画面で「そうしん」を選んでください。", L"The game in MusashiGB did not start sending.\r\nPress again, then choose そうしん (Send) on the high score screen."); break;
+    case TOOL_LIGHT_E_BUSY:
+        t = TR(L"いまはできません。\r\n一時停止や 2P の通信をやめてから、もう一度押してください。", L"Not possible right now.\r\nEnd the pause or 2P link play, then press again."); break;
+    case TOOL_LIGHT_E_TIMEOUT:
+        t = TR(L"MusashiGB の答えがありませんでした。\r\n開いているメニューや設定の窓を閉じて、もう一度押してください。", L"MusashiGB did not answer.\r\nClose any open menu or dialog, then press again."); break;
+    case TOOL_LIGHT_E_BACKUP:
+        t = TR(L"MusashiGB のセーブの控えを取れなかったので、やめました。\r\nディスクの空きを見てください。", L"The save data in MusashiGB could not be backed up, so it was stopped.\r\nCheck the free disk space."); break;
+    case TOOL_LIGHT_E_CANCELLED:
+        t = TR(L"やめました。どちらの点も変わっていません。", L"Stopped. No scores were changed."); break;
+    default:
+        t = TR(L"MusashiGB のゲームの点を読めませんでした。どちらの点も変わっていません。\r\nもう一度押してください。", L"Could not read the scores of the game in MusashiGB. Nothing was changed.\r\nPlease press again."); break;
+    }
+    set_status(t);
+}
+
+/* 「点をこうかんする」。押されたときだけ */
+static void trade_press(void) {
+    if (G.xs != XS_IDLE) {
+        if (G.xs == XS_GIVE) return;
+        if (G.xs == XS_REAL) { hotaru_post_stop(&G.po); post_line(); }
+        int arm = G.xs == XS_ARM;
+        trade_end(arm ? TR(L"やめました。どちらの点も変わっていません。", L"Stopped. No scores were changed.")
+                      : TR(L"やめました。MusashiGB の点は変わっていません。\r\n実機に「そうしん」をした後なら、実機のハイスコアを見てください。", L"Stopped. The scores in MusashiGB were not changed.\r\nIf the real game had already started sending, check its high scores."));
+        return;
+    }
+    if (!G.talk || !G.cancel) { too_old(); return; }
+    if (G.state != ST_READY) { set_status(TR(L"先に、Uno とつないでください。", L"Connect to the Uno first.")); return; }
+    if (!G.h.canTrade) { set_status(TR(L"この Uno のプログラムは、まだ点をこうかんできません。\r\n新しいハチ（Hachi.ino、0.6.0 から）を書き込んでください。", L"This Uno sketch cannot exchange scores yet.\r\nPlease write the new Hachi.ino (0.6.0 or later).")); return; }
+    if (G.busy || G.po.state != HP_IDLE) return;
+    if (!G.asked) {
+        G.asking = 1;
+        int yes = MessageBoxW(G.hw, TR(L"実機と MusashiGB の、両方のハイスコアが書きかわります。\r\n2 人の点を合わせた上から 5 つが残り、下の点は消えます。\r\n\r\n実機のセーブの控えは取りましたか？（「はい」で始めます）",
+                                       L"The high scores of both the real game and the game in MusashiGB will be replaced.\r\nThe best 5 of the two are kept, and the lower scores disappear.\r\n\r\nHave you backed up the save of the real cartridge? (Yes starts the exchange)"),
+                              TR(L"ホタル", L"Hotaru"), MB_YESNO_ASK) == IDYES;
+        G.asking = 0;
+        if (!yes) { set_status(TR(L"始めませんでした。先に、実機のセーブの控えを取ってください。", L"Not started. Please back up the real cartridge's save first.")); return; }
+        G.asked = 1;
+        if (G.state != ST_READY || G.busy || G.po.state != HP_IDLE) return;     /* 聞いている間に変わった */
+    }
+    if (!talk_start(0)) { set_status(TR(L"できませんでした。", L"It could not be done.")); return; }
+    G.xs = XS_ARM;
+    trade_button();
+    set_status(TR(L"1/2  MusashiGB のピンボールで「そうしん」を選んでください。\r\n点を読んだら、ゲームは止まって待ちます。",
+                  L"1/2  Choose そうしん (Send) in the game in MusashiGB.\r\nIt then pauses and waits."));
+}
+
+/* 本体との会話が終わった */
+static void on_talked(int32_t code) {
+    if (G.xs == XS_ARM) {
+        if (code != TOOL_TALK_HOLD) { G.xs = XS_IDLE; trade_button(); trade_why(code); return; }
+        show_scores(TR(L"MusashiGB の点", L"Scores in MusashiGB"), G.px.got);
+        hotaru_clear(&G.h);
+        hotaru_trade_begin(&G.po, G.px.got, PIN_SIZE);
+        G.xs = XS_REAL; G.postAt = G.realAt = GetTickCount64();
+        trade_button();
+        set_status(TR(L"2/2  次は実機です。ハイスコアの画面で「そうしん」を選び、ゲームボーイカラー本体の赤外線の窓を、ハチに近づけてください。",
+                      L"2/2  Now the real console. Choose そうしん (Send) on the high score screen and hold its own infrared window close to Hachi."));
+        post_line();
+    } else if (G.xs == XS_GIVE) {
+        G.xs = XS_IDLE;
+        trade_button();
+        if (code == TOOL_TALK_COMMIT) {
+            show_scores(TR(L"実機から届いた点", L"Scores from the real game"), G.h.mail);
+            set_status(G.unsure ? TR(L"MusashiGB に実機の点が入りました。\r\n実機の返事が読めなかったので、実機のハイスコアも見てください。入っていなければ、もう一度こうかんできます。",
+                                     L"MusashiGB has the scores of the real game.\r\nIts last answer could not be read, so check the high scores there too. You can exchange again if needed.")
+                                : TR(L"点をこうかんしました！\r\n両方のハイスコアを見てください。", L"The scores were exchanged!\r\nLook at the high scores on both sides."));
+        } else
+            set_status(TR(L"実機には点が届きましたが、MusashiGB へは渡せませんでした。\r\nもう一度こうかんしてください（同じ点は 2 つになりません）。",
+                          L"The real game got the scores, but the game in MusashiGB did not.\r\nPlease exchange again (the same score is not listed twice)."));
+    }
+}
+
+/* ハチから結果が来た。同じ知らせは 2 回来る */
+static void on_traded(void) {
+    if (G.xs != XS_REAL) return;
+    int r = G.h.traded;
+    G.po.state = HP_IDLE;
+    if (r == HQ_DONE || r == HQ_UNSURE) {
+        if (!hotaru_have(&G.h, PIN_SIZE) || !pin_ok(G.h.mail)) {
+            trade_end(TR(L"実機には点が届きましたが、実機の点がパソコンへ来る途中で欠けました。\r\nもう一度こうかんしてください（同じ点は 2 つになりません）。",
+                         L"The real game got the scores, but its own were lost on the way to the PC.\r\nPlease exchange again (the same score is not listed twice)."));
+            return;
+        }
+        G.unsure = r == HQ_UNSURE;
+        memcpy(G.px.mine, G.h.mail, PIN_SIZE);
+        G.xs = XS_GIVE;
+        trade_button();
+        set_status(TR(L"実機とこうかんできました。MusashiGB に渡しています…", L"Exchanged with the real game. Giving the scores to MusashiGB..."));
+        if (!talk_start(1)) on_talked(TOOL_LIGHT_E_BROKEN);
+    } else trade_end(r == HQ_NOBODY ? TR(L"実機の「そうしん」が来ませんでした。どちらの点も変わっていません。\r\n本体の赤外線の窓を近づけて、もう一度試してください。", L"The real game did not start sending. No scores were changed.\r\nHold the console's infrared window closer and try again.")
+                                    : TR(L"やめました。", L"Stopped."));
+}
+
+/* 実機を待つ間の、つながり具合の言葉 */
+static void trade_meter(void) {
+    if (G.h.heard == 25 && G.h.reached == 25) return;
+    if (!G.h.reached) set_status(TR(L"実機の合図は見えましたが、こちらの返事が届いていません。\r\nLED のほうへ寄せて、もう一度「そうしん」を選んでください。", L"The real game's call is visible, but our answer does not reach it.\r\nMove it toward the LED and choose そうしん (Send) again."));
+    else set_status(TR(L"光が途中で欠けました。実機の点は変わっていません。\r\n向きを少し変えて、もう一度「そうしん」を選んでください。", L"Part of the light was lost. The real game's scores were not changed.\r\nChange the angle a little and choose そうしん (Send) again."));
+}
+
+/* ------------------------------------------------------------------ ゲームの欄 */
+
+static void show(HWND w, int on) { if (w) ShowWindow(w, on ? SW_SHOW : SW_HIDE); }
+
+static void show_panel(void) {
+    int k = kind(), mail = k == GK_MAIL, pin = k == GK_PINBALL;
+    show(G.mailHead, mail); show(G.title, mail); show(G.body, mail); show(G.save, mail); show(G.post, mail); show(G.takeBtn, mail); show(G.give, mail);
+    show(G.head, pin); show(G.red, pin); show(G.blue, pin); show(G.trade, pin);
+    show(G.note, k == GK_LATER);
+}
+
+static void choose(int i) {
+    int before = kind();
+    G.sel = i;
+    SendMessageW(G.game, CB_SETCURSEL, (WPARAM)i, 0);
+    if (kind() == before) return;
+    show_panel();
+    if (G.state == ST_READY && !G.busy && G.po.state == HP_IDLE) waiting();
+}
+
+/* 本体の一覧から、赤外線のゲームだけを出す。最後に、いつでも使える「手紙」を置く */
+static void list_games(void) {
+    static ToolGame g[256];
+    static Item now[GAMES_MAX + 1];
+    int32_t more = 0, n = G.games ? G.games(g, 256, &more) : 0;
+    int k = 0, run = -1;
+    for (int i = 0; i < n && k < GAMES_MAX; i++) {
+        int kd = hotaru_game(g[i].header, g_en, now[k].name), same = 0;
+        if (kd == GK_NONE) continue;
+        for (int j = 0; j < k; j++) if (same_text(now[j].name, now[k].name)) same = 1;
+        if (same) continue;
+        now[k].kind = kd; now[k].running = g[i].running != 0;
+        if (now[k].running) run = k;
+        k++;
+    }
+    now[k].kind = GK_MAIL; now[k].running = 0;
+    const WCHAR *m = TR(L"手紙（GB KISS の KISS MAIL）", L"Letters (KISS MAIL of GB KISS)");
+    int c = 0; for (; m[c]; c++) now[k].name[c] = m[c];
+    now[k++].name[c] = 0;
+    G.listAt = GetTickCount64() + (more ? 500 : 5000);
+    int same = k == G.itemN;
+    for (int i = 0; same && i < k; i++) same = now[i].running == G.items[i].running && same_text(now[i].name, G.items[i].name);
+    if (same || G.xs != XS_IDLE) return;
+    int before = G.itemN ? kind() : -1, sel = k - 1;
+    if (G.picked) { for (int i = 0; i < k; i++) if (same_text(now[i].name, G.items[G.sel].name)) sel = i; }
+    else if (run >= 0) sel = run;
+    SendMessageW(G.game, CB_RESETCONTENT, 0, 0);
+    for (int i = 0; i < k; i++) {
+        WCHAR t[80];
+        G.items[i] = now[i];
+        wsprintfW(t, L"%s%s", now[i].name, now[i].running ? TR(L"（いま動いている）", L" (running)") : L"");
+        SendMessageW(G.game, CB_ADDSTRING, 0, (LPARAM)t);
+    }
+    G.itemN = k; G.sel = sel;
+    SendMessageW(G.game, CB_SETCURSEL, (WPARAM)sel, 0);
+    if (kind() != before) {
+        show_panel();
+        if (G.state == ST_READY && !G.busy && G.po.state == HP_IDLE) waiting();
+    }
+}
+
 static void tick(void) {
+    if (!G.asking && GetTickCount64() > G.listAt) list_games();
     if (G.state == ST_CLOSED || G.asking) return;
     uint8_t b[512];
     for (int round = 0; round < 8; round++) {
@@ -385,11 +642,14 @@ static void tick(void) {
             case HT_HELLO:
                 if (G.h.hello < 0) { disconnect(TR(L"Uno のプログラムの版が合いません。ハチ（Hachi.ino）を新しくしてください。", L"The Uno sketch version does not match. Please update Hachi.ino.")); return; }
                 if (G.state == ST_ASKING) { remember_port(); set_state(ST_READY); waiting(); G.blindAt = GetTickCount64(); }
+                if (G.xs == XS_REAL) G.postAt = GetTickCount64();           /* ハチは、実機を待つ間も名乗る */
                 break;
             case HT_METER:
                 G.blindAt = 0;
                 G.meterAt = GetTickCount64();
                 InvalidateRect(G.hw, &METER, 0);
+                if (G.xs == XS_REAL) { G.postAt = G.meterAt; trade_meter(); break; }
+                if (kind() != GK_MAIL) break;
                 if (G.po.state != HP_IDLE) { G.postAt = G.meterAt; hotaru_post_listening(&G.po); if (G.po.state == HP_RUN) post_meter(); break; }
                 if (light_side() > 0 && G.h.heard < 25) set_status(TR(L"光がまぶしすぎて、点めつが読みにくくなっています。\r\n少し遠ざけてください。", L"The light is too bright to read the blinking.\r\nMove a little away."));
                 else if (light_side() < 0 && G.h.heard < 25) set_status(TR(L"光が弱いです。もう少し近づけてください。", L"The light is weak. Move a little closer."));
@@ -399,6 +659,8 @@ static void tick(void) {
                 break;
             case HT_LIGHT:
                 G.blindAt = 0;
+                if (G.xs != XS_IDLE) break;
+                if (kind() == GK_PINBALL) { set_status(TR(L"光が見えました。\r\n点をこうかんするには、先に「点をこうかんする」を押してください。", L"Light seen.\r\nTo exchange scores, press Exchange scores first.")); break; }
                 set_status(TR(L"光は見えましたが、手紙ではありません（リモコンなど）。\r\nゲームのときは、向きと距離を変えてみてください。", L"Light seen, but not a letter (a TV remote, for example).\r\nIf it is the game, change the angle or distance."));
                 break;
             case HT_ACK:
@@ -408,6 +670,9 @@ static void tick(void) {
                 break;
             case HT_SENT:
                 on_sent();
+                break;
+            case HT_TRADED:
+                on_traded();
                 break;
             case HT_GO:
                 G.busy = 1;
@@ -426,14 +691,19 @@ static void tick(void) {
     if (G.po.state == HP_RUN && now - G.postAt > POST_QUIET_MS) {   /* 結果の行が来ない（途中で消えた、Uno がやり直した） */
         G.po.state = HP_IDLE; G.busy = 0;
         post_button();
+        if (G.xs == XS_REAL) { trade_end(TR(L"Uno から返事が来なくなりました。\r\n実機のハイスコアを見てください。MusashiGB の点は変わっていません。", L"The Uno stopped answering.\r\nCheck the high scores on the real game. The scores in MusashiGB were not changed.")); return; }
         set_status(TR(L"Uno から結果が来ませんでした。\r\nゲームの画面で、届いたか見てください。", L"The Uno did not report a result.\r\nCheck the game screen to see whether it arrived."));
+    }
+    if (G.xs == XS_REAL && now - G.realAt > HOLD_MS) {         /* Uno がやり直して、忘れてしまった時など */
+        hotaru_post_stop(&G.po); post_line();
+        trade_end(TR(L"実機の「そうしん」が来ませんでした。\r\nもう一度試してください。", L"The real game did not start sending.\r\nPlease try again."));
     }
     if (G.state == ST_ASKING && now - G.openedAt > HELLO_WAIT_MS) {
         disconnect(TR(L"ホタルが見つかりません。何も書いていません。\r\nポートの番号、配線、Uno のプログラム（ハチ）を確かめてください。",
                       L"Hotaru was not found. Nothing was written.\r\nCheck the port, the wiring and the Uno sketch (Hachi)."));
         return;
     }
-    if (G.po.state != HP_IDLE) G.blindAt = 0;
+    if (G.po.state != HP_IDLE || G.xs != XS_IDLE) G.blindAt = 0;
     if (G.state == ST_READY && G.blindAt && now - G.blindAt > BLIND_MS) {
         G.blindAt = 0;
         set_status(TR(L"まだ光が 1 つも見えていません。テレビのリモコンを黒い部品に向けて、ボタンを押してみてください。それでも変わらなければ、部品の足と線を見てください。",
@@ -486,7 +756,7 @@ static void post_mail(void) {
     }
     if (G.state != ST_READY) { set_status(TR(L"先に、Uno とつないでください。", L"Connect to the Uno first.")); return; }
     if (!G.h.canSend) { set_status(TR(L"この Uno のプログラムは、まだ送れません。\r\n新しいハチ（Hachi.ino、0.4.0 から）を書き込んでください。", L"This Uno sketch cannot send yet.\r\nPlease write the new Hachi.ino (0.4.0 or later).")); return; }
-    if (G.busy || !make_mail(mail)) return;
+    if (G.busy || G.xs != XS_IDLE || !make_mail(mail)) return;
     hotaru_post_begin(&G.po, mail);
     G.postAt = GetTickCount64();
     post_button();
@@ -568,21 +838,32 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
         SendMessageW(G.port, CB_SETDROPPEDWIDTH, 330, 0);      /* 開いた時は、製品名まで見えるように広げる */
         G.connect = child(L"BUTTON", L"", BS_DEFPUSHBUTTON | WS_TABSTOP, 0, 266, 13, 84, 28, ID_CONNECT, g_bold);
         G.refresh = child(L"BUTTON", TR(L"一覧を更新", L"Refresh"), WS_TABSTOP, 0, 356, 13, 88, 28, ID_REFRESH, g_font);
-        G.status = child(L"STATIC", L"", 0, 0, 16, 50, 428, 64, 0, g_font);
-        child(L"STATIC", TR(L"つながり具合", L"Connection"), 0, 0, 16, 120, 200, 22, 0, g_bold);
-        G.autoBox = child(L"BUTTON", TR(L"開いたら自動でつなぐ", L"Connect automatically"), BS_AUTOCHECKBOX | WS_TABSTOP, 0, 250, 118, 194, 24, ID_AUTO, g_font);
+        child(L"STATIC", TR(L"ゲーム", L"Game"), 0, 0, 16, 52, 84, 22, 0, g_font);
+        G.game = child(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 0, 100, 48, 344, 240, ID_GAME, g_font);
+        G.status = child(L"STATIC", L"", 0, 0, 16, 84, 428, 64, 0, g_font);
+        child(L"STATIC", TR(L"つながり具合", L"Connection"), 0, 0, 16, 154, 200, 22, 0, g_bold);
+        G.autoBox = child(L"BUTTON", TR(L"開いたら自動でつなぐ", L"Connect automatically"), BS_AUTOCHECKBOX | WS_TABSTOP, 0, 250, 152, 194, 24, ID_AUTO, g_font);
         SendMessageW(G.autoBox, BM_SETCHECK, (WPARAM)g_auto, 0);
-        child(L"STATIC", TR(L"手紙", L"Letter"), 0, 0, 16, 236, 200, 22, 0, g_bold);
-        G.title = child(L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, 16, 260, 428, 30, 0, g_mail);
-        G.body = child(L"EDIT", L"", ES_MULTILINE | ES_WANTRETURN | WS_TABSTOP, WS_EX_CLIENTEDGE, 16, 296, 428, 196, ID_BODY, g_mail);
-        G.save = child(L"BUTTON", TR(L"保存...", L"Save..."), WS_TABSTOP, 0, 16, 502, 76, 28, ID_SAVE, g_font);
-        G.post = child(L"BUTTON", L"", WS_TABSTOP, 0, 234, 502, 104, 28, ID_POST, g_bold);
-        child(L"BUTTON", TR(L"閉じる", L"Close"), WS_TABSTOP, 0, 368, 502, 76, 28, ID_CLOSE, g_font);
-        if (G.host) child(L"BUTTON", TR(L"MusashiGBから受け取る", L"Take from MusashiGB"), WS_TABSTOP, 0, 16, 538, 210, 28, ID_TAKE, g_font);
-        if (G.host) G.give = child(L"BUTTON", TR(L"MusashiGBに渡す", L"Give to MusashiGB"), WS_TABSTOP, 0, 234, 538, 210, 28, ID_GIVE, g_font);
-        post_button();
+        /* 手紙 */
+        G.mailHead = child(L"STATIC", TR(L"手紙", L"Letter"), 0, 0, 16, 270, 200, 22, 0, g_bold);
+        G.title = child(L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, 16, 294, 428, 30, 0, g_mail);
+        G.body = child(L"EDIT", L"", ES_MULTILINE | ES_WANTRETURN | WS_TABSTOP, WS_EX_CLIENTEDGE, 16, 330, 428, 196, ID_BODY, g_mail);
+        G.save = child(L"BUTTON", TR(L"保存...", L"Save..."), WS_TABSTOP, 0, 16, 536, 76, 28, ID_SAVE, g_font);
+        G.post = child(L"BUTTON", L"", WS_TABSTOP, 0, 234, 536, 104, 28, ID_POST, g_bold);
+        /* ピンボール */
+        G.head = child(L"STATIC", TR(L"ハイスコア", L"High scores"), 0, 0, 16, 270, 428, 22, 0, g_bold);
+        G.red = child(L"STATIC", TR(L"両方の上から 5 つを\r\n合わせて、上の 5 つが\r\n両方に残ります。", L"The best 5 of both\r\nlists are kept\r\non both sides."), SS_NOPREFIX, 0, 16, 300, 208, 150, 0, g_mail);
+        G.blue = child(L"STATIC", L"", SS_NOPREFIX, 0, 236, 300, 208, 150, 0, g_mail);
+        G.trade = child(L"BUTTON", L"", WS_TABSTOP, 0, 16, 536, 322, 28, ID_TRADE, g_bold);
+        /* まだ話し方を知らないゲーム */
+        G.note = child(L"STATIC", TR(L"このゲームには、まだ対応していません。\r\nこれから増やしていきます。", L"This game is not supported yet.\r\nMore games will be added."), 0, 0, 16, 274, 428, 60, 0, g_font);
+        child(L"BUTTON", TR(L"閉じる", L"Close"), WS_TABSTOP, 0, 368, 536, 76, 28, ID_CLOSE, g_font);
+        if (G.host) G.takeBtn = child(L"BUTTON", TR(L"MusashiGBから受け取る", L"Take from MusashiGB"), WS_TABSTOP, 0, 16, 572, 210, 28, ID_TAKE, g_font);
+        if (G.host) G.give = child(L"BUTTON", TR(L"MusashiGBに渡す", L"Give to MusashiGB"), WS_TABSTOP, 0, 234, 572, 210, 28, ID_GIVE, g_font);
+        post_button(); trade_button();
         SendMessageW(G.title, EM_LIMITTEXT, 40, 0); SendMessageW(G.body, EM_LIMITTEXT, 400, 0);
-        child(L"STATIC", TR(L"Uno へ書くのは「実機に送る」を押した時だけです。", L"Writes to the Uno only when you press Send to GB."), 0, 0, 16, G.host ? 576 : 540, 428, 20, 0, g_small);
+        child(L"STATIC", TR(L"Uno へ書くのは「実機に送る」か「点をこうかんする」を押した時だけです。", L"Writes to the Uno only when you press Send to GB or Exchange scores."), 0, 0, 16, G.host ? 610 : 574, 428, 20, 0, g_small);
+        list_games();
         set_state(ST_CLOSED);
         int ok = auto_port();
         if (ok) G.portNo = ok;
@@ -593,6 +874,7 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
         return 0;
     }
     case WM_TIMER: tick(); return 0;
+    case WM_TALKED: if ((uint32_t)l == G.turn) on_talked((int32_t)(uint32_t)w); return 0;
     case WM_PAINT: paint(hw); return 0;
     case WM_CTLCOLORSTATIC: {
         SetBkColor((HDC)w, RGB(245, 246, 248));
@@ -606,6 +888,14 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
             else disconnect(TR(L"切りました。", L"Disconnected."));
             break;
         case ID_REFRESH: list_ports(); break;
+        case ID_GAME:
+            if (HIWORD(w) == CBN_SELCHANGE) {
+                LRESULT i = SendMessageW(G.game, CB_GETCURSEL, 0, 0);
+                if (G.busy || G.po.state != HP_IDLE) SendMessageW(G.game, CB_SETCURSEL, (WPARAM)G.sel, 0);   /* 会話の途中では変えない */
+                else if (i >= 0 && i < G.itemN) { G.picked = 1; choose((int)i); }
+            }
+            break;
+        case ID_TRADE: trade_press(); break;
         case ID_PORT: if (HIWORD(w) == CBN_SELCHANGE) pick_port(); break;
         case ID_AUTO: g_auto = SendMessageW(G.autoBox, BM_GETCHECK, 0, 0) == 1; ini_save(); break;
         case ID_SAVE: save_mail(); break;
@@ -620,6 +910,7 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
     case WM_DESTROY:
         KillTimer(hw, ID_TIMER);
         if (G.po.state != HP_IDLE) { hotaru_post_stop(&G.po); post_line(); }
+        if (G.xs != XS_IDLE && G.cancel) G.cancel();           /* 止めておいたゲームを動かす */
         hotaru_port_close();
         PostQuitMessage(0);
         return 0;
@@ -628,15 +919,20 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
 }
 
 /* 窓を開き、閉じるまで戻らない */
-static int run(HWND parent, int host, int dumperNo, int32_t (*send)(const uint8_t *, uint32_t), int32_t (*take)(uint8_t *, uint32_t)) {
+static int run(HWND parent, int host, int dumperNo, const ToolHost *h) {
     if (G.hw) return TOOL_E_WINDOW;                            /* もう開いている */
     int lastPort = G.portNo;
     memset(&G, 0, sizeof G);
     G.portNo = lastPort == dumperNo ? 0 : lastPort;
     G.dumperNo = dumperNo;
     G.host = host;
-    G.send = send;
-    G.take = take;
+    /* 前の本体には、後ろの口がない。ボタンは出しておき、押した時にわけを出す */
+#define HAS(f) (h && h->structSize >= offsetof(ToolHost, f) + sizeof h->f ? h->f : 0)
+    G.send = HAS(send_kiss_mail_letter);
+    G.take = HAS(take_kiss_mail_letter);
+    G.talk = HAS(talk_light);
+    G.cancel = HAS(cancel_light);
+    G.games = HAS(list_games);
     ini_load();
     g_face = CreateSolidBrush(RGB(245, 246, 248));
     g_track = CreateSolidBrush(RGB(218, 222, 228)); g_green = CreateSolidBrush(RGB(120, 190, 60)); g_yellow = CreateSolidBrush(RGB(232, 190, 60));
@@ -649,7 +945,7 @@ static int run(HWND parent, int host, int dumperNo, int32_t (*send)(const uint8_
     wc.cbSize = sizeof wc; wc.lpfnWndProc = proc; wc.hInstance = g_inst;
     wc.hCursor = LoadCursorW(0, IDC_ARROW); wc.hbrBackground = g_face; wc.lpszClassName = L"HotaruMain";
     RegisterClassExW(&wc);
-    RECT r = { 0, 0, 460, host ? 604 : 568 };
+    RECT r = { 0, 0, 460, host ? 638 : 602 };
     AdjustWindowRectEx(&r, WS_TOP, 0, 0);
     HWND w = CreateWindowExW(0, L"HotaruMain", TR(L"ホタル（プラグイン） — MusashiGB  [" VERSION_W L"]", L"Hotaru (plugin) — MusashiGB  [" VERSION_W L"]"),
                              WS_TOP | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, parent, 0, g_inst, 0);
@@ -662,6 +958,7 @@ static int run(HWND parent, int host, int dumperNo, int32_t (*send)(const uint8_
         }
     }
     /* FreeLibrary のあとに何も残らないように、全部片づける */
+    if (G.thread) { WaitForSingleObject(G.thread, 3000); CloseHandle(G.thread); G.thread = 0; }
     G.hw = 0;
     UnregisterClassW(L"HotaruMain", g_inst);
     DeleteObject(g_font); DeleteObject(g_bold); DeleteObject(g_small); DeleteObject(g_mail);
@@ -687,7 +984,7 @@ __declspec(dllexport) const ToolInfo *tool_info(void);
 __declspec(dllexport) const ToolInfo *tool_info(void) {
     static const ToolInfo info = {
         TOOL_API_VERSION, sizeof(ToolInfo), "ホタル", "Hotaru", VERSION_A,
-        "ホタル（赤外線の手紙）...", "Hotaru (infrared letters)...",
+        "ホタル（赤外線の通信）...", "Hotaru (infrared)...",
     };
     return &info;
 }
@@ -696,10 +993,7 @@ __declspec(dllexport) int32_t tool_open(const ToolHost *h);
 __declspec(dllexport) int32_t tool_open(const ToolHost *h) {
     if (!h || h->structSize < offsetof(ToolHost, send_kiss_mail_letter)) return TOOL_E_PARAM;
     g_en = h->language == TOOL_LANG_EN;
-    /* 前の本体には、手紙を渡す口がない。ボタンは出しておき、押した時にわけを出す */
-    int has = h->structSize >= offsetof(ToolHost, send_kiss_mail_letter) + sizeof h->send_kiss_mail_letter;
-    return run((HWND)h->window, 1, com_number(h->dumperPort), has ? h->send_kiss_mail_letter : 0,
-               h->structSize >= offsetof(ToolHost, take_kiss_mail_letter) + sizeof h->take_kiss_mail_letter ? h->take_kiss_mail_letter : 0);
+    return run((HWND)h->window, 1, com_number(h->dumperPort), h);
 }
 
 /* 本体が終わるとき、別のスレッドから呼ばれる。待たずに戻る */
@@ -714,5 +1008,5 @@ __declspec(dllexport) void CALLBACK HotaruOpen(HWND parent, HINSTANCE inst, char
 __declspec(dllexport) void CALLBACK HotaruOpen(HWND parent, HINSTANCE inst, char *cmd, int show) {
     (void)inst; (void)show;
     g_en = cmd && cmd[0] == 'e' && cmd[1] == 'n';
-    run(parent, 0, 0, 0, 0);
+    run(parent, 0, 0, 0);
 }

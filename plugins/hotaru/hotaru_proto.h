@@ -13,7 +13,7 @@
 #define HOTARU_ROWS     8     /* 本文の行 */
 #define HOTARU_PROTO    1     /* 話し方の版 */
 
-enum { HT_NONE, HT_HELLO, HT_METER, HT_LIGHT, HT_GO, HT_DATA, HT_RESULT, HT_CAP, HT_ACK, HT_SENT };
+enum { HT_NONE, HT_HELLO, HT_METER, HT_LIGHT, HT_GO, HT_DATA, HT_RESULT, HT_CAP, HT_ACK, HT_SENT, HT_TRADED };
 
 typedef struct {
     char     line[96];
@@ -34,12 +34,20 @@ typedef struct {
     int      canSend;          /* 1 = この Uno は手紙を送れる */
     int      ack;              /* 最後に Uno が「預かった」と言った番号 */
     int      sent;             /* 送った結果（HS_*） */
+    /* ピンボールの点のこうかん（ハチ 0.6.0 から） */
+    int      canTrade;         /* 1 = このハチは、点をこうかんできる */
+    int      traded;           /* 結果（HQ_*） */
     uint32_t bad;              /* 壊れていて捨てた行の数 */
 } Hotaru;
 
 void hotaru_init(Hotaru *h);
 /* 1 文字ずつ渡す。行がそろって意味が分かったら HT_* を返す */
 int  hotaru_feed(Hotaru *h, uint8_t c);
+
+/* これから来る中身（@D）を、前のものとまぜない */
+void hotaru_clear(Hotaru *h);
+/* 中身の先頭 n 文字が、全部そろっていれば 1 */
+int  hotaru_have(const Hotaru *h, int n);
 
 /* 手紙の n 文字を UTF-16 にする。行の終わりの空白は落とす。返り値 = 文字数（out は n+1 以上） */
 int  hotaru_text(const uint8_t *src, int n, uint16_t *out);
@@ -51,14 +59,18 @@ int  hotaru_encode(const uint16_t *title, const uint16_t *body, uint8_t *mail, u
 
 /* ---- 手紙を Uno に預けて、送らせる ---- */
 enum { HS_SENT, HS_NOBODY, HS_NOTMAIL, HS_BROKEN, HS_STOPPED };   /* Uno の @E の番号 */
+enum { HQ_DONE, HQ_NOBODY, HQ_STOPPED = 4, HQ_UNSURE };                 /* Uno の @Q の番号 */
 enum { HP_IDLE, HP_LOAD, HP_START, HP_RUN, HP_STOP };
 #define HOTARU_OUT 64          /* 1 行の長さは、これより短い */
 typedef struct {
     int      state, at, tries;
     uint64_t due;              /* 次に送りなおす時刻(ms)。0 = いますぐ */
     uint8_t  mail[HOTARU_MAIL];
+    char     go;               /* 始める行。'S' = 手紙を送る、'P' = 点をこうかんする */
 } HotaruPost;
 void hotaru_post_begin(HotaruPost *p, const uint8_t *mail);
+/* data の n 文字（153 まで）を預けて、点のこうかんを始めさせる */
+void hotaru_trade_begin(HotaruPost *p, const uint8_t *data, int n);
 void hotaru_post_stop(HotaruPost *p);
 /* Uno がいま聞いている（@M のすぐ後）。「やめる」を、待たずに送る */
 void hotaru_post_listening(HotaruPost *p);
