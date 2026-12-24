@@ -6,7 +6,11 @@
 It belongs to the MusashiGB family. The hardware side (the circuit and the Uno sketch) is nicknamed **Hachi** and lives in **[MusashiIR](https://github.com/se1naxx/MusashiIR)**.
 
 **A game running inside an emulator and a real Game Boy exchanged KISS MAIL letters, linked by a homemade infrared circuit** (December 23, 2026, with an original Game Boy and Robot Ponkottsu).
-As far as we could find, nobody else has shown this.
+The next day, **Pokemon Pinball high scores were exchanged in both directions** (December 24, 2026, with a Game Boy Color).
+
+> As far as I know, this is the first infrared link between an emulator and a real console. (Rico)
+
+Other emulators already link two emulated games by infrared. When we searched on December 24, 2026, we found no example of an emulated game linked with a real Game Boy. If you know of one, please tell us.
 
 > This is a development version (0.6.1). To talk to a real Game Boy, you need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
