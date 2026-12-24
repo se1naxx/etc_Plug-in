@@ -1,6 +1,8 @@
 *[English below](#english)*
 
-**最新版は v1.2.0a（MusashiGB 0.9.0a 用、チビ 0.8.3・ムッピー 0.5.4）です。**
+**最新版は v1.3.0（MusashiGB 0.9.0a 用、ホタル 0.5.3・チビ 0.8.3・ムッピー 0.5.4）です。**
+
+**ホタルが入りました。** 赤外線つきカートの手紙（KISS MAIL）を、ゲームボーイと MusashiGB の間でやり取りできます。**2026-12-24 に差し替えた MusashiGB 0.9.0a が要ります。** 「プラグイン」メニューにホタルが出ない時は、[MusashiGB](https://github.com/se1naxx/MusashiGB/releases) を落としなおしてください。
 
 **お知らせ（2026-12-19）：吸い出し機 GBxCart RW v1.3（チビ）での吸い出しと、GB メモリカートリッジへの書き込み（ムッピー）を、実機で確かめました。**
 **吸い出しはチビ・ムサシダンパー、書き込みはムッピーを使ってください。吸い出しと書き込みは、自分で持っているカートの研究とバックアップ、遊ぶためだけに使ってください。**
@@ -28,13 +30,14 @@
 | `dumper_chibi.dll` | チビ | **吸い出し専用。** 吸い出し機 GBxCart RW v1.3 で、ROM・セーブを吸い出す（GB メモリカートリッジへの書き込みは、ムッピーから頼まれたときの「手」として動くだけ） |
 | `muppi.dll` | ムッピー | **書き込み専用。** GB メモリカートリッジに、ゲームを書く・メニューに登録する・消す・入れ替える・控えから戻す（本体の「プラグイン」メニューから開く） |
 | `filter_lcd.dll` | 液晶フィルター | 画面を液晶らしく見せる |
-| `tool_hotaru.dll` | [ホタル](plugins/hotaru/README.md) | 赤外線つきカートと、KISS MAIL の手紙をやり取りする（ロボットポンコッツで確認）。実機と話すには、Arduino で作る [ハチ（MusashiIR）](https://github.com/se1naxx/MusashiIR) が要る。MusashiGB 0.9.0a より後の版で使える。**まだ配布の zip には入っていません**（次の版から） |
+| `tool_hotaru.dll` | [ホタル](plugins/hotaru/README.md) | 赤外線つきカートと、KISS MAIL の手紙をやり取りする（ロボットポンコッツで確認）。実機と話すには、Arduino で作る [ハチ（MusashiIR）](https://github.com/se1naxx/MusashiIR) が要る。2026-12-24 に差し替えた MusashiGB 0.9.0a から使える。v1.3.0 から配布の zip に入った |
 
-### 配布の版（v1.2.0a、MusashiGB 0.9.0a 用）
+### 配布の版（v1.3.0、MusashiGB 0.9.0a 用）
 
 etc_Plug-in の配布は、前の v1.1 の続きの **v1.2.0** として、MusashiGB v0.9.0 といっしょに出しました（MusashiGB 0.9.0 用）。
 **v1.2.0a** は、チビで時計も吸い出せるようにした版です（MusashiGB 0.9.0a 用）。MBC3（ポケモン金・銀・クリスタルなど）は 0.9.0 でも写ります。HuC-3（ロボポン）と TAMA5（たまごっち 3）は 0.9.0a が要ります。
-zip の中の DLL の版の番号は、それぞれの開発の版のままです（チビ 0.8.3、ムッピー 0.5.4、ムサシダンパー 2.0 など）。配布の版と、中身の開発の版は別のものです。
+**v1.3.0** は、ホタル（`tool_hotaru.dll`）を入れた版です。ほかのプラグインの動きは、v1.2.0a と同じです。
+zip の中の DLL の版の番号は、それぞれの開発の版のままです（ホタル 0.5.3、チビ 0.8.3、ムッピー 0.5.4、ムサシダンパー 2.0 など）。配布の版と、中身の開発の版は別のものです。
 
 ### チビで吸い出したときの時計（v1.2.0a）
 
@@ -111,7 +114,9 @@ The copyright holder does not consent to, and does not authorize, using the cont
 
 # etc_Plug-in: official plugins for MusashiGB
 
-**Latest is v1.2.0a (for MusashiGB 0.9.0a; Chibi 0.8.3, Muppi 0.5.4).**
+**Latest is v1.3.0 (for MusashiGB 0.9.0a; Hotaru 0.5.3, Chibi 0.8.3, Muppi 0.5.4).**
+
+**Hotaru is now included.** It exchanges KISS MAIL letters between a real Game Boy and MusashiGB, using cartridges with an infrared port. **It needs the MusashiGB 0.9.0a download that was replaced on December 24, 2026.** If Hotaru does not appear in the Plugins menu, download [MusashiGB](https://github.com/se1naxx/MusashiGB/releases) again.
 
 **Update (December 19, 2026):** Dumping with a GBxCart RW v1.3 (using Chibi) and writing to Nintendo Power GB Memory cartridges (using Muppi) have both been tested on real hardware.
 Use Chibi or MusashiDumper to dump cartridges, and Muppi to write them. Please only dump or write cartridges you own, for research, backups, and play.
@@ -130,17 +135,18 @@ This repository holds the official plugins for [MusashiGB](https://github.com/se
 | `dumper_chibi.dll` | Chibi | **For dumping only.** Dumps ROMs, saves, and clocks with a GBxCart RW v1.3 (firmware L1). The only time it writes to a cartridge is when Muppi asks it to write a GB Memory cartridge. | |
 | `muppi.dll` | Muppi | **For writing only.** Writes games to a GB Memory cartridge: add games, put them in the menu, delete or replace them, or restore the cartridge from a backup. Open it from MusashiGB's Plugins menu. | |
 | `filter_lcd.dll` | LCD filter | Makes the screen look like a real LCD. | |
-| `tool_hotaru.dll` | [Hotaru](plugins/hotaru/README_EN.md) | Exchanges KISS MAIL letters with infrared cartridges (tested with Robot Ponkottsu). To talk to a real Game Boy you need [Hachi (MusashiIR)](https://github.com/se1naxx/MusashiIR), which you build with an Arduino. Needs a MusashiGB version newer than 0.9.0a. **Not in the release zip yet; it will be in the next one.** | 0.5.3 |
+| `tool_hotaru.dll` | [Hotaru](plugins/hotaru/README_EN.md) | Exchanges KISS MAIL letters with infrared cartridges (tested with Robot Ponkottsu). To talk to a real Game Boy you need [Hachi (MusashiIR)](https://github.com/se1naxx/MusashiIR), which you build with an Arduino. Works with the MusashiGB 0.9.0a download replaced on December 24, 2026, or later. Included in the zip since v1.3.0. | 0.5.3 |
 
 More details on MusashiDumper: with supporting firmware, writing saves back to MBC7 and regular battery-save carts has been tested on real hardware. Since version 1.3 it also works with MusashiRipper. With MusashiRipper 1.0.0, dumping ROM-only, MBC1M, MBC5, MBC30 (including the clock), MBC7, TAMA5, HuC1, HuC3, and MMM01 carts was tested on real hardware from December 7 to 11, 2026. Writing saves back with MusashiRipper has not been tested on real hardware yet.
 
 `cart_mbc7.dll` and `dumper_musashi.dll` need MusashiGB 0.8.3 or later. `filter_battery.dll` needs 0.8.7 or later.
 
-### Which release is this? (v1.2.0a, for MusashiGB 0.9.0a)
+### Which release is this? (v1.3.0, for MusashiGB 0.9.0a)
 
 etc_Plug-in v1.2.0 came out together with MusashiGB v0.9.0. It follows the earlier v1.1.
 **v1.2.0a** adds clock dumping to Chibi and is meant for MusashiGB 0.9.0a. MBC3 clocks (Pokemon Gold, Silver, Crystal, and others) also work with MusashiGB 0.9.0. HuC-3 (Robopon) and TAMA5 (Tamagotchi 3) clocks need 0.9.0a.
-Each plugin inside the zip keeps its own version number (for example Chibi 0.8.3, Muppi 0.5.4, MusashiDumper 2.0). These are separate from the release number.
+**v1.3.0** adds Hotaru (`tool_hotaru.dll`). The other plugins behave the same as in v1.2.0a.
+Each plugin inside the zip keeps its own version number (for example Hotaru 0.5.3, Chibi 0.8.3, Muppi 0.5.4, MusashiDumper 2.0). These are separate from the release number.
 
 ### Cartridge clocks when dumping with Chibi (v1.2.0a)
 
