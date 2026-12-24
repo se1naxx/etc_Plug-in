@@ -99,6 +99,8 @@ IMP HANDLE WINAPI CreateFileW(const WCHAR *, DWORD, DWORD, void *, DWORD, DWORD,
 IMP BOOL WINAPI ReadFile(HANDLE, void *, DWORD, DWORD *, void *);
 IMP BOOL WINAPI WriteFile(HANDLE, const void *, DWORD, DWORD *, void *);
 IMP BOOL WINAPI CloseHandle(HANDLE);
+IMP HANDLE WINAPI CreateThread(void *, uintptr_t, DWORD (WINAPI *)(void *), void *, DWORD, DWORD *);
+IMP DWORD WINAPI WaitForSingleObject(HANDLE, DWORD);
 IMP DWORD WINAPI GetLastError(void);
 IMP void WINAPI GetLocalTime(SYSTEMTIME *);
 IMP uint64_t WINAPI GetTickCount64(void);
@@ -153,6 +155,8 @@ IMP BOOL WINAPI SetCommTimeouts(HANDLE, COMMTIMEOUTS *);
 #define CBS_DROPDOWNLIST 0x3u
 #define CW_USEDEFAULT ((int)0x80000000)
 #define SW_SHOW 5
+#define SW_HIDE 0
+#define SS_NOPREFIX 0x80u     /* 名前の「&」を、そのまま出す */
 #define MB_ICONERROR 0x10u
 #define MB_YESNO_ASK 0x24u     /* YESNO | ICONQUESTION */
 #define IDYES 6

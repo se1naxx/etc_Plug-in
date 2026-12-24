@@ -6,6 +6,8 @@
 #include <string.h>
 #include <stdlib.h>
 #include "hotaru_proto.h"
+#include "hotaru_pinball.h"
+#include "hotaru_games.h"
 static int fails, checks;
 #define OK(c) do { checks++; if (!(c)) { fails++; printf("NG %d: %s\n", __LINE__, #c); } } while (0)
 static Hotaru h;
@@ -102,6 +104,30 @@ int main(void) {
     OK(gave && q.state == HP_IDLE);
     OK(say("H,HOTARU,MUSASHI-IR,0.4.0,1") == HT_HELLO && say("V,SEND,1") == HT_CAP && h.canSend == 1);
     OK(say("K,144") == HT_ACK && h.ack == 144 && say("E,3") == HT_SENT && h.sent == HS_BROKEN && say("V,SEND,2") == HT_NONE);
+    /* ---- ピンボールの点 ---- */
+    OK(say("V,PINBALL,1") == HT_CAP && h.canTrade == 1 && say("V,PINBALL,2") == HT_NONE);
+    uint8_t pin[PIN_SIZE] = { 0x5A, 130 };
+    static const uint8_t row[13] = { 0x15, 0x67, 0x71, 0x24, 0, 0, 0x1B, 0x0E, 0x0C, 1, 2, 3, 4 };
+    memcpy(pin + 2 + 3 * 13, row, 13); pin[2 + 65 + 6] = 0x36; pin[2 + 65 + 7] = 0x37; pin[2 + 65 + 8] = 0x24;
+    unsigned sum = 0; for (int i = 0; i < 132; i++) sum += pin[i];
+    pin[132] = (uint8_t)sum; pin[133] = (uint8_t)(sum >> 8);
+    OK(pin_ok(pin)); pin[40] ^= 1; OK(!pin_ok(pin)); pin[40] ^= 1; pin[0] = 0; OK(!pin_ok(pin)); pin[0] = 0x5A;
+    OK(pin_row(pin, 0, 3, o) == 15 && same(o, u"REC 247,167,150"));
+    OK(pin_row(pin, 1, 0, o) == 5 && same(o, u"♥ 0 0"));
+    hotaru_trade_begin(&q, pin, PIN_SIZE); lines = 0;
+    while (q.state == HP_LOAD && lines++ < 20) { hotaru_post_next(&q, now, l); hotaru_post_ack(&q, q.at); }
+    k0 = hotaru_post_next(&q, now, l); OK(lines == 10 && k0 == 6 && l[1] == 'P');
+    hotaru_post_ack(&q, 200); OK(q.state == HP_START); hotaru_post_ack(&q, 202); OK(q.state == HP_RUN);
+    data(0, -1); OK(hotaru_have(&h, PIN_SIZE)); hotaru_clear(&h); OK(!hotaru_have(&h, 1)); data(0, 16); OK(hotaru_have(&h, 16) && !hotaru_have(&h, 17));
+    OK(say("U,2") == HT_AGAIN && h.way == 2 && say("W,3") == HT_CAP && h.way == 3);
+    OK(say("Q,5") == HT_TRADED && h.traded == HQ_UNSURE && say("Q") == HT_NONE);
+    /* ---- ゲームの表 ---- */
+    uint8_t hd[80] = { 0 }; uint16_t nm[48];
+    OK(hotaru_game(hd, 0, nm) == GK_NONE && !pin_is_game(hd));
+    memcpy(hd + 0x34, "POKEPINBALLVPHJ", 15); OK(pin_is_game(hd) && hotaru_game(hd, 0, nm) == GK_PINBALL && same(nm, u"ポケモンピンボール"));
+    memcpy(hd + 0x34, "POKEPINBALLVPHE", 15); OK(!pin_is_game(hd) && hotaru_game(hd, 0, nm) == GK_NONE);
+    memset(hd + 0x34, 0, 16); memcpy(hd + 0x34, "SOME GAME ", 10); hd[0x47] = 0xFF; OK(hotaru_game(hd, 1, nm) == GK_MAIL && same(nm, u"SOME GAME"));
+    memcpy(hd + 0x34, "POKEMON CARD GB", 15); OK(hotaru_game(hd, 1, nm) == GK_LATER && same(nm, u"Pokemon Card GB"));
     printf("hotaru_proto_test: %d checks, %d NG\n", checks, fails);
     return fails != 0;
 }
