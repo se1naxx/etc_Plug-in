@@ -2,13 +2,13 @@
 
 [日本語](README.md)
 
-**Hotaru exchanges letters with a real Game Boy by infrared.**
+**Hotaru exchanges letters and high scores with a real Game Boy by infrared.**
 It belongs to the MusashiGB family. The hardware side (the circuit and the Uno sketch) is nicknamed **Hachi** and lives in **[MusashiIR](https://github.com/se1naxx/MusashiIR)**.
 
 **A game running inside an emulator and a real Game Boy exchanged KISS MAIL letters, linked by a homemade infrared circuit** (December 23, 2026, with an original Game Boy and Robot Ponkottsu).
 As far as we could find, nobody else has shown this.
 
-> This is a development version (0.5.4). To talk to a real Game Boy, you need to build a small circuit yourself.
+> This is a development version (0.6.1). To talk to a real Game Boy, you need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
 ![The Hotaru window](images/window_en.png)
@@ -32,21 +32,24 @@ The videos and photo are kept in `docs/media`. No ROMs are included. All rights 
 |---|---|
 | Receive a KISS MAIL letter from a real Game Boy | Exchange files with the KISS menu |
 | Send a letter you write in the window to a real Game Boy (since 0.4.0) | Talk to games that use another start mark, such as Pokémon Card GB |
-| Save the letter as a text file | Use the infrared port of the Game Boy Color |
+| Save the letter as a text file | Use the Game Boy Color's own infrared port with games other than Pinball |
 | Give the letter in the window to a game running inside MusashiGB (since 0.3.0) | |
 | Take a letter written in a game inside MusashiGB (since 0.5.0) | |
+| Exchange Pokemon Pinball high scores with a real console (since 0.6.0) | |
 
-The only game tested so far is **Robot Ponkottsu (Sun version, Japanese)**, on an original Game Boy (DMG) and a Game Boy Color. Both use the infrared port on the **cartridge**.
+For letters, the only game tested so far is **Robot Ponkottsu (Sun version, Japanese)**, on an original Game Boy (DMG) and a Game Boy Color. Both use the infrared port on the **cartridge**.
+For high scores, only the Japanese version of **Pokemon Pinball** on a Game Boy Color has been tested. It uses the infrared port of the **console**.
 
 ## 1. What you need
 
-- A Windows PC and a MusashiGB version that lists Hotaru in the Plugins menu (the 0.9.0a download replaced on December 24, 2026, or later)
+- A Windows PC and a MusashiGB version that lists Hotaru in the Plugins menu (the 0.9.0a download replaced on December 24, 2026, or later). **Exchanging scores needs a version newer than 0.9.0a**
 - **[Hachi (MusashiIR)](https://github.com/se1naxx/MusashiIR)**, an infrared transceiver you build with an Arduino Uno. **The parts, schematic, photos and upload steps are in its own manual**
 - A real Game Boy and a cartridge with KISS MAIL. **Use ones you own**
 
 | Hotaru | Hachi (Uno) | What works |
 |---|---|---|
-| **0.4.0 or later** | **0.4.0, 0.5.0** | Receiving and sending letters |
+| **0.6.0 or later** | **0.6.0 or later** | All of the below, plus exchanging Pokemon Pinball scores |
+| 0.4.0 or later | 0.4.0 or later | Receiving and sending letters |
 | 0.2.0 or later | 0.3.x | Receiving letters |
 
 Without Hachi you can still write a letter in the window and give it to a game inside MusashiGB.
@@ -99,6 +102,29 @@ The button only appears when Hotaru is opened from MusashiGB. If it says "This M
 Press **Send to GB** next to send the letter on to a real Game Boy.
 If the transfer is cut off, the game is put back as it was. Sending a letter does not change the game's save data.
 
+### Exchange Pokemon Pinball scores (since 0.6.0)
+
+This exchanges high scores between a real Game Boy Color and Pokemon Pinball inside MusashiGB. Only the Japanese version has been tested.
+**Both top 5 lists are replaced by the best five of the two, and the lower scores disappear.** Names travel with the scores. An identical record is listed only once.
+
+1. **Back up the save of the real cartridge first** (if you used a dumper, unplug it from the PC afterwards)
+2. Open Pokemon Pinball in MusashiGB. **Game** in Hotaru changes to "Pokemon Pinball (running)"
+3. Open the high score screen both in MusashiGB and on the real console
+4. **Put the real console on a table; do not hold it in your hand.** Point the infrared window on its top edge (marked COMM.) at the tips of the LED and the black part, 1 to 3 cm away
+5. Press **Exchange scores** in Hotaru
+6. Choose **そうしん (Send)** in MusashiGB. Once the scores are read, the game pauses and waits (up to 3 minutes)
+7. Choose **そうしん (Send)** on the real console, pressing the button gently
+8. "The scores were exchanged!" means success. Look at the high scores on both sides
+
+If Hotaru says that our answer does not reach the game or that light was lost, move the console a little and choose そうしん **on the real console again**. MusashiGB keeps waiting.
+To stop, press Stop in Hotaru or Esc in MusashiGB. The scores in MusashiGB stay as they were.
+
+### The Game list (since 0.6.0)
+
+Only the infrared games from your MusashiGB list are shown, and the running game is selected first.
+Hotaru sees just the 80 header bytes that tell a game apart. It never receives file names or the contents of a ROM.
+For a game marked as not supported yet, you can only watch the connection meters.
+
 ## 3. If it does not work
 
 | What you see | What to check |
@@ -117,16 +143,22 @@ If the transfer is cut off, the game is put back as it was. Sending a letter doe
 | This Uno sketch cannot send yet | Write the new `Hachi.ino` to the Uno |
 | The game is not waiting for a letter | Choose じゅしんする (Receive) in KISS MAIL, then press the button |
 | The game is not sending a letter | Choose そうしんする (Send) in KISS MAIL, then press the button |
+| The real game's call is visible, but our answer does not reach it | Put the console's window straight in front of the LED. Too close can also be too bright to read |
+| Part of the light was lost | Put the console on a table instead of holding it. Move it a little and choose そうしん again |
+| We cannot tell whether our scores arrived | If the real game shows a failure, choose そうしん again. The same score is never listed twice |
+| This Uno sketch cannot exchange scores yet | Write Hachi 0.6.0 or later (**both** `Hachi.ino` and `Pinball.h`) |
+| This MusashiGB does not support it yet | Update MusashiGB |
 | MusashiGB did not answer | Close any open menu or dialog |
 
 To check the circuit, see [the MusashiIR manual](https://github.com/se1naxx/MusashiIR).
 
 ## 4. Safety
 
-- Hotaru writes to the Uno **only when you press Send to GB**. It writes nothing until the device has identified itself as HOTARU and as able to send
+- Hotaru writes to the Uno **only when you press Send to GB or Exchange scores**. It writes nothing until the device has identified itself as HOTARU and as able to send
 - It disconnects after 6 seconds from any device that does not identify itself as HOTARU
 - When opened from MusashiGB, it refuses the port MusashiGB remembers for your dumper. When opened without MusashiGB, it cannot know that port, so **do not choose your dumper's port**
 - When receiving, it only sends the game the replies it needs. When sending, it hands over a letter only if the other side identifies itself as KISS-MAIL. The save data on a real cartridge has not yet been compared before and after sending, so **back up any save you care about first**
+- Exchanging scores **changes the high scores on both sides**. Hotaru asks whether you have a backup before it starts. If light is lost, Hachi does not answer OK, so the real game's scores stay as they are. A backup of the MusashiGB save is kept in the `saves` folder (its name contains `before-light`)
 - Infrared light is invisible. Do not look closely into the LED while it is on
 - Build and use it at your own risk
 
@@ -140,7 +172,8 @@ To check the circuit, see [the MusashiIR manual](https://github.com/se1naxx/Musa
 - December 24, 2026, window 0.5.3: automatic connection to the last port, and Cancel (Windows)
 - The same day, with the Robot Ponkottsu cartridge in a **Game Boy Color**, a letter was sent and another received (window 0.5.3, once each, with Uno sketch 0.5.0)
 - 0.5.4 only changes the guidance text and the width of the COM port list (no "Too bright" while every signal is being read)
-- Not tested yet: working distance, failure rate, letters in other games, and letters over the Game Boy Color's own infrared port
+- The same day, **Pokemon Pinball scores were exchanged between a Game Boy Color and MusashiGB** (window 0.6.1, Uno sketches 0.6.1 and 0.6.2, Windows). A record made in MusashiGB took 4th place on the real console. Held in the hand it failed several times; on a table, after adjusting the position, it worked on the second try
+- Not tested yet: working distance, failure rate, letters in other games, versions of Pinball from other regions, and an exchange that changes the Blue field
 
 ## Files
 
