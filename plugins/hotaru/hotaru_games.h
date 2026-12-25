@@ -5,7 +5,7 @@
 #ifndef HOTARU_GAMES_H
 #define HOTARU_GAMES_H
 #include <stdint.h>
-enum { GK_NONE, GK_MAIL, GK_PINBALL, GK_LATER };   /* LATER = 赤外線はあるが、まだ話し方を知らない */
+enum { GK_NONE, GK_MAIL, GK_PINBALL, GK_REMOTE /* リモコンの光を待つゲーム */, GK_LATER };   /* LATER = 赤外線はあるが、まだ話し方を知らない */
 /* 0100-014F からゲームの種類を返す。name は 48 以上。表にない手紙のカートは、カートの題名のまま */
 int hotaru_game(const uint8_t *header, int en, uint16_t *name);
 #endif
