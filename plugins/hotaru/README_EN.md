@@ -22,7 +22,14 @@ Other emulators already link two emulated games by infrared. When we searched on
 
 The window follows the language setting of MusashiGB.
 
-## Videos (Hotaru 0.5.3)
+## Videos
+
+Hotaru 0.8.0
+
+- [Finding an alien in Chee-Chai Alien inside MusashiGB with the light of a remote control (10 seconds, no audio; about 2 seconds of waiting were cut)](docs/media/hotaru-0.8.0-remote.mp4)
+- [A letter arriving from a real Game Boy Color and passed to the game inside MusashiGB (11 seconds, no audio)](docs/media/hotaru-0.8.0-letter-back.mp4)
+
+Hotaru 0.5.3
 
 ![A letter received on a real Game Boy Color (Hotaru 0.5.3)](docs/media/hotaru-0.5.3-cgb.jpg)
 
