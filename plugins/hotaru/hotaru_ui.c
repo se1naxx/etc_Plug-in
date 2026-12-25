@@ -12,8 +12,8 @@
 #include "hotaru_games.h"
 #include "../../include/tool_plugin.h"
 
-#define VERSION_A "0.7.0"
-#define VERSION_W L"0.7.0"
+#define VERSION_A "0.8.0"
+#define VERSION_W L"0.8.0"
 
 static int g_en;
 #define TR(ja, en) (g_en ? (en) : (ja))
@@ -29,7 +29,7 @@ void *memcpy(void *d, const void *s, size_t n) { uint8_t *p = d; const uint8_t *
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 
-enum { ID_PORT = 101, ID_CONNECT, ID_REFRESH, ID_SAVE, ID_GIVE, ID_POST, ID_TAKE, ID_BODY, ID_CLOSE, ID_AUTO, ID_GAME, ID_TRADE, ID_TIMER };
+enum { ID_PORT = 101, ID_CONNECT, ID_REFRESH, ID_SAVE, ID_GIVE, ID_POST, ID_TAKE, ID_BODY, ID_CLOSE, ID_AUTO, ID_GAME, ID_TRADE, ID_EASY, ID_TIMER };
 #define WM_TALKED     0x8001u   /* 本体との会話（別のスレッド）が終わった。w = 答え */
 enum { ST_CLOSED, ST_ASKING, ST_READY };
 #define BLIND_MS      10000u    /* [仮] つないでから光がまったく来ない時に、リモコンで試す案内を出すまで */
@@ -52,7 +52,7 @@ typedef struct { int kind, running; WCHAR name[48]; } Item;
 
 static struct {
     HWND hw, port, autoBox, connect, refresh, status, title, body, save, give, post;
-    HWND game, mailHead, takeBtn, head, red, blue, trade, note;
+    HWND game, mailHead, takeBtn, head, red, blue, trade, note, easy;
     Item items[GAMES_MAX + 1];
     int itemN, sel, picked;    /* picked = 1: 使う人が自分で選んだ。動いているゲームに合わせない */
     uint64_t listAt;
@@ -68,6 +68,7 @@ static struct {
     int state, portNo;
     int dumperNo;              /* 本体が教えてくれた、吸い出し機のポート。0 = 分からない */
     uint64_t openedAt, meterAt, postAt;
+    int32_t (*bursts)(const ToolBurst *, uint32_t);   /* 本体の「見えたとおりに渡す」口。0 = 本体が対応していない */
     int32_t (*remote)(uint32_t);  /* 本体の「リモコンの光を当てる」口。0 = 本体が対応していない */
     uint64_t litAt;            /* リモコンの光を渡した時刻。0 = いまは見えていない */
     uint64_t blindAt;                     /* 0 でなければ、つないでから光を 1 度も見ていない（始めた時刻） */
@@ -149,6 +150,7 @@ static void paint(HWND hw) {
 }
 
 static int g_okNo;             /* 前に「HOTARU」と名乗ったポート。0 = まだない */
+static int g_easy;             /* 1 = リモコンの光を、光りっぱなしにして渡す（つかまえやすい） */
 static int g_auto = 1;         /* 1 = 窓を開いたら、g_okNo に自動でつなぐ */
 
 /* 覚え書き。DLL と同じフォルダの hotaru.ini に、名乗ったポートの番号と製品名、自動でつなぐかを置く。
@@ -170,6 +172,7 @@ static void ini_load(void) {
     int port = (int)GetPrivateProfileIntW(L"hotaru", L"port", 0, g_ini);
     g_okNo = port >= 1 && port <= 99 ? port : 0;
     g_auto = GetPrivateProfileIntW(L"hotaru", L"auto", 1, g_ini) != 0;
+    g_easy = GetPrivateProfileIntW(L"hotaru", L"easy", 0, g_ini) != 0;
     GetPrivateProfileStringW(L"hotaru", L"name", L"", g_okName, 96, g_ini);
 }
 
@@ -180,6 +183,7 @@ static void ini_save(void) {
     WritePrivateProfileStringW(L"hotaru", L"port", t, g_ini);
     WritePrivateProfileStringW(L"hotaru", L"name", g_okName, g_ini);
     WritePrivateProfileStringW(L"hotaru", L"auto", g_auto ? L"1" : L"0", g_ini);
+    WritePrivateProfileStringW(L"hotaru", L"easy", g_easy ? L"1" : L"0", g_ini);
 }
 
 /* 相手が HOTARU と名乗った時だけ呼ぶ */
@@ -592,11 +596,21 @@ static void trade_meter(void) {
 
 /* ------------------------------------------------------------------ ゲームの欄 */
 
-/* 本物のリモコンの光を、いま動いているゲームに渡す。ハチが「光が見えた」と言うたびに呼ぶ */
-static void remote_seen(void) {
+/* 見えたとおりに渡せるか。できなければ、光りっぱなしにして渡す */
+static int exact(void) { return !g_easy && G.bursts && G.h.canBurst; }
+
+/* 本物のリモコンの光を、いま動いているゲームに渡す。ハチが「光が見えた」（@L）か、見えた光（@B、burst = 1）を言うたびに呼ぶ */
+static void remote_seen(int burst) {
+    if (burst != exact()) return;                /* 新しいハチは両方を送る。使うのは、どちらか 1 つ */
     if (!G.remote) { too_old(); return; }
     if (!G.items[G.sel].running) { set_status(TR(L"光は見えました。\r\nMusashiGB で、ちっちゃいエイリアンを開いてください。", L"Light seen.\r\nOpen Chee-Chai Alien in MusashiGB.")); return; }
-    switch (G.remote(SHINE_MS)) {
+    int32_t code;
+    if (burst) {
+        ToolBurst b[8];
+        for (int i = 0; i < G.h.bursts; i++) { b[i].at = G.h.at[i]; b[i].len = G.h.len[i]; }
+        code = G.bursts(b, (uint32_t)G.h.bursts);
+    } else code = G.remote(SHINE_MS);
+    switch (code) {
     case TOOL_OK:
         if (!G.litAt) InvalidateRect(G.hw, &METER, 0);
         G.litAt = GetTickCount64();
@@ -615,7 +629,7 @@ static void show_panel(void) {
     int k = kind(), mail = k == GK_MAIL, pin = k == GK_PINBALL;
     show(G.mailHead, mail); show(G.title, mail); show(G.body, mail); show(G.save, mail); show(G.post, mail); show(G.takeBtn, mail); show(G.give, mail);
     show(G.head, pin); show(G.red, pin); show(G.blue, pin); show(G.trade, pin);
-    show(G.note, k == GK_LATER || k == GK_REMOTE);
+    show(G.note, k == GK_LATER || k == GK_REMOTE); show(G.easy, k == GK_REMOTE);
     SetWindowTextW(G.note, k == GK_REMOTE ? TR(L"リモコンのどのボタンでもかまいません。\r\nつかまえるまで、押し続けてください。", L"Any button of the remote will do.\r\nHold it until you catch the alien.")
                                           : TR(L"このゲームには、まだ対応していません。\r\nこれから増やしていきます。", L"This game is not supported yet.\r\nMore games will be added."));
     G.litAt = 0;
@@ -702,9 +716,13 @@ static void tick(void) {
             case HT_LIGHT:
                 G.blindAt = 0;
                 if (G.xs != XS_IDLE) break;
-                if (kind() == GK_REMOTE) { remote_seen(); break; }
+                if (kind() == GK_REMOTE) { remote_seen(0); break; }
                 if (kind() == GK_PINBALL) { set_status(TR(L"光が見えました。\r\n点をこうかんするには、先に「点をこうかんする」を押してください。", L"Light seen.\r\nTo exchange scores, press Exchange scores first.")); break; }
                 set_status(TR(L"光は見えましたが、手紙ではありません（リモコンなど）。\r\nゲームのときは、向きと距離を変えてみてください。", L"Light seen, but not a letter (a TV remote, for example).\r\nIf it is the game, change the angle or distance."));
+                break;
+            case HT_BURST:
+                G.blindAt = 0;
+                if (G.xs == XS_IDLE && kind() == GK_REMOTE) remote_seen(1);
                 break;
             case HT_ACK:
                 hotaru_post_ack(&G.po, G.h.ack);
@@ -908,6 +926,8 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
         G.trade = child(L"BUTTON", L"", WS_TABSTOP, 0, 16, 536, 322, 28, ID_TRADE, g_bold);
         /* まだ話し方を知らないゲーム */
         G.note = child(L"STATIC", TR(L"このゲームには、まだ対応していません。\r\nこれから増やしていきます。", L"This game is not supported yet.\r\nMore games will be added."), 0, 0, 16, 274, 428, 60, 0, g_font);
+        G.easy = child(L"BUTTON", TR(L"つかまえやすくする（光をのばして渡す）", L"Make it easy (stretch the light)"), BS_AUTOCHECKBOX | WS_TABSTOP, 0, 16, 340, 428, 24, ID_EASY, g_font);
+        SendMessageW(G.easy, BM_SETCHECK, (WPARAM)g_easy, 0);
         child(L"BUTTON", TR(L"閉じる", L"Close"), WS_TABSTOP, 0, 368, 536, 76, 28, ID_CLOSE, g_font);
         if (G.host) G.takeBtn = child(L"BUTTON", TR(L"MusashiGBから受け取る", L"Take from MusashiGB"), WS_TABSTOP, 0, 16, 572, 210, 28, ID_TAKE, g_font);
         if (G.host) G.give = child(L"BUTTON", TR(L"MusashiGBに渡す", L"Give to MusashiGB"), WS_TABSTOP, 0, 234, 572, 210, 28, ID_GIVE, g_font);
@@ -948,6 +968,7 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
             break;
         case ID_TRADE: trade_press(); break;
         case ID_PORT: if (HIWORD(w) == CBN_SELCHANGE) pick_port(); break;
+        case ID_EASY: g_easy = SendMessageW(G.easy, BM_GETCHECK, 0, 0) == 1; ini_save(); break;
         case ID_AUTO: g_auto = SendMessageW(G.autoBox, BM_GETCHECK, 0, 0) == 1; ini_save(); break;
         case ID_SAVE: save_mail(); break;
         case ID_GIVE: give_mail(); break;
@@ -984,7 +1005,7 @@ static int run(HWND parent, int host, int dumperNo, const ToolHost *h) {
     G.talk = HAS(talk_light);
     G.cancel = HAS(cancel_light);
     G.games = HAS(list_games);
-    G.remote = HAS(remote_light);
+    G.remote = HAS(remote_light); G.bursts = HAS(remote_bursts);
     ini_load();
     g_face = CreateSolidBrush(RGB(245, 246, 248));
     g_track = CreateSolidBrush(RGB(218, 222, 228)); g_green = CreateSolidBrush(RGB(120, 190, 60)); g_yellow = CreateSolidBrush(RGB(232, 190, 60));

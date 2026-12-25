@@ -101,6 +101,22 @@ static int on_line(Hotaru *h) {
         h->heard = x; h->reached = y; h->light = z;
         return HT_METER;
     }
+    case 'B': {                                   /* ,<時刻 8 けた>,<（そこからの時間、長さ）4us きざみ 4 けたずつ> */
+        if (*p++ != ',') return HT_NONE;
+        uint32_t at = 0, v = 0; int k = 0;
+        for (; k < 8; k++) { int x = hexv(*p); if (x < 0) return HT_NONE; p++; at = at << 4 | (uint32_t)x; }
+        if (*p++ != ',' || !*p) return HT_NONE;
+        for (k = 0; *p; k++) {
+            int x = hexv(*p++);
+            if (x < 0 || k >= 64) return HT_NONE;
+            v = v << 4 | (uint32_t)x;
+            if (k % 8 == 3) { h->at[k / 8] = at + v * 4; v = 0; }
+            if (k % 8 == 7) { if (!v) return HT_NONE; h->len[k / 8] = v * 4; v = 0; }
+        }
+        if (k % 8) return HT_NONE;
+        h->bursts = k / 8;
+        return HT_BURST;
+    }
     case 'G':
         if (*p) return HT_NONE;
         hotaru_clear(h);
@@ -116,6 +132,7 @@ static int on_line(Hotaru *h) {
         return HT_DATA;
     }
     case 'V':
+        if (take(&p, ",REMOTE,1")) { if (*p) return HT_NONE; h->canBurst = 1; return HT_CAP; }
         if (take(&p, ",PINBALL,1")) { if (*p) return HT_NONE; h->canTrade = 1; return HT_CAP; }
         if (!take(&p, ",SEND,1") || *p) return HT_NONE;
         h->canSend = 1;

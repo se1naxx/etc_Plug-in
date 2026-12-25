@@ -121,6 +121,12 @@ int main(void) {
     data(0, -1); OK(hotaru_have(&h, PIN_SIZE)); hotaru_clear(&h); OK(!hotaru_have(&h, 1)); data(0, 16); OK(hotaru_have(&h, 16) && !hotaru_have(&h, 17));
     OK(say("U,2") == HT_AGAIN && h.way == 2 && say("W,3") == HT_CAP && h.way == 3);
     OK(say("Q,5") == HT_TRADED && h.traded == HQ_UNSURE && say("Q") == HT_NONE);
+    /* ---- リモコンの光 ---- */
+    OK(say("V,REMOTE,1") == HT_CAP && h.canBurst == 1 && say("V,REMOTE,2") == HT_NONE);
+    OK(say("B,FFFFFFF0,000008CA0AFC008C") == HT_BURST && h.bursts == 2 && h.at[0] == 0xFFFFFFF0u && h.len[0] == 9000 && h.at[1] == 0xFFFFFFF0u + 11248 && h.len[1] == 560);
+    OK(say("B,00000000,0000008C0000008C0000008C0000008C0000008C0000008C0000008C0000008C") == HT_BURST && h.bursts == 8);
+    OK(say("B,00000000,0000008C0000008C0000008C0000008C0000008C0000008C0000008C0000008C0000008C") == HT_NONE);
+    OK(say("B,00000000,") == HT_NONE && say("B,0000000,0000008C") == HT_NONE && say("B,00000000,0000008") == HT_NONE && say("B,00000000,00000000") == HT_NONE && say("B,00000000,000G008C") == HT_NONE);
     /* ---- ゲームの表 ---- */
     uint8_t hd[80] = { 0 }; uint16_t nm[48];
     OK(hotaru_game(hd, 0, nm) == GK_NONE && !pin_is_game(hd));

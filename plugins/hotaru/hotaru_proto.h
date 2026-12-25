@@ -13,7 +13,7 @@
 #define HOTARU_ROWS     8     /* 本文の行 */
 #define HOTARU_PROTO    1     /* 話し方の版 */
 
-enum { HT_NONE, HT_HELLO, HT_METER, HT_LIGHT, HT_GO, HT_DATA, HT_RESULT, HT_CAP, HT_ACK, HT_SENT, HT_TRADED, HT_AGAIN };
+enum { HT_NONE, HT_HELLO, HT_METER, HT_LIGHT, HT_GO, HT_DATA, HT_RESULT, HT_CAP, HT_ACK, HT_SENT, HT_TRADED, HT_AGAIN, HT_BURST };
 
 typedef struct {
     char     line[96];
@@ -38,6 +38,10 @@ typedef struct {
     int      canTrade;         /* 1 = このハチは、点をこうかんできる */
     int      traded;           /* 結果（HQ_*） */
     int      way;              /* ハチが使う光の長さの番号（@U = 次に試す、@W = うまくいった）。-1 = まだない */
+    /* リモコンの光（ハチ 0.7.0 から） */
+    int      canBurst;         /* 1 = このハチは、光のついた時刻と長さを送れる */
+    int      bursts;           /* 最後の行に入っていた光の数 */
+    uint32_t at[8], len[8];    /* ついた時刻（ハチの時計）と、光っていた長さ。us */
     uint32_t bad;              /* 壊れていて捨てた行の数 */
 } Hotaru;
 
