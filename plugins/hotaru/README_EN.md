@@ -15,7 +15,7 @@ Other emulators already link two emulated games by infrared. When we searched on
 **The schematic and the Arduino code are all public. Feel free to use them!**
 [MusashiIR](https://github.com/se1naxx/MusashiIR) has the parts list, the wiring diagram, `Hachi.ino` and notes on the infrared protocols. It is under the MIT License, so you are welcome to use it in your own programs and emulators.
 
-> This is a development version (0.7.0). To talk to a real Game Boy, you need to build a small circuit yourself.
+> This is a development version (0.8.1). To talk to a real Game Boy, you need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
 ![The Hotaru window](images/window_en.png)
@@ -178,7 +178,20 @@ To check the circuit, see [the MusashiIR manual](https://github.com/se1naxx/Musa
 3. Point the remote at the **black part** of Hachi and **hold** any button. The window says "Seen"
 4. Press A when it locks on, then press A as fast as you can when the game tells you to. Click the MusashiGB window first, since the game takes the buttons
 
-Tested with Hachi 0.6.3. Only the fact that light is seen is passed, not which button, so all remotes look the same. Without a remote, hold the R key in MusashiGB.
+**From Hachi 0.7.0, the light is passed on with the same lengths and gaps as it was seen.** The meter and the number therefore depend on the kind of remote. Hotaru does not look at which remote or which button it is.
+The window shows how the light is passed.
+
+- **Just as it is seen**: Hachi 0.7.0 with a new enough MusashiGB
+- **Stretched**: "Make it easy" is on, or Hachi or MusashiGB is old. Any remote fills the meter
+
+Differences from a real Game Boy Color
+
+- Hachi does not pass on how strong the light is. The working distance, and how distance changes the meter, are different
+- Every remote is replayed with a 38 kHz blink, even if it uses another one
+- A remote that lights up once per press (many air conditioners) does not advance while held. Press it again and again
+- A remote whose first light is very short (some old audio and video remotes) may not work. Remotes that use radio instead of infrared cannot work
+
+**If a remote does not work, please tell us its model name.** Without a remote, hold the R key in MusashiGB.
 
 ## 5. What has been tested (2026-12-23)
 
@@ -192,7 +205,9 @@ Tested with Hachi 0.6.3. Only the fact that light is seen is passed, not which b
 - 0.5.4 only changes the guidance text and the width of the COM port list (no "Too bright" while every signal is being read)
 - The same day, **Pokemon Pinball scores were exchanged between a Game Boy Color and MusashiGB** (window 0.6.1, Uno sketches 0.6.1 and 0.6.2, Windows). A record made in MusashiGB took 4th place on the real console. Held in the hand it failed several times; on a table, after adjusting the position, it worked on the second try
 - December 25, 2026: **an alien was caught in Chee-Chai Alien inside MusashiGB with a real TV remote** (window 0.7.0, Uno sketch 0.6.3, Windows, once). Two short presses did not start it; holding the button did
-- Not tested yet: various remotes, working distance, failure rate, letters in other games, versions of Pinball from other regions, and an exchange that changes the Blue field
+- December 25, 2026: **four remotes of different kinds moved the meter** (window 0.8.0, Uno sketch 0.7.0, Windows): two for TVs, one for audio equipment, one for an air conditioner. Compared with a real Game Boy Color, the three that repeat while held gave similar numbers (10% against 9-23%, 49-50% against 51%, 47-48% against 40-42%; two tries each in MusashiGB, one to nine on the real console). The air conditioner remote depends on how fast you press, so it could not be compared
+- With the same versions, a letter went there and back, and Pinball scores were exchanged (twice; the first took about 80 seconds)
+- Not tested yet: old remotes with short light, remotes from other countries, working distance, failure rate, letters in other games, versions of Pinball from other regions, and an exchange that changes the Blue field
 
 ## Files
 

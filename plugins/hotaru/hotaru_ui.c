@@ -12,8 +12,8 @@
 #include "hotaru_games.h"
 #include "../../include/tool_plugin.h"
 
-#define VERSION_A "0.8.0"
-#define VERSION_W L"0.8.0"
+#define VERSION_A "0.8.1"
+#define VERSION_W L"0.8.1"
 
 static int g_en;
 #define TR(ja, en) (g_en ? (en) : (ja))
@@ -70,6 +70,7 @@ static struct {
     uint64_t openedAt, meterAt, postAt;
     int32_t (*bursts)(const ToolBurst *, uint32_t);   /* 本体の「見えたとおりに渡す」口。0 = 本体が対応していない */
     int32_t (*remote)(uint32_t);  /* 本体の「リモコンの光を当てる」口。0 = 本体が対応していない */
+    const WCHAR *wayShown;     /* 窓に出ている渡し方 */
     uint64_t litAt;            /* リモコンの光を渡した時刻。0 = いまは見えていない */
     uint64_t blindAt;                     /* 0 でなければ、つないでから光を 1 度も見ていない（始めた時刻） */
     int busy;                  /* 1 = 会話の途中（動かさないで） */
@@ -111,6 +112,7 @@ static void bar(HDC dc, int y, const WCHAR *name, int v) {
 }
 
 static int kind(void);
+static const WCHAR *way(void);
 
 static void paint(HWND hw) {
     PAINTSTRUCT ps; HDC dc = BeginPaint(hw, &ps);
@@ -122,6 +124,10 @@ static void paint(HWND hw) {
         DrawTextW(dc, TR(L"リモコンの光", L"Remote"), -1, &n, DT_VCENTER_SINGLE);
         FillRect(dc, &lamp, G.litAt ? g_green : g_track);
         DrawTextW(dc, G.litAt ? TR(L"見えています", L"Seen") : TR(L"待っています", L"Waiting"), -1, &w, DT_VCENTER_SINGLE);
+        n.top = w.top = 220; n.bottom = w.bottom = 244; w.left = lamp.left;
+        DrawTextW(dc, TR(L"渡し方", L"Passed"), -1, &n, DT_VCENTER_SINGLE);
+        G.wayShown = way();
+        DrawTextW(dc, G.wayShown, -1, &w, DT_VCENTER_SINGLE);
         SelectObject(dc, old);
         EndPaint(hw, &ps);
         return;
@@ -599,6 +605,16 @@ static void trade_meter(void) {
 /* 見えたとおりに渡せるか。できなければ、光りっぱなしにして渡す */
 static int exact(void) { return !g_easy && G.bursts && G.h.canBurst; }
 
+/* いまの渡し方。本体かハチが古いと、だまって「のばして渡す」になるので、理由も出す */
+static const WCHAR *way(void) {
+    if (G.state != ST_READY) return L"-";
+    if (!G.remote) return TR(L"渡せません（MusashiGB が古い）", L"Not possible (MusashiGB is too old)");
+    if (g_easy) return TR(L"光をのばして渡します", L"Stretched");
+    if (!G.h.canBurst) return TR(L"光をのばして渡します（ハチが古い）", L"Stretched (the Hachi sketch is old)");
+    if (!G.bursts) return TR(L"光をのばして渡します（MusashiGB が古い）", L"Stretched (MusashiGB is old)");
+    return TR(L"見えたとおりに渡します", L"Just as it is seen");
+}
+
 /* 本物のリモコンの光を、いま動いているゲームに渡す。ハチが「光が見えた」（@L）か、見えた光（@B、burst = 1）を言うたびに呼ぶ */
 static void remote_seen(int burst) {
     if (burst != exact()) return;                /* 新しいハチは両方を送る。使うのは、どちらか 1 つ */
@@ -712,6 +728,9 @@ static void tick(void) {
                 else if (G.h.heard == 25 && G.h.reached == 25) set_status(TR(L"いい感じです。そのまま動かさないでください。", L"Good. Keep it still."));
                 else if (G.h.heard < 25) set_status(TR(L"ゲームの光が見えています。「聞く」が 25 になる場所を探してください。", L"The game's light is visible. Find the spot where Hearing reaches 25."));
                 else set_status(TR(L"よく聞こえています。「届く」が 25 になるように、LED のほうへ寄せてください。", L"Hearing is good. Move toward the LED until Reaching is 25."));
+                break;
+            case HT_CAP:
+                if (kind() == GK_REMOTE && way() != G.wayShown) InvalidateRect(G.hw, &METER, 0);
                 break;
             case HT_LIGHT:
                 G.blindAt = 0;
@@ -968,7 +987,7 @@ static LRESULT CALLBACK proc(HWND hw, UINT m, WPARAM w, LPARAM l) {
             break;
         case ID_TRADE: trade_press(); break;
         case ID_PORT: if (HIWORD(w) == CBN_SELCHANGE) pick_port(); break;
-        case ID_EASY: g_easy = SendMessageW(G.easy, BM_GETCHECK, 0, 0) == 1; ini_save(); break;
+        case ID_EASY: g_easy = SendMessageW(G.easy, BM_GETCHECK, 0, 0) == 1; ini_save(); InvalidateRect(G.hw, &METER, 0); break;
         case ID_AUTO: g_auto = SendMessageW(G.autoBox, BM_GETCHECK, 0, 0) == 1; ini_save(); break;
         case ID_SAVE: save_mail(); break;
         case ID_GIVE: give_mail(); break;
