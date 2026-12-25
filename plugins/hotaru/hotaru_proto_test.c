@@ -128,6 +128,7 @@ int main(void) {
     memcpy(hd + 0x34, "POKEPINBALLVPHE", 15); OK(!pin_is_game(hd) && hotaru_game(hd, 0, nm) == GK_NONE);
     memset(hd + 0x34, 0, 16); memcpy(hd + 0x34, "SOME GAME ", 10); hd[0x47] = 0xFF; OK(hotaru_game(hd, 1, nm) == GK_MAIL && same(nm, u"SOME GAME"));
     memcpy(hd + 0x34, "POKEMON CARD GB", 15); OK(hotaru_game(hd, 1, nm) == GK_LATER && same(nm, u"Pokemon Card GB"));
+    memset(hd + 0x34, 0, 16); memcpy(hd + 0x34, "C-ALIEN", 7); OK(hotaru_game(hd, 0, nm) == GK_REMOTE && same(nm, u"ちっちゃいエイリアン"));
     printf("hotaru_proto_test: %d checks, %d NG\n", checks, fails);
     return fails != 0;
 }

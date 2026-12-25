@@ -12,8 +12,8 @@
 #include "hotaru_games.h"
 #include "../../include/tool_plugin.h"
 
-#define VERSION_A "0.6.1"
-#define VERSION_W L"0.6.1"
+#define VERSION_A "0.7.0"
+#define VERSION_W L"0.7.0"
 
 static int g_en;
 #define TR(ja, en) (g_en ? (en) : (ja))
@@ -38,6 +38,8 @@ enum { ST_CLOSED, ST_ASKING, ST_READY };
 #define ARM_MS        60000u   /* [仮] ゲームの「そうしん」を待つ長さ。本体の上限と同じ */
 #define HOLD_MS       180000u  /* 実機を待つ間、ゲームを止めておく長さ。ハチは 170 秒であきらめる */
 #define GAMES_MAX     64
+#define SHINE_MS      400u     /* [仮] ハチは、リモコンが見えている間、最長 0.3 秒ごとに「光が見えた」と知らせる。それより少し長く */
+#define LIT_MS        800u     /* [仮] 窓の「見えています」を消すまで。ちらつかないように長め */
 /* 光のメーター。ゲームのいちばん短い間かくは 110us。光が 0 なら見えず、110 なら次の光とつながって読めない。
    だから、まんなかの 55 がいちばん余裕のある所になる（リコの案、2026-12-23） */
 #define LIGHT_FULL    110      /* [決] */
@@ -66,6 +68,8 @@ static struct {
     int state, portNo;
     int dumperNo;              /* 本体が教えてくれた、吸い出し機のポート。0 = 分からない */
     uint64_t openedAt, meterAt, postAt;
+    int32_t (*remote)(uint32_t);  /* 本体の「リモコンの光を当てる」口。0 = 本体が対応していない */
+    uint64_t litAt;            /* リモコンの光を渡した時刻。0 = いまは見えていない */
     uint64_t blindAt;                     /* 0 でなければ、つないでから光を 1 度も見ていない（始めた時刻） */
     int busy;                  /* 1 = 会話の途中（動かさないで） */
     int got;                   /* 受け取った手紙の数 */
@@ -105,11 +109,22 @@ static void bar(HDC dc, int y, const WCHAR *name, int v) {
     DrawTextW(dc, t, -1, &num, DT_VCENTER_SINGLE);
 }
 
+static int kind(void);
+
 static void paint(HWND hw) {
     PAINTSTRUCT ps; HDC dc = BeginPaint(hw, &ps);
     HGDIOBJ old = SelectObject(dc, g_font);
     SetBkMode(dc, 1); SetTextColor(dc, RGB(30, 40, 55));
     FillRect(dc, &METER, g_face);
+    if (kind() == GK_REMOTE) {              /* 話をしないので、見えたかどうかだけを出す */
+        RECT n = { 16, 188, 116, 212 }, lamp = { 120, 188, 144, 212 }, w = { 156, 188, 444, 212 };
+        DrawTextW(dc, TR(L"リモコンの光", L"Remote"), -1, &n, DT_VCENTER_SINGLE);
+        FillRect(dc, &lamp, G.litAt ? g_green : g_track);
+        DrawTextW(dc, G.litAt ? TR(L"見えています", L"Seen") : TR(L"待っています", L"Waiting"), -1, &w, DT_VCENTER_SINGLE);
+        SelectObject(dc, old);
+        EndPaint(hw, &ps);
+        return;
+    }
     bar(dc, 176, TR(L"聞く", L"Hearing"), G.h.heard);
     bar(dc, 204, TR(L"届く", L"Reaching"), G.h.reached);
     /* 光：まんなかの緑に、針を合わせる */
@@ -289,6 +304,9 @@ static void waiting(void) {
     if (kind() == GK_PINBALL)
         set_status(TR(L"ハチとつながりました。\r\nMusashiGB と実機の両方で、ハイスコアの画面を出してから「点をこうかんする」を押してください。",
                       L"Hachi is connected.\r\nOpen the high score screen in MusashiGB and on the real console, then press Exchange scores."));
+    else if (kind() == GK_REMOTE)
+        set_status(TR(L"リモコンを待っています。\r\nゲームを「サ～チ…」の画面にしてから、テレビなどのリモコンをハチの黒い部品に向けて、ボタンを押し続けてください。",
+                      L"Waiting for a remote control.\r\nOpen the search screen of the game, point a TV remote at the black part of Hachi, and hold a button."));
     else if (kind() == GK_LATER)
         set_status(TR(L"ハチとつながりました。", L"Hachi is connected."));
     else set_status(TR(L"手紙を待っています。\r\nゲームの KISS MAIL で「そうしんする」を選び、赤外線の窓を近づけてください。",
@@ -574,13 +592,34 @@ static void trade_meter(void) {
 
 /* ------------------------------------------------------------------ ゲームの欄 */
 
+/* 本物のリモコンの光を、いま動いているゲームに渡す。ハチが「光が見えた」と言うたびに呼ぶ */
+static void remote_seen(void) {
+    if (!G.remote) { too_old(); return; }
+    if (!G.items[G.sel].running) { set_status(TR(L"光は見えました。\r\nMusashiGB で、ちっちゃいエイリアンを開いてください。", L"Light seen.\r\nOpen Chee-Chai Alien in MusashiGB.")); return; }
+    switch (G.remote(SHINE_MS)) {
+    case TOOL_OK:
+        if (!G.litAt) InvalidateRect(G.hw, &METER, 0);
+        G.litAt = GetTickCount64();
+        set_status(TR(L"リモコンの光を、ゲームに渡しています！\r\n「ロックオン！」が出たら A ボタン。「れんだせよ！」が出たら、A を連打してください。",
+                      L"Passing the light to the game!\r\nPress A when it locks on, then press A as fast as you can when the game tells you to."));
+        break;
+    case TOOL_LIGHT_E_BUSY: set_status(TR(L"光は見えましたが、いまは渡せません。\r\n一時停止や 2P の通信をやめてください。", L"Light seen, but it cannot be passed now.\r\nEnd the pause or 2P link play.")); break;
+    case TOOL_LIGHT_E_NO_IR: set_status(TR(L"光は見えましたが、渡せませんでした。\r\nMusashiGB のゲームを、カラーモードで開いてください。", L"Light seen, but it could not be passed.\r\nOpen the game in color mode.")); break;
+    default: set_status(TR(L"光は見えましたが、ゲームに渡せませんでした。\r\nMusashiGB で、ちっちゃいエイリアンが動いているか見てください。", L"Light seen, but it could not be passed to the game.\r\nCheck that Chee-Chai Alien is running in MusashiGB.")); break;
+    }
+}
+
 static void show(HWND w, int on) { if (w) ShowWindow(w, on ? SW_SHOW : SW_HIDE); }
 
 static void show_panel(void) {
     int k = kind(), mail = k == GK_MAIL, pin = k == GK_PINBALL;
     show(G.mailHead, mail); show(G.title, mail); show(G.body, mail); show(G.save, mail); show(G.post, mail); show(G.takeBtn, mail); show(G.give, mail);
     show(G.head, pin); show(G.red, pin); show(G.blue, pin); show(G.trade, pin);
-    show(G.note, k == GK_LATER);
+    show(G.note, k == GK_LATER || k == GK_REMOTE);
+    SetWindowTextW(G.note, k == GK_REMOTE ? TR(L"リモコンのどのボタンでもかまいません。\r\nつかまえるまで、押し続けてください。", L"Any button of the remote will do.\r\nHold it until you catch the alien.")
+                                          : TR(L"このゲームには、まだ対応していません。\r\nこれから増やしていきます。", L"This game is not supported yet.\r\nMore games will be added."));
+    G.litAt = 0;
+    InvalidateRect(G.hw, &METER, 0);
 }
 
 static void choose(int i) {
@@ -663,6 +702,7 @@ static void tick(void) {
             case HT_LIGHT:
                 G.blindAt = 0;
                 if (G.xs != XS_IDLE) break;
+                if (kind() == GK_REMOTE) { remote_seen(); break; }
                 if (kind() == GK_PINBALL) { set_status(TR(L"光が見えました。\r\n点をこうかんするには、先に「点をこうかんする」を押してください。", L"Light seen.\r\nTo exchange scores, press Exchange scores first.")); break; }
                 set_status(TR(L"光は見えましたが、手紙ではありません（リモコンなど）。\r\nゲームのときは、向きと距離を変えてみてください。", L"Light seen, but not a letter (a TV remote, for example).\r\nIf it is the game, change the angle or distance."));
                 break;
@@ -714,6 +754,11 @@ static void tick(void) {
         G.blindAt = 0;
         set_status(TR(L"まだ光が 1 つも見えていません。テレビのリモコンを黒い部品に向けて、ボタンを押してみてください。それでも変わらなければ、部品の足と線を見てください。",
                       L"No light seen yet. Point a TV remote at the black part and press a button. If nothing changes, check its legs and wires."));
+    }
+    if (G.litAt && now - G.litAt > LIT_MS) {         /* リモコンが離れた */
+        G.litAt = 0;
+        InvalidateRect(G.hw, &METER, 0);
+        if (G.state == ST_READY) waiting();
     }
     if (G.meterAt && !G.busy && G.xs != XS_REAL && now - G.meterAt > 3000) {      /* 光が離れた */
         G.meterAt = 0; G.h.heard = G.h.reached = G.h.light = 0;
@@ -939,6 +984,7 @@ static int run(HWND parent, int host, int dumperNo, const ToolHost *h) {
     G.talk = HAS(talk_light);
     G.cancel = HAS(cancel_light);
     G.games = HAS(list_games);
+    G.remote = HAS(remote_light);
     ini_load();
     g_face = CreateSolidBrush(RGB(245, 246, 248));
     g_track = CreateSolidBrush(RGB(218, 222, 228)); g_green = CreateSolidBrush(RGB(120, 190, 60)); g_yellow = CreateSolidBrush(RGB(232, 190, 60));

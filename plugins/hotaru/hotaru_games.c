@@ -8,7 +8,7 @@ static const struct { const char *title; int kind; const uint16_t *ja, *en; } GA
     { "POKEPINBALLVPHJ", GK_PINBALL, (const uint16_t *)u"ポケモンピンボール", (const uint16_t *)u"Pokemon Pinball" },
     { "POKEMON CARD GB", GK_LATER,   (const uint16_t *)u"ポケモンカードGB", (const uint16_t *)u"Pokemon Card GB" },
     { "PM_CRYSTAL",      GK_LATER,   (const uint16_t *)u"ポケットモンスター クリスタル", (const uint16_t *)u"Pokemon Crystal" },
-    { "C-ALIEN",         GK_LATER,   (const uint16_t *)u"ちっちゃいエイリアン", (const uint16_t *)u"Chee-Chai Alien" },
+    { "C-ALIEN",         GK_REMOTE,  (const uint16_t *)u"ちっちゃいエイリアン", (const uint16_t *)u"Chee-Chai Alien" },
     { "ROBOPON SUN",     GK_MAIL,    (const uint16_t *)u"ロボットポンコッツ 太陽", (const uint16_t *)u"Robot Ponkottsu Sun" },
 };
 
