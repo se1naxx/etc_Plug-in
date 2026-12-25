@@ -108,6 +108,10 @@ The copyright holder does not consent to, and does not authorize, using the cont
 - **CheapDumperJP のファームウェア**（吸い出し機の中のプログラム）は、このリポジトリには入っていません。ファームウェアのライセンスは GPL-3.0 です。このプラグインは、ファームウェアと USB の通信で話すだけで、ファームウェアのコードは含んでいません。
 - **安全について：** プラグインは MusashiGB の中で、本体と同じ権限で動くプログラムです。信頼できる配布元の DLL だけを入れてください。
 
+## 商標について
+
+ゲームボーイ（GAME BOY）は任天堂株式会社の登録商標です。本プロジェクトは個人が作ったもので、任天堂株式会社とは無関係であり、同社の公認・推薦を受けたものではありません。
+
 ---
 
 <a id="english"></a>
@@ -193,3 +197,7 @@ The copyright notice and the notice about AI training, scraping, and reverse eng
 - **ROMs:** no ROMs are included. Use ROMs dumped from cartridges you own.
 - **CheapDumperJP firmware** (the program that runs inside the dumper) is not part of this repository and is licensed under GPL-3.0. MusashiDumper only talks to it over USB and contains none of its code.
 - **Safety:** plugins run inside MusashiGB with the same permissions as MusashiGB itself. Only install plugins from sources you trust.
+
+## Trademarks
+
+Game Boy is a registered trademark of Nintendo Co., Ltd. This is a personal project and is not affiliated with or endorsed by Nintendo Co., Ltd.
