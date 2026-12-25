@@ -15,7 +15,7 @@ Other emulators already link two emulated games by infrared. When we searched on
 **The schematic and the Arduino code are all public. Feel free to use them!**
 [MusashiIR](https://github.com/se1naxx/MusashiIR) has the parts list, the wiring diagram, `Hachi.ino` and notes on the infrared protocols. It is under the MIT License, so you are welcome to use it in your own programs and emulators.
 
-> This is a development version (0.6.1). To talk to a real Game Boy, you need to build a small circuit yourself.
+> This is a development version (0.7.0). To talk to a real Game Boy, you need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
 ![The Hotaru window](images/window_en.png)
@@ -169,6 +169,17 @@ To check the circuit, see [the MusashiIR manual](https://github.com/se1naxx/Musa
 - Infrared light is invisible. Do not look closely into the LED while it is on
 - Build and use it at your own risk
 
+## Chee-Chai Alien with a TV remote (0.7.0 or later)
+
+**Chee-Chai Alien** (Game Boy Color) searches for aliens with the light of a TV remote. Hotaru can pass the light of a real remote to the game inside MusashiGB. It needs a MusashiGB newer than 0.9.0a.
+
+1. Open Chee-Chai Alien in MusashiGB. Hotaru shows it as the running game
+2. Open the search screen of the game
+3. Point the remote at the **black part** of Hachi and **hold** any button. The window says "Seen"
+4. Press A when it locks on, then press A as fast as you can when the game tells you to. Click the MusashiGB window first, since the game takes the buttons
+
+Tested with Hachi 0.6.3. Only the fact that light is seen is passed, not which button, so all remotes look the same. Without a remote, hold the R key in MusashiGB.
+
 ## 5. What has been tested (2026-12-23)
 
 - An original Game Boy with Robot Ponkottsu: one letter received and saved, with window 0.2.2 and Uno sketch 0.3.2. An earlier prototype sketch on the same circuit also succeeded once
@@ -180,7 +191,8 @@ To check the circuit, see [the MusashiIR manual](https://github.com/se1naxx/Musa
 - The same day, with the Robot Ponkottsu cartridge in a **Game Boy Color**, a letter was sent and another received (window 0.5.3, once each, with Uno sketch 0.5.0)
 - 0.5.4 only changes the guidance text and the width of the COM port list (no "Too bright" while every signal is being read)
 - The same day, **Pokemon Pinball scores were exchanged between a Game Boy Color and MusashiGB** (window 0.6.1, Uno sketches 0.6.1 and 0.6.2, Windows). A record made in MusashiGB took 4th place on the real console. Held in the hand it failed several times; on a table, after adjusting the position, it worked on the second try
-- Not tested yet: working distance, failure rate, letters in other games, versions of Pinball from other regions, and an exchange that changes the Blue field
+- December 25, 2026: **an alien was caught in Chee-Chai Alien inside MusashiGB with a real TV remote** (window 0.7.0, Uno sketch 0.6.3, Windows, once). Two short presses did not start it; holding the button did
+- Not tested yet: various remotes, working distance, failure rate, letters in other games, versions of Pinball from other regions, and an exchange that changes the Blue field
 
 ## Files
 
