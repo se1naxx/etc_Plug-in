@@ -26,7 +26,7 @@ The window follows the language setting of MusashiGB.
 
 Hotaru 0.8.0
 
-- [Finding an alien in Chee-Chai Alien inside MusashiGB with the light of a remote control (10 seconds, no audio; about 2 seconds of waiting were cut)](docs/media/hotaru-0.8.0-remote.mp4)
+- [Finding an alien in Chee-Chai Alien inside MusashiGB with the light of a remote control (12 seconds, no audio; about 2 seconds of waiting were cut)](docs/media/hotaru-0.8.0-remote-en.mp4)
 - [A letter arriving from a real Game Boy Color and passed to the game inside MusashiGB (11 seconds, no audio)](docs/media/hotaru-0.8.0-letter-back.mp4)
 
 Hotaru 0.5.3
