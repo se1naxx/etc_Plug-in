@@ -203,6 +203,22 @@ Differences from a real Game Boy Color
 **If a remote does not work, please tell us its model name.** Without a remote, hold the R key in MusashiGB.
 
 
+## Letter files from the KISS menu (0.9.0 or later)
+
+A letter saved in KISS MAIL (the envelope) can be carried from the KISS menu of a real cartridge to the KISS menu inside MusashiGB. It needs **Hachi 0.8.0 or later**. It works only from the real console to MusashiGB.
+
+1. On the real console, choose the letter in the KISS menu, then 送信 (Send) and A. Bring the infrared window close to Hachi
+2. When the letter appears in the window, Hotaru has it
+3. In MusashiGB, choose an empty slot in the KISS menu, then 受信 (Receive) and A
+4. Press Give to MusashiGB in Hotaru
+
+- **Back up the save of the real cartridge first.** By the game's own rules, sending a file changes the points and the count of transfers on the real cartridge, the same as sending it to a friend
+- If it is cut off right at the end, the points may change although the file did not arrive
+- **Only letters are carried.** Hachi refuses other files on the way
+- The game does not take a file whose title it already has
+- If you edit the letter in the window, it becomes an ordinary letter (give it with じゅしんする in KISS MAIL)
+- The save of the game in MusashiGB changes at once. MusashiGB keeps a backup of the save from before
+
 ## Remote shower (0.9.0 or later)
 
 **Robot Ponkottsu** (Japanese Robopon) has scenes where you shine a real remote control on the cartridge. Hotaru can pass that light to the game inside MusashiGB.

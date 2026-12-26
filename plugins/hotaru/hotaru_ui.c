@@ -6,6 +6,7 @@
  * 本体からは include/tool_plugin.h（道具プラグインの口 v1）で開く。
  * 本体なしで試す（Windows）：rundll32 tool_hotaru.dll,HotaruOpen      英語：rundll32 tool_hotaru.dll,HotaruOpen en */
 #include "hotaru_win32.h"
+#include "hotaru_file.h"
 #include "hotaru_port.h"
 #include "hotaru_proto.h"
 #include "hotaru_pinball.h"
@@ -39,6 +40,7 @@ enum { ST_CLOSED, ST_ASKING, ST_READY };
 #define HOLD_MS       180000u  /* 実機を待つ間、ゲームを止めておく長さ。ハチは 170 秒であきらめる */
 #define GAMES_MAX     64
 #define SHINE_MS      400u     /* [仮] ハチは、リモコンが見えている間、最長 0.3 秒ごとに「光が見えた」と知らせる。それより少し長く */
+#define FILE_TALK_MS  9000u     /* [仮] ファイルを渡す会話の、ゲームの中の時間。ふつうは 3.3 秒 */
 #define LIT_MS        800u     /* [仮] 窓の「見えています」を消すまで。ちらつかないように長め */
 /* 光のメーター。ゲームのいちばん短い間かくは 110us。光が 0 なら見えず、110 なら次の光とつながって読めない。
    だから、まんなかの 55 がいちばん余裕のある所になる（リコの案、2026-12-23） */
@@ -47,7 +49,7 @@ enum { ST_CLOSED, ST_ASKING, ST_READY };
 #define LIGHT_BAND    20       /* [仮] まんなかから、ここまでを「いい感じ」とする。実機では 74us で送れた。90us では通りにくかった */
 
 /* 点のこうかんの段 */
-enum { XS_IDLE, XS_ARM /* 中のゲームの「そうしん」を待つ */, XS_REAL /* 実機の「そうしん」を待つ */, XS_GIVE /* 中のゲームへ渡す */ };
+enum { XS_IDLE, XS_ARM /* 中のゲームの「そうしん」を待つ */, XS_REAL /* 実機の「そうしん」を待つ */, XS_GIVE /* 中のゲームへ渡す */, XS_FILE /* 中の KISS メニューへ、手紙のファイルを渡す */ };
 typedef struct { int kind, running; WCHAR name[48]; } Item;
 
 static struct {
@@ -75,6 +77,8 @@ static struct {
     uint64_t blindAt;                     /* 0 でなければ、つないでから光を 1 度も見ていない（始めた時刻） */
     int busy;                  /* 1 = 会話の途中（動かさないで） */
     int got;                   /* 受け取った手紙の数 */
+    int hasFile;               /* 1 = 窓の手紙は、KISS メニューのファイルとして預かったもの。直すと、ふつうの手紙になる */
+    uint8_t file[FILE_BYTES], giving[FILE_BYTES];   /* giving = いま別のスレッドが渡している写し */
     int host;                  /* 1 = MusashiGB から開かれた（MusashiGB のボタンを出す） */
     int32_t (*send)(const uint8_t *, uint32_t);   /* 本体の「中のゲームへ渡す」口。0 = 本体が対応していない */
     int32_t (*take)(uint8_t *, uint32_t);         /* 本体の「中のゲームから受け取る」口。0 = 本体が対応していない */
@@ -348,7 +352,7 @@ static int make_mail(uint8_t *mail) {
 
 /* 手紙を窓に出す */
 static void put_mail(const uint8_t *mail) {
-    G.got++;
+    G.got++; G.hasFile = 0;
     hotaru_text(mail, HOTARU_COLS, G.titleW);
     int o = 0, last = 0;
     for (int r = 0; r < 8; r++) {
@@ -398,16 +402,37 @@ static void fix_lines(void) {
     G.fixing = 0;
 }
 
+/* 実機の KISS メニューの「送信」から、手紙のファイルを預かった */
+static void on_file(void) {
+    uint8_t mail[HOTARU_MAIL];
+    if (!G.busy) return;                                        /* 前の知らせの 2 回目 */
+    G.busy = 0;
+    if (G.h.fileComplete && file_is_letter(G.h.file)) {
+        if (!may_replace(TR(L"手紙のファイルが届きました。\r\n書きかけの手紙と入れかえますか？（「いいえ」なら、届いたファイルは消えます）", L"A letter file has arrived.\r\nReplace the letter you are writing? (With No, the received file is lost.)"))) return;
+        file_to_mail(G.h.file, mail);
+        put_mail(mail);
+        for (int i = 0; i < FILE_BYTES; i++) G.file[i] = G.h.file[i];
+        G.hasFile = 1;
+        set_status(TR(L"KISS メニューから、手紙のファイルが届きました！\r\nMusashiGB の KISS メニューで空いた所を選び、「受信」→ A のあとに「MusashiGBに渡す」を押してください。",
+                      L"A letter file has arrived from the KISS menu!\r\nIn MusashiGB, pick an empty slot in the KISS menu, choose 受信 (Receive), press A, then press Give to MusashiGB."));
+        return;
+    }
+    if (G.h.fileResult == 6)
+        set_status(TR(L"ホタルが運べるファイルは、手紙だけです。\r\nこのファイルは受け取りませんでした。", L"Hotaru carries letters only.\r\nThis file was not taken."));
+    else
+        set_status(TR(L"ファイルが途中で切れました。\r\n動かさずに、もう一度「送信」してください。", L"The file was cut off.\r\nKeep it still and choose 送信 (Send) again."));
+}
+
 static void on_result(void) {
-    static const WCHAR *ja[] = { L"", L"", L"あいさつが続きませんでした", L"始まりの印が読めませんでした", L"文字を聞きのがしました", L"確かめ算が合いませんでした", L"KISS MAIL ではない通信です（KISS メニューの「送信」にはまだ対応していません）", L"呼びかけに返事がありませんでした" };
-    static const WCHAR *en[] = { L"", L"", L"The greeting stopped", L"Could not read the start mark", L"Missed some characters", L"The checksum did not match", L"This is not KISS MAIL (sending from the KISS menu is not supported yet)", L"No answer to our call" };
+    static const WCHAR *ja[] = { L"", L"", L"あいさつが続きませんでした", L"始まりの印が読めませんでした", L"文字を聞きのがしました", L"確かめ算が合いませんでした", L"KISS MAIL ではない通信です", L"呼びかけに返事がありませんでした" };
+    static const WCHAR *en[] = { L"", L"", L"The greeting stopped", L"Could not read the start mark", L"Missed some characters", L"The checksum did not match", L"This is not KISS MAIL", L"No answer to our call" };
     WCHAR t[256];
     G.busy = 0;
     if (G.h.complete) { show_mail(); return; }
     int r = G.h.result;
     if (r == 6) {                                 /* 同じ所から送りなおしても届かないので、送る場所を案内する */
-        set_status(TR(L"KISS MAIL の手紙ではない通信でした。\r\nKISS メニューの「送信」ではなく、KISS MAIL を開いて「そうしんする」を選んでください。",
-                      L"This was not a KISS MAIL letter.\r\nOpen KISS MAIL and choose そうしんする (Send), not the send item of the KISS menu."));
+        set_status(TR(L"KISS MAIL の手紙ではない通信でした。\r\nKISS メニューの「送信」には、ハチ 0.8.0 からが要ります。KISS MAIL の「そうしんする」なら、このまま使えます。",
+                      L"This was not a KISS MAIL letter.\r\nThe KISS menu's 送信 (Send) needs Hachi 0.8.0 or later. そうしんする (Send) in KISS MAIL works as it is."));
         return;
     }
     const WCHAR *why = r == 0 ? TR(L"手紙は届きましたが、パソコンへ送る途中で欠けました", L"The letter arrived, but part of it was lost on the way to the PC")
@@ -547,7 +572,32 @@ static void trade_press(void) {
 }
 
 /* 本体との会話が終わった */
+static void send_letter(void);
+
+static void file_talked(int32_t code) {
+    const WCHAR *t;
+    G.xs = XS_IDLE;
+    EnableWindow(G.game, 1); EnableWindow(G.give, 1);
+    if (code == FILE_E_OTHER) { send_letter(); return; }        /* KISS メニューではなかった。KISS MAIL の「じゅしんする」かもしれない */
+    switch (code) {
+    case TOOL_TALK_COMMIT:
+        t = TR(L"MusashiGB の KISS メニューに、手紙のファイルを渡しました！\r\nゲームの画面を見てください。セーブは、もう変わっています。", L"The KISS menu in MusashiGB has the letter file!\r\nLook at the game screen. It is saved already."); break;
+    case FILE_E_HAVE:
+        t = TR(L"同じ題名のファイルが、もう MusashiGB の側にあります。\r\nゲームの決まりで、2 つは入りません。何も変わっていません。", L"MusashiGB already has a file with this title.\r\nThe game does not take two. Nothing was changed."); break;
+    case TOOL_LIGHT_E_NO_GAME: case TOOL_LIGHT_E_NO_IR:
+        t = TR(L"MusashiGB で、赤外線つきのゲームが動いていません。", L"No game with infrared is running in MusashiGB."); break;
+    case TOOL_LIGHT_E_BUSY:
+        t = TR(L"いまはできません。\r\n一時停止や 2P の通信をやめてから、もう一度押してください。", L"Not possible right now.\r\nEnd the pause or 2P link play, then press again."); break;
+    case TOOL_LIGHT_E_BACKUP:
+        t = TR(L"MusashiGB のセーブの控えを取れなかったので、やめました。\r\nディスクの空きを見てください。", L"The save data in MusashiGB could not be backed up, so it was stopped.\r\nCheck the free disk space."); break;
+    default:
+        t = TR(L"途中で切れました。ゲームは、始める前に戻しました。\r\nもう一度押してください。", L"It was cut off. The game was put back as it was.\r\nPlease press again."); break;
+    }
+    set_status(t);
+}
+
 static void on_talked(int32_t code) {
+    if (G.xs == XS_FILE) { file_talked(code); return; }
     if (G.xs == XS_ARM) {
         if (code != TOOL_TALK_HOLD) { G.xs = XS_IDLE; trade_button(); trade_why(G.px.unfair ? PIN_E_SCORE : code); return; }
         show_scores(TR(L"MusashiGB の点", L"Scores in MusashiGB"), G.px.got);
@@ -793,6 +843,9 @@ static void tick(void) {
                 G.postAt = GetTickCount64();
                 set_status(TR(L"つながりました！ 動かさないでください…", L"Connected! Keep it still..."));
                 break;
+            case HT_FILE:
+                on_file();
+                break;
             case HT_RESULT:
                 on_result();
                 break;
@@ -915,8 +968,25 @@ static void too_old(void) {
     set_status(TR(L"この MusashiGB では、まだ使えません。\r\n新しい MusashiGB にすると使えます。", L"This MusashiGB does not support it yet.\r\nPlease use a newer MusashiGB."));
 }
 
-/* 窓の手紙を、MusashiGB の中のゲームへ渡す。押されたときだけ */
+/* 預かったファイルのままなら、先に KISS メニューの「受信」へ渡してみる。待っていたのがそれでなければ、ふつうの手紙として渡す */
 static void give_mail(void) {
+    if (G.xs != XS_IDLE) return;
+    if (!G.hasFile || edited() || !G.talk || !G.cancel) { send_letter(); return; }
+    if (G.thread) { WaitForSingleObject(G.thread, 1000); CloseHandle(G.thread); G.thread = 0; }
+    memset(&G.tt, 0, sizeof G.tt);
+    G.tt.structSize = sizeof G.tt; G.tt.port = TOOL_LIGHT_CART;
+    G.tt.talkMs = FILE_TALK_MS;
+    for (int i = 0; i < FILE_BYTES; i++) G.giving[i] = G.file[i];
+    G.tt.talk = file_talk; G.tt.user = G.giving;
+    G.thread = CreateThread(0, 0, talk_thread, (void *)(uintptr_t)++G.turn, 0, 0);
+    if (!G.thread) { send_letter(); return; }
+    G.xs = XS_FILE;
+    EnableWindow(G.game, 0); EnableWindow(G.give, 0);
+    set_status(TR(L"MusashiGB の中のゲームへ渡しています…", L"Giving the letter to the game in MusashiGB..."));
+}
+
+/* 窓の手紙を、MusashiGB の中のゲームへ渡す。押されたときだけ */
+static void send_letter(void) {
     uint8_t mail[HOTARU_MAIL];
     if (!G.send) { too_old(); return; }
     if (!make_mail(mail)) return;
