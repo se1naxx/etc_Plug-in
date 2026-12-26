@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include "hotaru_proto.h"
 #include "hotaru_pinball.h"
+#include "hotaru_file.h"
 #include "hotaru_games.h"
 static int fails, checks;
 #define OK(c) do { checks++; if (!(c)) { fails++; printf("NG %d: %s\n", __LINE__, #c); } } while (0)
@@ -112,6 +113,20 @@ int main(void) {
     unsigned sum = 0; for (int i = 0; i < 132; i++) sum += pin[i];
     pin[132] = (uint8_t)sum; pin[133] = (uint8_t)(sum >> 8);
     OK(pin_ok(pin)); pin[40] ^= 1; OK(!pin_ok(pin)); pin[40] ^= 1; pin[0] = 0; OK(!pin_ok(pin)); pin[0] = 0x5A;
+    OK(!pin_fair(pin));                         /* 名前が 00 の欄がある */
+    uint8_t fair[PIN_SIZE]; memcpy(fair, pin, PIN_SIZE);
+    for (int k = 0; k < 10; k++) for (int i = 6; i < 9; i++) if (!fair[2 + k * 13 + i]) fair[2 + k * 13 + i] = 0x0A;
+    OK(pin_fair(fair));
+    for (int k = 0; k < 10; k++) for (int i = 0; i < 9; i++) {
+        uint8_t *c = fair + 2 + k * 13 + i, was = *c; int bad = 0;
+        for (int v = 0; v < 256; v++) {
+            int want = i < 6 ? (v & 15) < 10 && v < 0xA0 : v >= 0x0A && v <= 0x37;
+            *c = (uint8_t)v; bad += pin_fair(fair) != want;
+        }
+        *c = was; OK(!bad);
+    }
+    for (int k = 0; k < 10; k++) for (int i = 9; i < 13; i++) fair[2 + k * 13 + i] = 0xFF;
+    OK(pin_fair(fair));                         /* ほかの 4 文字は見ない */
     OK(pin_row(pin, 0, 3, o) == 15 && same(o, u"REC 247,167,150"));
     OK(pin_row(pin, 1, 0, o) == 5 && same(o, u"♥ 0 0"));
     hotaru_trade_begin(&q, pin, PIN_SIZE); lines = 0;
@@ -127,6 +142,23 @@ int main(void) {
     OK(say("B,00000000,0000008C0000008C0000008C0000008C0000008C0000008C0000008C0000008C") == HT_BURST && h.bursts == 8);
     OK(say("B,00000000,0000008C0000008C0000008C0000008C0000008C0000008C0000008C0000008C0000008C") == HT_NONE);
     OK(say("B,00000000,") == HT_NONE && say("B,0000000,0000008C") == HT_NONE && say("B,00000000,0000008") == HT_NONE && say("B,00000000,00000000") == HT_NONE && say("B,00000000,000G008C") == HT_NONE);
+    /* ---- KISS メニューのファイル ---- */
+    OK(say("V,FILE,1") == HT_CAP && h.canFile == 1 && say("V,FILE,2") == HT_NONE);
+    hotaru_clear(&h);
+    static uint8_t fl[FILE_BYTES]; uint8_t ml[HOTARU_MAIL];
+    fl[0] = 4; fl[1] = 0x81; fl[2] = 0x0F; fl[3] = 'A'; fl[4] = 'B'; for (int i = 0; i < FILE_BODY; i++) fl[FILE_AT_BODY + i] = (uint8_t)(i + 1);
+    for (int at = 0; at < FILE_BYTES; at += 16) {
+        char b[64]; int n = sprintf(b, "F,%d,", at);
+        for (int i = at; i < at + 16 && i < FILE_BYTES; i++) n += sprintf(b + n, "%02X", fl[i]);
+        if (at == 96) { OK(say("N,0,13,0") == HT_FILE && !h.fileComplete); }       /* まだ足りない */
+        OK(say(b) == HT_DATA);
+    }
+    OK(say("N,0,13,0") == HT_FILE && h.fileComplete && !memcmp(h.file, fl, FILE_BYTES) && !hotaru_have(&h, 1));
+    OK(say("N,6,3,0") == HT_FILE && !h.fileComplete && h.fileResult == 6 && say("N,0,13") == HT_NONE);
+    OK(say("F,192,000000000000") == HT_DATA && say("F,192,00000000000000") == HT_NONE && say("F,198,00") == HT_NONE);
+    OK(file_is_letter(fl)); file_to_mail(fl, ml);
+    OK(ml[0] == 'A' && ml[1] == 'B' && ml[2] == ' ' && ml[16] == ' ' && ml[17] == 1 && ml[152] == 136);
+    fl[0] = 2; OK(!file_is_letter(fl)); fl[0] = 15; OK(!file_is_letter(fl)); fl[0] = 4; fl[1] = 0x80; OK(!file_is_letter(fl));
     /* ---- ゲームの表 ---- */
     uint8_t hd[80] = { 0 }; uint16_t nm[48];
     OK(hotaru_game(hd, 0, nm) == GK_NONE && !pin_is_game(hd));

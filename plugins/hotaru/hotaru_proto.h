@@ -8,12 +8,13 @@
 #include <stdint.h>
 
 #define HOTARU_MAIL     153   /* 題名 17 + 本文 17 字 x 8 行 */
+#define HOTARU_FILE     198   /* ハチが預かる手紙のファイル。中身の並びは hotaru_file.h */
 #define HOTARU_COLS     17
 #define HOTARU_TITLE    12    /* ゲームで題名に書ける文字の数 */
 #define HOTARU_ROWS     8     /* 本文の行 */
 #define HOTARU_PROTO    1     /* 話し方の版 */
 
-enum { HT_NONE, HT_HELLO, HT_METER, HT_LIGHT, HT_GO, HT_DATA, HT_RESULT, HT_CAP, HT_ACK, HT_SENT, HT_TRADED, HT_AGAIN, HT_BURST };
+enum { HT_NONE, HT_HELLO, HT_METER, HT_LIGHT, HT_GO, HT_DATA, HT_RESULT, HT_CAP, HT_ACK, HT_SENT, HT_TRADED, HT_AGAIN, HT_BURST, HT_FILE };
 
 typedef struct {
     char     line[96];
@@ -42,6 +43,11 @@ typedef struct {
     int      canBurst;         /* 1 = このハチは、光のついた時刻と長さを送れる */
     int      bursts;           /* 最後の行に入っていた光の数 */
     uint32_t at[8], len[8];    /* ついた時刻（ハチの時計）と、光っていた長さ。us */
+    /* KISS メニューの「送信」（ハチ 0.8.0 から） */
+    int      canFile;          /* 1 = このハチは、手紙のファイルを預かれる */
+    uint8_t  file[HOTARU_FILE], fileHave[HOTARU_FILE];
+    int      fileResult;       /* 0 = 終わりまで預かった。ほかは、途中でやめた理由（result と同じ番号） */
+    int      fileComplete;     /* 1 = 198 文字がそろい、ハチも「預かった」と言っている */
     uint32_t bad;              /* 壊れていて捨てた行の数 */
 } Hotaru;
 
