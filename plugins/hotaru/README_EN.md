@@ -15,7 +15,7 @@ Other emulators already link two emulated games by infrared. When we searched on
 **The schematic and the Arduino code are all public. Feel free to use them!**
 [MusashiIR](https://github.com/se1naxx/MusashiIR) has the parts list, the wiring diagram, `Hachi.ino` and notes on the infrared protocols. It is under the MIT License, so you are welcome to use it in your own programs and emulators.
 
-> This is a development version (0.8.1). To talk to a real Game Boy, you need to build a small circuit yourself.
+> This is a development version (0.8.2). To talk to a real Game Boy, you need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
 ![The Hotaru window](images/window_en.png)
@@ -132,6 +132,8 @@ This exchanges high scores between a real Game Boy Color and Pokemon Pinball ins
 
 If Hotaru says that our answer does not reach the game or that light was lost, move the console a little and choose そうしん **on the real console again**. MusashiGB keeps waiting.
 To stop, press Stop in Hotaru or Esc in MusashiGB. The scores in MusashiGB stay as they were.
+
+**Scores or names that the game cannot make are not passed on, either to MusashiGB or to the real console (since 0.8.2).** The game accepts and saves such scores as they are, and hands them to the next player.
 
 ### The Game list (since 0.6.0)
 
