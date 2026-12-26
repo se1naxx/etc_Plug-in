@@ -15,7 +15,7 @@ Other emulators already link two emulated games by infrared. When we searched on
 **The schematic and the Arduino code are all public. Feel free to use them!**
 [MusashiIR](https://github.com/se1naxx/MusashiIR) has the parts list, the wiring diagram, `Hachi.ino` and notes on the infrared protocols. It is under the MIT License, so you are welcome to use it in your own programs and emulators.
 
-> This is a development version (0.8.2). To talk to a real Game Boy, you need to build a small circuit yourself.
+> This is a development version (0.9.0). To talk to a real Game Boy, you need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
 ![The Hotaru window](images/window_en.png)
@@ -201,6 +201,23 @@ Differences from a real Game Boy Color
 - A remote whose first light is very short (some old audio and video remotes) may not work. Remotes that use radio instead of infrared cannot work
 
 **If a remote does not work, please tell us its model name.** Without a remote, hold the R key in MusashiGB.
+
+
+## Remote shower (0.9.0 or later)
+
+**Robot Ponkottsu** (Japanese Robopon) has scenes where you shine a real remote control on the cartridge. Hotaru can pass that light to the game inside MusashiGB.
+
+It needs **Hachi 0.7.0 or later** and **a MusashiGB that also passes a remote's light to the cartridge's infrared port**. With an older MusashiGB the window says it is passing the light, but the game does not react.
+
+1. In Hotaru, choose the running Robot Ponkottsu
+2. Bring the game to the screen that asks you to press a button of a remote
+3. Point the remote at the **black part** of Hachi and **hold** a button for a while
+
+- The light is passed on with the lengths and gaps as they were seen. That the result depends on the remote and the button is how the game works
+- Hotaru does not look at which remote or which button it is. It does not store light or make it up
+- A short press may not be enough. With a remote that lights up once per press (many air conditioners), press again and again
+- The measured lengths change a little with the brightness. If the result differs from the real cartridge, change the angle or distance
+- The R key does not work for the remote shower
 
 ## 5. What has been tested (2026-12-23)
 
