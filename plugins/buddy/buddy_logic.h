@@ -23,6 +23,17 @@ static int tail_at(uint64_t ms, int rate, int n) {
     return (int)((up * (uint32_t)(n - 1) + 250) / 500);
 }
 
+/* 覚え書きから読んだ速さとボタン。範囲の外なら、最初の値 */
+#define RATE_FIRST 10
+static int rate_kept(int r) { return r >= 1 && r <= RATE_MAX ? r : RATE_FIRST; }
+static uint32_t buttons_kept(int b) { return b >= 0 && b <= 3 ? (uint32_t)b : 1; }                       /* 初めての時は A */
+
+/* 同じ明るさの灰色（0xRRGGBB）。通信プレイ中の、お休みの色 */
+static uint32_t gray_of(uint32_t c) {
+    uint32_t y = ((c >> 16 & 255) * 77 + (c >> 8 & 255) * 150 + (c & 255) * 29 + 128) >> 8;
+    return y << 16 | y << 8 | y;
+}
+
 /* art/draw.py の（長さ, 色）の並びをほどく。書いた数を返す。はみ出す分は書かない */
 static size_t unpack(uint8_t *out, size_t room, const uint8_t *p, size_t n) {
     size_t at = 0;

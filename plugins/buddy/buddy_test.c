@@ -27,6 +27,10 @@ int main(void) {
     for (int i = 0; i < ART_TAILS; i++) OK(unpack(b, sizeof b, ART_TAIL[i].p, ART_TAIL[i].n) == ART_TW * ART_TH);
     for (size_t i = 0; i < sizeof a; i++) OK(a[i] < 64);
     OK(unpack(b, 10, ART_REST, sizeof ART_REST) == 10);
+    OK(rate_kept(1) == 1 && rate_kept(16) == 16 && rate_kept(0) == RATE_FIRST && rate_kept(17) == RATE_FIRST && rate_kept(-5) == RATE_FIRST);
+    OK(buttons_kept(3) == 3 && buttons_kept(0) == 0 && buttons_kept(4) == 1 && buttons_kept(-1) == 1);
+    OK(gray_of(0xFFFFFF) == 0xFFFFFF && gray_of(0) == 0 && gray_of(0x222222) == 0x222222);
+    OK(gray_of(0x0F6E56) == 0x4F4F4F || gray_of(0x0F6E56) == 0x4E4E4E);
     puts(bad ? "buddy: NG" : "buddy: OK");
     return bad != 0;
 }

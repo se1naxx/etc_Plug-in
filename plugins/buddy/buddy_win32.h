@@ -46,7 +46,6 @@ IMP BOOL WINAPI AdjustWindowRectEx(RECT *, DWORD, BOOL, DWORD);
 IMP BOOL WINAPI GetWindowRect(HWND, RECT *);
 IMP BOOL WINAPI SetWindowPos(HWND, HWND, int, int, int, int, UINT);
 IMP BOOL WINAPI SystemParametersInfoW(UINT, UINT, void *, UINT);
-IMP BOOL WINAPI SetLayeredWindowAttributes(HWND, COLORREF, uint8_t, DWORD);
 IMP HCURSOR WINAPI LoadCursorW(HINSTANCE, const WCHAR *);
 IMP int WINAPI MessageBoxW(HWND, const WCHAR *, const WCHAR *, UINT);
 IMP HDC WINAPI BeginPaint(HWND, PAINTSTRUCT *);
@@ -79,4 +78,7 @@ IMP BOOL WINAPI SetBrushOrgEx(HDC, int, int, POINT *);
 IMP BOOL WINAPI RoundRect(HDC, int, int, int, int, int, int);
 /* kernel32 */
 IMP uint64_t WINAPI GetTickCount64(void);
+IMP DWORD WINAPI GetModuleFileNameW(HINSTANCE, WCHAR *, DWORD);
+IMP UINT WINAPI GetPrivateProfileIntW(const WCHAR *, const WCHAR *, int, const WCHAR *);
+IMP BOOL WINAPI WritePrivateProfileStringW(const WCHAR *, const WCHAR *, const WCHAR *, const WCHAR *);
 #endif
