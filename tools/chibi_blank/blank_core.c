@@ -27,6 +27,12 @@ void blank_look(const uint8_t *buf, BlankLook *o) {
         for (i = o->period; i < BLANK_SIZE && buf[i] == buf[i - o->period]; i++) { }
         if (i == BLANK_SIZE) break;
     }
+    /* バンクが切り替わらない時、先頭（0 番）だけは違う中身になるので、1 番から後ろを別に見る */
+    for (i = 2 * BLANK_BANK; i < BLANK_SIZE && buf[i] == buf[i - BLANK_BANK]; i++) { }
+    o->rest = i == BLANK_SIZE;
+    o->fill = buf[BLANK_BANK];
+    for (i = 1; i < BLANK_BANK && buf[BLANK_BANK + i] == o->fill; i++) { }
+    o->flat = o->rest && i == BLANK_BANK;
     o->used = 0;
     for (uint32_t b = 0; b < BLANK_BANKS; b++) {
         for (i = 0; i < BLANK_BANK && buf[b * BLANK_BANK + i] == 0xFF; i++) { }

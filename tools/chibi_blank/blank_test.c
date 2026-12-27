@@ -77,7 +77,7 @@ int main(void) {
     OK(!memcmp(A, rom, BLANK_SIZE) && !memcmp(B, rom, BLANK_SIZE));
     OK(only_banks() && nw == 2 * BLANK_BANKS && resets == 4);
     OK(blank_diff(A, B, BLANK_SIZE, &first) == 0 && first == BLANK_SIZE);
-    blank_look(A, &k); OK(!k.same && k.period == BLANK_SIZE && k.used == 256 && !k.header);
+    blank_look(A, &k); OK(!k.same && !k.rest && !k.flat && k.period == BLANK_SIZE && k.used == 256 && !k.header);
 
     cart(BLANK_SIZE, 0xFF);                                     /* まっさら */
     OK(blank_read(&io, A, 0, 0) == GBX_OK && only_banks());
@@ -89,7 +89,7 @@ int main(void) {
     for (uint32_t len = 0x8000; len < BLANK_SIZE; len <<= 1) {  /* 実物が小さいと、くり返す */
         cart(len, -1);
         OK(blank_read(&io, A, 0, 0) == GBX_OK);
-        blank_look(A, &k); OK(k.period == len);
+        blank_look(A, &k); OK(k.period == len && !k.rest);
     }
 
     cart(BLANK_SIZE, 0xFF);                                     /* 32KB のゲームが入っている */
@@ -98,13 +98,23 @@ int main(void) {
     for (uint32_t i = 0x134; i < 0x14D; i++) x = (uint8_t)(x - rom[i] - 1);
     rom[0x14D] = x;
     OK(blank_read(&io, A, 0, 0) == GBX_OK);
-    blank_look(A, &k); OK(k.header && k.used == 2 && k.period == BLANK_SIZE);
+    blank_look(A, &k); OK(k.header && k.used == 2 && k.period == BLANK_SIZE && !k.rest);
     A[0x14D] ^= 1; blank_look(A, &k); OK(!k.header);
 
-    cart(BLANK_SIZE, -1); stuck = 1;                            /* バンクが切り替わらない（1 番のまま） */
+    cart(BLANK_SIZE, -1); stuck = 1;                            /* バンクが切り替わらない（1 番のまま）。先頭は違う中身 */
+    OK(memcmp(rom, rom + BLANK_BANK, BLANK_BANK) != 0);
+    OK(blank_read(&io, A, 0, 0) == GBX_OK && blank_read(&io, B, 1, 0) == GBX_OK && !memcmp(A, B, BLANK_SIZE));
+    blank_look(A, &k); OK(k.rest && !k.flat && !k.same && k.period == BLANK_SIZE);
+    A[BLANK_SIZE - 1] ^= 1; blank_look(A, &k); OK(!k.rest);     /* 最後の 1 バイトだけ違う */
+    cart(BLANK_SIZE, -1); stuck = 1;                            /* 先頭も同じ中身の時 */
     memcpy(rom, rom + BLANK_BANK, BLANK_BANK);
     OK(blank_read(&io, A, 0, 0) == GBX_OK);
-    blank_look(A, &k); OK(k.period == BLANK_BANK);
+    blank_look(A, &k); OK(k.rest && !k.flat && k.period == BLANK_BANK);
+
+    cart(BLANK_SIZE, 0xFF);                                     /* 先頭のバンクだけに中身。後ろは空 */
+    for (uint32_t i = 0; i < BLANK_BANK; i++) rom[i] = (uint8_t)(i * 7 >> 3);
+    OK(blank_read(&io, A, 0, 0) == GBX_OK);
+    blank_look(A, &k); OK(k.rest && k.flat && k.fill == 0xFF && k.used == 1 && !k.same);
 
     cart(BLANK_SIZE, -1); dropAt = 900;                         /* 途中で足りない → 読み直して、正しくそろう */
     OK(blank_read(&io, A, 0, 0) == GBX_OK && !memcmp(A, rom, BLANK_SIZE) && gbx_stat.retries == 1 && only_banks());

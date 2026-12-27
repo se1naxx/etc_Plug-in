@@ -20,6 +20,9 @@ typedef struct BlankLook {
     int      same;        /* 全部が同じ値なら 1 */
     uint8_t  value;       /* その値 */
     uint32_t period;      /* これごとに同じ中身がくり返す（くり返しがなければ BLANK_SIZE） */
+    int      rest;        /* 1 番から後ろのバンクが全部同じなら 1（先頭とは比べない） */
+    int      flat;        /* rest の時、その中身が 1 つの値だけなら 1（FF だけ、など） */
+    uint8_t  fill;        /* flat の時の、その値 */
     uint32_t used;        /* FF だけではないバンクの数 */
     int      header;      /* 先頭のヘッダーのチェックサムが合えば 1 */
 } BlankLook;

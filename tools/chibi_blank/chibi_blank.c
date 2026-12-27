@@ -39,7 +39,7 @@ static void show(const char *s) {
 static void say(const char *s) { show(s); show("\n"); cdj_str_s(&N, s); cdj_str_s(&N, "\r\n"); }
 static uint32_t ask(uint16_t *w, uint32_t cap) {
     DWORD n = 0;
-    if (!ReadConsoleW(hIn, w, cap - 1, &n, 0)) n = 0;
+    if (!ReadConsoleW(hIn, w, cap - 1, &n, 0) || !n) { w[0] = 0; return 0xFFFFFFFFu; }   /* 読めない時は「Enter だけ」と区別する */
     while (n && (w[n - 1] == '\r' || w[n - 1] == '\n' || w[n - 1] == ' ')) n--;
     w[n] = 0;
     return n;
@@ -115,8 +115,13 @@ static void report(const uint8_t *buf) {
     cdj_str_s(&s, "中身：FF だけではないバンクが、"); cdj_str_u(&s, k.used); cdj_str_s(&s, " / 256 ありました。"); say(b);
     say(k.header ? "先頭：ゲームのヘッダーの形があります（何か入っています）。" : "先頭：ゲームのヘッダーの形は、ありません。");
     cdj_str_init(&s, b, sizeof b);
-    if (k.period == BLANK_BANK) say("くり返し：どのバンクも同じ中身です。バンクが切り替わっていないかもしれません。");
-    else if (k.period < BLANK_SIZE) {
+    if (k.flat) {
+        cdj_str_s(&s, "くり返し：1 番から 255 番のバンクは、全部 "); hex(&s, k.fill, 2); cdj_str_s(&s, " でした。"); say(b);
+        say("空いているだけか、バンクが切り替わっていないかは、これだけでは分かりません。");
+    } else if (k.rest) {
+        say("注意：1 番から 255 番のバンクが、全部同じ中身です。バンクが切り替わっていないかもしれません。");
+        say("この控えは、まだ信用できません。MBC5 ではないか、差しこみが悪いことがあります。");
+    } else if (k.period < BLANK_SIZE) {
         cdj_str_s(&s, "くり返し："); cdj_str_u(&s, k.period / 1024); cdj_str_s(&s, "KB ごとに、同じ中身がくり返します。本当の大きさは、4MB より小さいかもしれません。"); say(b);
     } else say("くり返し：見つかりませんでした。");
 }
@@ -127,7 +132,7 @@ void start(void) {
     GbxIo io; GbxInfo inf; SYSTEMTIME t;
     hOut = GetStdHandle((DWORD)-11); hIn = GetStdHandle((DWORD)-10);
     cdj_str_init(&N, note, sizeof note);
-    say("まっさらカートの控え（チビ用） 0.1.0");
+    say("まっさらカートの控え（チビ用） 0.1.1");
     say("カートを読むだけの道具です。カートには、何も書きこみません。");
     say("売り場の表示から、MBC5・4MB と仮定して読みます。");
     show("\nMusashiGB を閉じて、チビにカートを差してから、チビの COM の番号を入れてください（例：3）\nCOM");
@@ -144,7 +149,11 @@ void start(void) {
         say("この番号の機械は、チビ（GBxCart RW v1.3、L1）として答えませんでした。カートには何もしていません。");
         cdj_port_close(p); leave(1);
     }
-    say("チビを見つけました（GBxCart RW v1.3、L1）。2 回読みます。抜かずに待ってください。");
+    say("チビを見つけました（GBxCart RW v1.3、L1）。カートは、まだ読んでいません。");
+    say("カートは 5V で読みます。チップの写真で、5V でよいと確かめたカートだけにしてください。");
+    show("カートと電圧がよければ Enter で始めます。やめる時は、何か文字を入れて Enter を押してください。\n");
+    if (ask(w, 64)) { say("やめました。カートは読んでいません。"); cdj_port_close(p); leave(1); }
+    say("2 回読みます。抜かずに待ってください。");
     GetLocalTime(&t);
 
     uint64_t t0 = cdj_port_now_ms(p);
