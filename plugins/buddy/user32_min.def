@@ -22,7 +22,6 @@ RegisterClassExW
 ReleaseCapture
 ReleaseDC
 SetCapture
-SetLayeredWindowAttributes
 SetTimer
 SetWindowPos
 ShowWindow

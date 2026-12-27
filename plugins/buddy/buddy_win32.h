@@ -46,7 +46,6 @@ IMP BOOL WINAPI AdjustWindowRectEx(RECT *, DWORD, BOOL, DWORD);
 IMP BOOL WINAPI GetWindowRect(HWND, RECT *);
 IMP BOOL WINAPI SetWindowPos(HWND, HWND, int, int, int, int, UINT);
 IMP BOOL WINAPI SystemParametersInfoW(UINT, UINT, void *, UINT);
-IMP BOOL WINAPI SetLayeredWindowAttributes(HWND, COLORREF, uint8_t, DWORD);
 IMP HCURSOR WINAPI LoadCursorW(HINSTANCE, const WCHAR *);
 IMP int WINAPI MessageBoxW(HWND, const WCHAR *, const WCHAR *, UINT);
 IMP HDC WINAPI BeginPaint(HWND, PAINTSTRUCT *);

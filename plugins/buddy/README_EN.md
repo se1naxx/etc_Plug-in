@@ -5,7 +5,7 @@
 A plugin that turns the A and B buttons into rapid fire while you hold them.
 Buddy is an original beagle drawn for this plugin. **He wags his tail as many times as the button is pressed.**
 
-> In development (0.1.0). Not yet checked on Windows.
+> In development (0.1.1). Rapid fire was checked on Windows with 0.1.0; the gray look was not yet.
 
 ## How to use
 
@@ -20,7 +20,7 @@ Closing the window ends rapid fire.
 ## Good to know
 
 - **A rapid-fire button cannot be held down.** Turn it off for a button that you need to hold.
-- **It does not work during link play.** The window turns half transparent and Buddy takes a nap. While a button is on rapid fire, link play cannot be started either.
+- **It does not work during link play.** The window turns gray and Buddy takes a nap. While a button is on rapid fire, link play cannot be started either.
 - 16 a second is the limit. MusashiGB itself keeps it, so changing the plugin cannot go past it.
 - The speed is counted in game time, so it goes faster together with the game in fast-forward.
 - Some games do not look at the buttons on every frame. If 16 does not work well, try a little slower.

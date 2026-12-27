@@ -9,7 +9,7 @@
 #include "buddy_logic.h"
 #include "buddy_art.h"
 
-#define VERSION "0.1.0"
+#define VERSION "0.1.1"
 
 void *memset(void *d, int c, size_t n);
 void *memcpy(void *d, const void *s, size_t n);
@@ -33,10 +33,10 @@ static struct {
     uint32_t buttons;
     uint64_t wag, retry;
     HFONT big, mid, small;
-    HBRUSH bg, line, fill, on, art;
+    HBRUSH bg, line, fill, on, fillGray, onGray;
 } G;
 static uint8_t g_rest[ART_W * ART_H], g_nap[ART_W * ART_H], g_wag[ART_W * ART_H], g_tail[ART_TAILS][ART_TW * ART_TH];
-static BITMAPINFO64 g_bi;
+static BITMAPINFO64 g_bi, g_biGray;                    /* 通信プレイ中は灰色の絵（リコの案、2026-12-27） */
 
 static int px(int v) { return v * G.dpi / 96; }
 static COLORREF rgb(uint32_t c) { return (c >> 16 & 255) | (c & 0xFF00) | (c & 255) << 16; }
@@ -53,7 +53,6 @@ static void see(HWND hw) {                  /* 本体の今の様子に、窓を
     int link = s == TOOL_TURBO_E_BUSY, held = s > 0 ? s : 0, redraw = 0;
     if (link != G.link) {
         G.link = link; G.drag = 0; redraw = 1;
-        SetLayeredWindowAttributes(hw, 0, link ? 140 : 255, 2);
         if (!link && G.buttons) apply();   /* 通信中は本体が覚えないので、もう一度頼む */
     }
     if (G.owned && now >= G.retry) { G.retry = now + 1000; apply(); redraw |= !G.owned; }
@@ -76,16 +75,17 @@ static void round_box(HDC dc, int x, int y, int w, int h, int r, HBRUSH b) {
     SelectObject(dc, ob); SelectObject(dc, op);
 }
 static void picture(HDC dc, const uint8_t *p, int x, int y, int w, int h) {       /* 絵の中の x, y, w, h の所 */
-    g_bi.biWidth = w; g_bi.biHeight = -h; g_bi.biSizeImage = (DWORD)(w * h);
+    BITMAPINFO64 *bi = G.link ? &g_biGray : &g_bi;
+    bi->biWidth = w; bi->biHeight = -h; bi->biSizeImage = (DWORD)(w * h);
     int l = px(DOG_X) + x * px(DOG_W) / ART_W, r = px(DOG_X) + (x + w) * px(DOG_W) / ART_W;
     int t = px(DOG_Y) + y * px(DOG_H) / ART_H, b = px(DOG_Y) + (y + h) * px(DOG_H) / ART_H;
-    StretchDIBits(dc, l, t, r - l, b - t, 0, 0, w, h, p, &g_bi, 0, 0x00CC0020);
+    StretchDIBits(dc, l, t, r - l, b - t, 0, 0, w, h, p, bi, 0, 0x00CC0020);
 }
 
 static void button(HDC dc, int x, const WCHAR *name, int on) {
     WCHAR s[24];
     wsprintfW(s, TR(L"%s　%s", L"%s  %s"), name, on ? TR(L"使う", L"on") : TR(L"使わない", L"off"));
-    round_box(dc, x, BTN_Y, BTN_W, BTN_H, 10, on ? G.on : G.line);
+    round_box(dc, x, BTN_Y, BTN_W, BTN_H, 10, on ? (G.link ? G.onGray : G.on) : G.line);
     text(dc, s, x, BTN_Y, BTN_W, BTN_H, G.mid, on ? 0xFFFFFF : 0x444444, 0x25);
 }
 
@@ -106,8 +106,9 @@ static void draw(HDC dc) {
     text(dc, s, 90, 178, CW - 104, 28, G.big, 0x222222, 0x26);
     round_box(dc, TX - 3, TY - 3, TW + 6, 6, 6, G.line);
     int k = knob_at(G.rate, TW);
-    round_box(dc, TX - 3, TY - 3, k + 6, 6, 6, G.fill);
-    round_box(dc, TX + k - 9, TY - 9, 18, 18, 18, G.fill);
+    HBRUSH fill = G.link ? G.fillGray : G.fill;
+    round_box(dc, TX - 3, TY - 3, k + 6, 6, 6, fill);
+    round_box(dc, TX + k - 9, TY - 9, 18, 18, 18, fill);
     text(dc, TR(L"ゆっくり", L"Slow"), 14, 230, 100, 18, G.small, 0x5E5E5E, 0x24);
     text(dc, TR(L"16まで", L"up to 16"), CW - 114, 230, 100, 18, G.small, 0x5E5E5E, 0x26);
     text(dc, TR(L"連射にするボタン", L"Rapid-fire buttons"), 14, 256, CW - 28, 22, G.mid, 0x222222, 0x24);
@@ -123,7 +124,7 @@ static void draw(HDC dc) {
         const WCHAR *b = G.buttons == 3 ? TR(L"A か B", L"A or B") : G.buttons == TOOL_TURBO_A ? L"A" : L"B";
         wsprintfW(s, TR(L"%s を押している間だけ連射します。\n長押しはできません。", L"Rapid fire while you hold %s.\nIt cannot be held down."), b);
     }
-    text(dc, m, 14, 324, CW - 28, 40, G.small, 0x5E5E5E, 0x10);
+    text(dc, m, 14, 324, CW - 28, 40, G.small, G.link ? 0x222222 : 0x5E5E5E, 0x10);
 }
 
 static int hit(LPARAM l, int x, int y, int w, int h) {
@@ -179,6 +180,8 @@ static int32_t run(void) {
     memset(&g_bi, 0, sizeof g_bi);
     g_bi.biSize = 40; g_bi.biPlanes = 1; g_bi.biBitCount = 8; g_bi.biClrUsed = 64;
     for (int i = 0; i < 64; i++) g_bi.colors[i] = ART_PAL[i];
+    g_biGray = g_bi;
+    for (int i = 0; i < 64; i++) g_biGray.colors[i] = gray_of(ART_PAL[i]);
 
     WNDCLASSEXW wc; memset(&wc, 0, sizeof wc);
     wc.cbSize = sizeof wc; wc.style = 8; wc.lpfnWndProc = proc; wc.hInstance = g_inst;
@@ -188,8 +191,9 @@ static int32_t run(void) {
     G.big = FONT(17, 700); G.mid = FONT(14, 400); G.small = FONT(12, 400);
     G.bg = CreateSolidBrush(0xFFFFFF); G.line = CreateSolidBrush(rgb(0xE2E2E2));
     G.fill = CreateSolidBrush(rgb(0xBA7517)); G.on = CreateSolidBrush(rgb(0x0F6E56));
+    G.fillGray = CreateSolidBrush(rgb(gray_of(0xBA7517))); G.onGray = CreateSolidBrush(rgb(gray_of(0x0F6E56)));
 
-    const DWORD style = 0x80C80000u, ex = 0x08080080u;         /* POPUP|CAPTION|SYSMENU / LAYERED|NOACTIVATE|TOOLWINDOW */
+    const DWORD style = 0x80C80000u, ex = 0x08000080u;         /* POPUP|CAPTION|SYSMENU / NOACTIVATE|TOOLWINDOW */
     RECT r = {0, 0, px(CW), px(CH)}, host = {0, 0, 0, 0}, wa = {0, 0, 0, 0};
     AdjustWindowRectEx(&r, style, 0, ex);
     int w = r.right - r.left, h = r.bottom - r.top;
@@ -203,9 +207,8 @@ static int32_t run(void) {
     int32_t ret = TOOL_E_WINDOW;
     if (hw) {
         ret = TOOL_OK;
-        SetLayeredWindowAttributes(hw, 0, 255, 2);
         apply();
-        if (G.link) SetLayeredWindowAttributes(hw, 0, 140, 2);
+        G.link = G.h->turbo_state() == TOOL_TURBO_E_BUSY;      /* 通信プレイ中に開いた時は、最初から灰色 */
         ShowWindow(hw, 4);                                     /* SHOWNOACTIVATE */
         g_hw = hw;
         SetTimer(hw, 1, 15, 0);
@@ -214,7 +217,7 @@ static int32_t run(void) {
         g_hw = 0;
         G.h->set_turbo(0, 0);
     }
-    HGDIOBJ o[] = {G.big, G.mid, G.small, G.bg, G.line, G.fill, G.on};
+    HGDIOBJ o[] = {G.big, G.mid, G.small, G.bg, G.line, G.fill, G.on, G.fillGray, G.onGray};
     for (size_t i = 0; i < sizeof o / sizeof *o; i++) DeleteObject(o[i]);
     UnregisterClassW(L"BuddyMain", g_inst);
     return ret;
