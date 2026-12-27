@@ -9,7 +9,7 @@
 #include "buddy_logic.h"
 #include "buddy_art.h"
 
-#define VERSION "0.1.1"
+#define VERSION "0.2.0"
 
 void *memset(void *d, int c, size_t n);
 void *memcpy(void *d, const void *s, size_t n);
@@ -25,11 +25,14 @@ BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if
 
 /* 窓の中の場所（96 dpi） */
 enum { CW = 264, CH = 366, DOG_X = 12, DOG_Y = 12, DOG_W = 240, DOG_H = 158,
-       TX = 22, TW = 220, TY = 218, BTN_Y = 282, BTN_H = 34, BTN_W = 115 };
+       TX = 22, TW = 220, TY = 218, BTN_Y = 282, BTN_H = 34, BTN_W = 115,
+       BAR_H = 36, HIDE_X = 184, HIDE_W = 72, HIDE_H = 24, HIDE_Y = 6 };
+#define STYLE 0x80C80000u                  /* POPUP|CAPTION|SYSMENU */
+#define EX 0x08000080u                     /* NOACTIVATE|TOOLWINDOW */
 
 static struct {
     const ToolHost *h;
-    int dpi, rate, link, owned, held, drag, frame;
+    int dpi, rate, link, owned, held, drag, frame, hide;
     uint32_t buttons;
     uint64_t wag, retry;
     HFONT big, mid, small;
@@ -40,6 +43,27 @@ static BITMAPINFO64 g_bi, g_biGray;                    /* 通信プレイ中は�
 
 static int px(int v) { return v * G.dpi / 96; }
 static COLORREF rgb(uint32_t c) { return (c >> 16 & 255) | (c & 0xFF00) | (c & 255) << 16; }
+
+/* 覚え書き。DLL と同じフォルダの buddy.ini に置く。書けない場所なら、覚えないだけで、ほかは同じに動く */
+static WCHAR g_ini[300];
+static int ini_get(const WCHAR *key, int first) { return g_ini[0] ? (int)GetPrivateProfileIntW(L"buddy", key, first, g_ini) : first; }
+static void ini_put(const WCHAR *key, int v) {
+    WCHAR t[16];
+    if (!g_ini[0]) return;
+    wsprintfW(t, L"%d", v);
+    WritePrivateProfileStringW(L"buddy", key, t, g_ini);
+}
+static void ini_load(void) {
+    int n = (int)GetModuleFileNameW(g_inst, g_ini, 280), k = n > 0 && n < 280 ? n : 0;
+    while (k > 0 && g_ini[k - 1] != '\\') k--;
+    if (!k) { g_ini[0] = 0; return; }
+    const WCHAR *f = L"buddy.ini";
+    for (int i = 0; i < 10; i++) g_ini[k + i] = f[i];
+    G.rate = rate_kept(ini_get(L"speed", RATE_FIRST));
+    G.buttons = buttons_kept(ini_get(L"buttons", TOOL_TURBO_A));
+    G.hide = ini_get(L"hide", 0) == 1;
+}
+static void ini_save(void) { ini_put(L"speed", G.rate); ini_put(L"buttons", (int)G.buttons); ini_put(L"hide", G.hide); }
 
 static void apply(void) {
     int32_t r = G.h->set_turbo(G.buttons, (uint32_t)G.rate);
@@ -82,6 +106,10 @@ static void picture(HDC dc, const uint8_t *p, int x, int y, int w, int h) {     
     StretchDIBits(dc, l, t, r - l, b - t, 0, 0, w, h, p, bi, 0, 0x00CC0020);
 }
 
+static void hide_button(HDC dc) {
+    round_box(dc, HIDE_X, HIDE_Y, HIDE_W, HIDE_H, 8, G.line);
+    text(dc, G.hide ? TR(L"出ておいで", L"Come out") : TR(L"かくれる", L"Hide"), HIDE_X, HIDE_Y, HIDE_W, HIDE_H, G.small, 0x444444, 0x25);
+}
 static void button(HDC dc, int x, const WCHAR *name, int on) {
     WCHAR s[24];
     wsprintfW(s, TR(L"%s　%s", L"%s  %s"), name, on ? TR(L"使う", L"on") : TR(L"使わない", L"off"));
@@ -89,10 +117,20 @@ static void button(HDC dc, int x, const WCHAR *name, int on) {
     text(dc, s, x, BTN_Y, BTN_W, BTN_H, G.mid, on ? 0xFFFFFF : 0x444444, 0x25);
 }
 
+static void draw_bar(HDC dc) {
+    WCHAR s[64]; const WCHAR *m = s, *b = G.buttons == 3 ? L"A B" : G.buttons == TOOL_TURBO_A ? L"A" : L"B";
+    if (G.link) m = TR(L"通信中はお休み", L"Resting: link play");
+    else if (G.owned) m = TR(L"ほかの道具が連射中", L"Used by another tool");
+    else if (!G.buttons) m = TR(L"お休み中", L"Resting");
+    else wsprintfW(s, G.held ? TR(L"%s 連射中：%d 回", L"%s firing: %d/s") : TR(L"%s の連射：%d 回", L"%s rapid: %d/s"), b, G.rate);
+    text(dc, m, 12, 0, HIDE_X - 14, BAR_H, G.mid, 0x222222, 0x24);
+}
 static void draw(HDC dc) {
     WCHAR s[64];
     box(dc, 0, 0, CW + 2, CH + 2, G.bg);
-    SetBkMode(dc, 1); SetStretchBltMode(dc, 4); SetBrushOrgEx(dc, 0, 0, 0);       /* HALFTONE */
+    SetBkMode(dc, 1);
+    if (G.hide) { draw_bar(dc); hide_button(dc); return; }
+    SetStretchBltMode(dc, 4); SetBrushOrgEx(dc, 0, 0, 0);       /* HALFTONE */
     if (G.link) picture(dc, g_nap, 0, 0, ART_W, ART_H);
     else if (G.held) {
         /* しっぽを絵に重ねてから、1 枚で伸ばす（つぎ目を出さない） */
@@ -101,6 +139,7 @@ static void draw(HDC dc) {
         picture(dc, g_wag, 0, 0, ART_W, ART_H);
     } else picture(dc, g_rest, 0, 0, ART_W, ART_H);
 
+    hide_button(dc);
     text(dc, TR(L"速さ", L"Speed"), 14, 180, 80, 26, G.mid, 0x222222, 0x24);
     wsprintfW(s, TR(L"1秒に %d 回", L"%d a second"), G.rate);
     text(dc, s, 90, 178, CW - 104, 28, G.big, 0x222222, 0x26);
@@ -131,6 +170,18 @@ static int hit(LPARAM l, int x, int y, int w, int h) {
     int mx = (int16_t)(l & 0xFFFF), my = (int16_t)(l >> 16 & 0xFFFF);
     return mx >= px(x) && mx < px(x + w) && my >= px(y) && my < px(y + h);
 }
+/* かくれんぼ（リコの案、2026-12-27）：絵とつまみをしまって、様子を書いた細い帯だけにする。
+ * すっかり消すと、動いていることを忘れるし、呼びもどせないので、帯は残す。 */
+static void fold(HWND hw, int hide) {
+    RECT r = {0, 0, px(CW), px(hide ? BAR_H : CH)}, at = {0, 0, 0, 0}, wa = {0, 0, 0, 0};
+    AdjustWindowRectEx(&r, STYLE, 0, EX);
+    GetWindowRect(hw, &at); SystemParametersInfoW(0x30, 0, &wa, 0);
+    int h = r.bottom - r.top, y = at.top;
+    if (y < wa.bottom && y + h > wa.bottom) y = wa.bottom - h > wa.top ? wa.bottom - h : wa.top;   /* 下の端で出てきても、はみ出さない */
+    G.hide = hide;
+    SetWindowPos(hw, 0, at.left, y, r.right - r.left, h, 0x0014);
+    InvalidateRect(hw, 0, 0);
+}
 static void slide(HWND hw, LPARAM l) {
     int r = rate_at((int16_t)(l & 0xFFFF) - px(TX), px(TW));
     if (r == G.rate) return;
@@ -150,14 +201,15 @@ static LRESULT WINAPI proc(HWND hw, UINT msg, WPARAM w, LPARAM l) {
     case 0x0113: see(hw); return 0;                            /* WM_TIMER */
     case 0x0203:                                               /* 続けて押した 2 回目も、1 回として数える */
     case 0x0201:                                               /* WM_LBUTTONDOWN */
-        if (G.link) return 0;
+        if (hit(l, HIDE_X, HIDE_Y, HIDE_W, HIDE_H)) { fold(hw, !G.hide); ini_save(); return 0; }
+        if (G.link || G.hide) return 0;
         if (hit(l, TX - 12, TY - 14, TW + 24, 28)) { G.drag = 1; SetCapture(hw); slide(hw, l); }
         for (int i = 0; i < 2; i++)
-            if (hit(l, i ? CW - 14 - BTN_W : 14, BTN_Y, BTN_W, BTN_H)) { G.buttons ^= i ? TOOL_TURBO_B : TOOL_TURBO_A; apply(); InvalidateRect(hw, 0, 0); }
+            if (hit(l, i ? CW - 14 - BTN_W : 14, BTN_Y, BTN_W, BTN_H)) { G.buttons ^= i ? TOOL_TURBO_B : TOOL_TURBO_A; apply(); ini_save(); InvalidateRect(hw, 0, 0); }
         return 0;
     case 0x0200: if (G.drag && !G.link) slide(hw, l); return 0;   /* WM_MOUSEMOVE */
-    case 0x0202: if (G.drag) { G.drag = 0; ReleaseCapture(); } return 0;
-    case 0x0215: G.drag = 0; return 0;                         /* WM_CAPTURECHANGED */
+    case 0x0202: ReleaseCapture(); return 0;                   /* 終わりは、次の WM_CAPTURECHANGED で */
+    case 0x0215: if (G.drag) { G.drag = 0; ini_save(); } return 0;                         /* WM_CAPTURECHANGED */
     case 0x000F: {                                             /* WM_PAINT */
         PAINTSTRUCT ps; HDC dc = BeginPaint(hw, &ps), m = CreateCompatibleDC(dc);
         HBITMAP b = CreateCompatibleBitmap(dc, px(CW), px(CH)); HGDIOBJ o = SelectObject(m, b);
@@ -193,8 +245,8 @@ static int32_t run(void) {
     G.fill = CreateSolidBrush(rgb(0xBA7517)); G.on = CreateSolidBrush(rgb(0x0F6E56));
     G.fillGray = CreateSolidBrush(rgb(gray_of(0xBA7517))); G.onGray = CreateSolidBrush(rgb(gray_of(0x0F6E56)));
 
-    const DWORD style = 0x80C80000u, ex = 0x08000080u;         /* POPUP|CAPTION|SYSMENU / NOACTIVATE|TOOLWINDOW */
-    RECT r = {0, 0, px(CW), px(CH)}, host = {0, 0, 0, 0}, wa = {0, 0, 0, 0};
+    const DWORD style = STYLE, ex = EX;
+    RECT r = {0, 0, px(CW), px(G.hide ? BAR_H : CH)}, host = {0, 0, 0, 0}, wa = {0, 0, 0, 0};
     AdjustWindowRectEx(&r, style, 0, ex);
     int w = r.right - r.left, h = r.bottom - r.top;
     GetWindowRect((HWND)G.h->window, &host); SystemParametersInfoW(0x30, 0, &wa, 0);
@@ -241,7 +293,8 @@ __declspec(dllexport) int32_t tool_open(const ToolHost *h) {
         return TOOL_OK;
     }
     memset(&G, 0, sizeof G);
-    G.h = h; G.rate = 10; G.buttons = TOOL_TURBO_A; G.frame = ART_TAILS / 2;
+    G.h = h; G.frame = ART_TAILS / 2;
+    ini_load();
     return run();
 }
 __declspec(dllexport) void tool_request_close(void);

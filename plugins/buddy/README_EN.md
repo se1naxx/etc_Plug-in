@@ -5,7 +5,7 @@
 A plugin that turns the A and B buttons into rapid fire while you hold them.
 Buddy is an original beagle drawn for this plugin. **He wags his tail as many times as the button is pressed.**
 
-> In development (0.1.1). Rapid fire was checked on Windows with 0.1.0; the gray look was not yet.
+> In development (0.2.0). Rapid fire was checked on Windows with 0.1.0; the gray look, hiding and remembering were not yet.
 
 ## How to use
 
@@ -16,6 +16,9 @@ Buddy is an original beagle drawn for this plugin. **He wags his tail as many ti
 
 The window can stay in front of the game, and clicking it does not take the keyboard away from the game.
 Closing the window ends rapid fire.
+
+"Hide" puts the picture away and leaves only a thin bar that says what Buddy is doing. Rapid fire goes on. "Come out" brings the window back.
+The speed, the buttons and whether Buddy is hiding are the same the next time (`buddy.ini` in the `plugins` folder).
 
 ## Good to know
 
