@@ -31,6 +31,10 @@ jobs:
           cp README.md "$GITHUB_WORKSPACE/dist/etc_Plug-in/"
           ls -l "$OUT"
 
+      # 開発中の小さな道具。配るものには入れず、作れることと試験だけを見る
+      - name: まっさらカートの控え（試験だけ）
+        run: OUT="$RUNNER_TEMP/tools" sh tools/chibi_blank/build.sh
+
       - name: できたものを残す
         uses: actions/upload-artifact@v4
         with:
