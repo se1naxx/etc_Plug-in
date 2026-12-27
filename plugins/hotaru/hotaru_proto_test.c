@@ -112,6 +112,20 @@ int main(void) {
     unsigned sum = 0; for (int i = 0; i < 132; i++) sum += pin[i];
     pin[132] = (uint8_t)sum; pin[133] = (uint8_t)(sum >> 8);
     OK(pin_ok(pin)); pin[40] ^= 1; OK(!pin_ok(pin)); pin[40] ^= 1; pin[0] = 0; OK(!pin_ok(pin)); pin[0] = 0x5A;
+    OK(!pin_fair(pin));                         /* 名前が 00 の欄がある */
+    uint8_t fair[PIN_SIZE]; memcpy(fair, pin, PIN_SIZE);
+    for (int k = 0; k < 10; k++) for (int i = 6; i < 9; i++) if (!fair[2 + k * 13 + i]) fair[2 + k * 13 + i] = 0x0A;
+    OK(pin_fair(fair));
+    for (int k = 0; k < 10; k++) for (int i = 0; i < 9; i++) {
+        uint8_t *c = fair + 2 + k * 13 + i, was = *c; int bad = 0;
+        for (int v = 0; v < 256; v++) {
+            int want = i < 6 ? (v & 15) < 10 && v < 0xA0 : v >= 0x0A && v <= 0x37;
+            *c = (uint8_t)v; bad += pin_fair(fair) != want;
+        }
+        *c = was; OK(!bad);
+    }
+    for (int k = 0; k < 10; k++) for (int i = 9; i < 13; i++) fair[2 + k * 13 + i] = 0xFF;
+    OK(pin_fair(fair));                         /* ほかの 4 文字は見ない */
     OK(pin_row(pin, 0, 3, o) == 15 && same(o, u"REC 247,167,150"));
     OK(pin_row(pin, 1, 0, o) == 5 && same(o, u"♥ 0 0"));
     hotaru_trade_begin(&q, pin, PIN_SIZE); lines = 0;

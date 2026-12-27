@@ -15,6 +15,15 @@ int pin_ok(const uint8_t *p) {
     return p[0] == 0x5A && p[1] == PIN_SIZE - 4 && p[PIN_SIZE - 2] == (uint8_t)sum && p[PIN_SIZE - 1] == (uint8_t)(sum >> 8);
 }
 
+int pin_fair(const uint8_t *p) {
+    for (int k = 0; k < 2 * PIN_RANKS; k++) {
+        const uint8_t *r = p + 2 + k * 13;
+        for (int i = 0; i < 6; i++) if ((r[i] & 15) > 9 || r[i] >> 4 > 9) return 0;
+        for (int i = 6; i < 9; i++) if (r[i] < 0x0A || r[i] > 0x37) return 0;
+    }
+    return 1;
+}
+
 /* ゲームの名前入れの画面の並び。0A から */
 static uint16_t name_char(uint8_t c) {
     static const uint16_t t[] = { '!', '?', '/', '-', 0x30FB, '.', '\'', '&', 0x2665, ' ' };
@@ -103,6 +112,8 @@ int32_t pin_talk(void *user, const ToolLight *l) {
     PinTalk *t = user;
     Wire wire = { l, 0, 0, 0, 0 }, *w = &wire;
     if (!pin_is_game(l->header)) return PIN_E_GAME;
+    t->unfair = t->give && (!pin_ok(t->mine) || !pin_fair(t->mine));
+    if (t->unfair) return PIN_E_SCORE;
     step(w, 0);                                     /* いまの光を見る */
     /* 合図：112us の光が 2 つ、始まりから始まりまで 325us */
     int64_t s = w->now;
@@ -112,6 +123,7 @@ int32_t pin_talk(void *user, const ToolLight *l) {
     int64_t due = w->now + US(160);
     flash(w, &due, 112, 225); flash(w, &due, 112, 112);
     if (!hear(w, t->got, PIN_SIZE) || !pin_ok(t->got)) return PIN_E_LOST;
+    if (!pin_fair(t->got)) { t->unfair = 1; return PIN_E_SCORE; }
     if (!t->give) return TOOL_TALK_HOLD;
     static const uint8_t ok = 0; uint8_t back = 0xFF;
     due = w->now + US(150);

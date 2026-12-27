@@ -12,8 +12,8 @@
 #include "hotaru_games.h"
 #include "../../include/tool_plugin.h"
 
-#define VERSION_A "0.8.1"
-#define VERSION_W L"0.8.1"
+#define VERSION_A "0.8.2"
+#define VERSION_W L"0.8.2"
 
 static int g_en;
 #define TR(ja, en) (g_en ? (en) : (ja))
@@ -486,7 +486,7 @@ static int talk_start(int give) {
     G.tt.structSize = sizeof G.tt; G.tt.port = TOOL_LIGHT_CGB;
     G.tt.armMs = ARM_MS; G.tt.talkMs = PIN_TALK_MS; G.tt.holdMs = HOLD_MS; G.tt.resume = (uint32_t)give;
     G.tt.talk = pin_talk; G.tt.user = &G.px;
-    G.px.give = give;
+    G.px.give = give; G.px.unfair = 0;
     G.thread = CreateThread(0, 0, talk_thread, (void *)(uintptr_t)++G.turn, 0, 0);
     return G.thread != 0;
 }
@@ -506,6 +506,9 @@ static void trade_why(int32_t code) {
         t = TR(L"MusashiGB のセーブの控えを取れなかったので、やめました。\r\nディスクの空きを見てください。", L"The save data in MusashiGB could not be backed up, so it was stopped.\r\nCheck the free disk space."); break;
     case TOOL_LIGHT_E_CANCELLED:
         t = TR(L"やめました。どちらの点も変わっていません。", L"Stopped. No scores were changed."); break;
+    case PIN_E_SCORE:
+        t = TR(L"MusashiGB のハイスコアに、ゲームでは作れない点か名前があるので、止めました。\r\nどちらの点も変わっていません。",
+               L"Stopped: the high scores in MusashiGB contain a score or name the game cannot make.\r\nNo scores were changed."); break;
     default:
         t = TR(L"MusashiGB のゲームの点を読めませんでした。どちらの点も変わっていません。\r\nもう一度押してください。", L"Could not read the scores of the game in MusashiGB. Nothing was changed.\r\nPlease press again."); break;
     }
@@ -546,7 +549,7 @@ static void trade_press(void) {
 /* 本体との会話が終わった */
 static void on_talked(int32_t code) {
     if (G.xs == XS_ARM) {
-        if (code != TOOL_TALK_HOLD) { G.xs = XS_IDLE; trade_button(); trade_why(code); return; }
+        if (code != TOOL_TALK_HOLD) { G.xs = XS_IDLE; trade_button(); trade_why(G.px.unfair ? PIN_E_SCORE : code); return; }
         show_scores(TR(L"MusashiGB の点", L"Scores in MusashiGB"), G.px.got);
         hotaru_clear(&G.h);
         hotaru_trade_begin(&G.po, G.px.got, PIN_SIZE);
@@ -581,6 +584,12 @@ static void on_traded(void) {
         if (!hotaru_have(&G.h, PIN_SIZE) || !pin_ok(G.h.mail)) {
             trade_end(TR(L"実機には点が届きましたが、実機の点がパソコンへ来る途中で欠けました。\r\nもう一度こうかんしてください（同じ点は 2 つになりません）。",
                          L"The real game got the scores, but its own were lost on the way to the PC.\r\nPlease exchange again (the same score is not listed twice)."));
+            return;
+        }
+        if (!pin_fair(G.h.mail)) {
+            show_scores(TR(L"実機から届いた点（渡していません）", L"Scores from the real game (not given)"), G.h.mail);
+            trade_end(TR(L"実機の点に、ゲームでは作れない点か名前があるので、MusashiGB へは渡しませんでした。\r\n実機には、MusashiGB の点が届いています。",
+                         L"The real game sent a score or name the game cannot make, so it was not given to MusashiGB.\r\nThe real game did get the scores from MusashiGB."));
             return;
         }
         G.unsure = r == HQ_UNSURE;
