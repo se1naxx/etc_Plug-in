@@ -9,7 +9,7 @@
 #include "rosie_logic.h"
 #include "rosie_art.h"
 
-#define VERSION "0.2.0"
+#define VERSION "0.3.0"
 
 void *memset(void *d, int c, size_t n);
 void *memcpy(void *d, const void *s, size_t n);
@@ -25,11 +25,14 @@ BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if
 
 /* 窓の中の場所（96 dpi） */
 enum { CW = 264, CH = 388, DOG_X = 12, DOG_Y = 12, DOG_W = 240, DOG_H = 158,
-       TX = 22, TW = 220, TY = 213, FIT_Y = 258, FIT_H = 32, ON_Y = 298, ON_H = 36, RECENT = 100 };
+       TX = 22, TW = 220, TY = 213, FIT_Y = 258, FIT_H = 32, ON_Y = 298, ON_H = 36, RECENT = 100,
+       BAR_H = 36, HIDE_X = 184, HIDE_W = 72, HIDE_H = 24, HIDE_Y = 6 };
+#define STYLE 0x80C80000u                  /* POPUP|CAPTION|SYSMENU */
+#define EX 0x08000080u                     /* NOACTIVATE|TOOLWINDOW */
 
 static struct {
     const ToolHost *h;
-    int dpi, on, line, owned, drag, level, down, quiet;    /* line は dB、level と down は 0.1 dB */
+    int dpi, on, line, owned, drag, level, down, quiet, hide;    /* line は dB、level と down は 0.1 dB */
     uint64_t until, retry;
     int recent[RECENT], at;                                /* この 10 秒の、いちばん大きい音（0.1 秒ごと） */
     uint64_t slot;
@@ -53,6 +56,7 @@ static void ini_load(void) {
     for (int i = 0; i < 10; i++) g_ini[k + i] = f[i];
     G.line = line_kept((int)(0u - GetPrivateProfileIntW(L"rosie", L"line", -LINE_FIRST, g_ini)));   /* 0 か、下げた分 */
     G.on = GetPrivateProfileIntW(L"rosie", L"on", 0, g_ini) == 1;
+    G.hide = GetPrivateProfileIntW(L"rosie", L"hide", 0, g_ini) == 1;
 }
 static void ini_save(void) {
     WCHAR t[16];
@@ -60,6 +64,7 @@ static void ini_save(void) {
     wsprintfW(t, L"%d", -G.line);
     WritePrivateProfileStringW(L"rosie", L"line", t, g_ini);
     WritePrivateProfileStringW(L"rosie", L"on", G.on ? L"1" : L"0", g_ini);
+    WritePrivateProfileStringW(L"rosie", L"hide", G.hide ? L"1" : L"0", g_ini);
 }
 
 static void apply(void) { G.owned = G.h->set_ear_guard(G.on, G.line * 10) == TOOL_EAR_E_OWNED; }
@@ -102,14 +107,29 @@ static void round_px(HDC dc, int l, int t, int r, int b, int c, HBRUSH br) {
 }
 static void round_box(HDC dc, int x, int y, int w, int h, int c, HBRUSH b) { round_px(dc, px(x), px(y), px(x + w), px(y + h), px(c), b); }
 
+static void hide_button(HDC dc) {
+    round_box(dc, HIDE_X, HIDE_Y, HIDE_W, HIDE_H, 8, G.gray);
+    text(dc, G.hide ? TR(L"出ておいで", L"Come out") : TR(L"かくれる", L"Hide"), HIDE_X, HIDE_Y, HIDE_W, HIDE_H, G.small, 0x444444, 0x25);
+}
+static void draw_bar(HDC dc) {
+    WCHAR s[64]; const WCHAR *m = s;
+    if (G.owned) m = TR(L"ほかの道具が見はり中", L"Another tool guards");
+    else if (!G.on) m = TR(L"お休み中（音はそのまま）", L"Resting (sound as it is)");
+    else if (G.down) wsprintfW(s, TR(L"%d dB 下げています", L"Turned down %d dB"), round_db(G.down) ? round_db(G.down) : 1);
+    else wsprintfW(s, TR(L"見はり中：線 %d dB", L"On guard: %d dB"), G.line);
+    text(dc, m, 12, 0, HIDE_X - 14, BAR_H, G.on && G.down && !G.owned ? G.mid : G.small, G.on && G.down && !G.owned ? 0x993556 : 0x222222, 0x24);
+}
 static void draw(HDC dc) {
     WCHAR s[64];
     box(dc, 0, 0, CW + 2, CH + 2, G.bg);
-    SetBkMode(dc, 1); SetStretchBltMode(dc, 4); SetBrushOrgEx(dc, 0, 0, 0);        /* HALFTONE */
+    SetBkMode(dc, 1);
+    if (G.hide) { draw_bar(dc); hide_button(dc); return; }
+    SetStretchBltMode(dc, 4); SetBrushOrgEx(dc, 0, 0, 0);        /* HALFTONE */
     int resting = !G.on || G.owned;
     StretchDIBits(dc, px(DOG_X), px(DOG_Y), px(DOG_W), px(DOG_H), 0, 0, ART_W, ART_H,
                   g_pic[resting ? 2 : G.down ? 1 : 0], &g_bi, 0, 0x00CC0020);
 
+    hide_button(dc);
     text(dc, TR(L"いまの音", L"Sound now"), 14, 178, 120, 22, G.mid, 0x222222, 0x24);
     if (G.level <= -600) text(dc, TR(L"しずか", L"quiet"), 120, 178, CW - 134, 22, G.mid, 0x5E5E5E, 0x26);
     else { wsprintfW(s, L"%d dB", round_db(G.level)); text(dc, s, 120, 178, CW - 134, 22, G.mid, 0x222222, 0x26); }
@@ -145,6 +165,18 @@ static int hit(LPARAM l, int x, int y, int w, int h) {
     int mx = (int16_t)(l & 0xFFFF), my = (int16_t)(l >> 16 & 0xFFFF);
     return mx >= px(x) && mx < px(x + w) && my >= px(y) && my < px(y + h);
 }
+/* かくれんぼ（リコの案、2026-12-27）：絵とつまみをしまって、様子を書いた細い帯だけにする。
+ * すっかり消すと、動いていることを忘れるし、呼びもどせないので、帯は残す。 */
+static void fold(HWND hw, int hide) {
+    RECT r = {0, 0, px(CW), px(hide ? BAR_H : CH)}, at = {0, 0, 0, 0}, wa = {0, 0, 0, 0};
+    AdjustWindowRectEx(&r, STYLE, 0, EX);
+    GetWindowRect(hw, &at); SystemParametersInfoW(0x30, 0, &wa, 0);
+    int h = r.bottom - r.top, y = at.top;
+    if (y < wa.bottom && y + h > wa.bottom) y = wa.bottom - h > wa.top ? wa.bottom - h : wa.top;   /* 下の端で出てきても、はみ出さない */
+    G.hide = hide;
+    SetWindowPos(hw, 0, at.left, y, r.right - r.left, h, 0x0014);
+    InvalidateRect(hw, 0, 0);
+}
 static void put_line(int db) { if (db != G.line) { G.line = db; if (G.on) apply(); } }
 
 static LRESULT WINAPI proc(HWND hw, UINT msg, WPARAM w, LPARAM l) {
@@ -158,6 +190,8 @@ static LRESULT WINAPI proc(HWND hw, UINT msg, WPARAM w, LPARAM l) {
     case 0x0113: see(hw); return 0;                            /* WM_TIMER */
     case 0x0203:                                               /* 続けて押した 2 回目も、1 回として数える */
     case 0x0201:                                               /* WM_LBUTTONDOWN */
+        if (hit(l, HIDE_X, HIDE_Y, HIDE_W, HIDE_H)) { fold(hw, !G.hide); ini_save(); return 0; }
+        if (G.hide) return 0;
         if (hit(l, TX - 10, TY - 16, TW + 20, 32)) { G.drag = 1; SetCapture(hw); put_line(line_at((int16_t)(l & 0xFFFF) - px(TX), px(TW))); }
         else if (hit(l, 14, FIT_Y, CW - 28, FIT_H)) {
             int db = line_over(recent_peak());
@@ -199,8 +233,8 @@ static int32_t run(void) {
     G.bg = CreateSolidBrush(0xFFFFFF); G.gray = CreateSolidBrush(rgb(0xE2E2E2));
     G.green = CreateSolidBrush(rgb(0x1D9E75)); G.orange = CreateSolidBrush(rgb(0xD85A30)); G.knob = CreateSolidBrush(rgb(0x993556));
 
-    const DWORD style = 0x80C80000u, ex = 0x08000080u;         /* POPUP|CAPTION|SYSMENU / NOACTIVATE|TOOLWINDOW */
-    RECT r = {0, 0, px(CW), px(CH)}, host = {0, 0, 0, 0}, wa = {0, 0, 0, 0};
+    const DWORD style = STYLE, ex = EX;
+    RECT r = {0, 0, px(CW), px(G.hide ? BAR_H : CH)}, host = {0, 0, 0, 0}, wa = {0, 0, 0, 0};
     AdjustWindowRectEx(&r, style, 0, ex);
     int w = r.right - r.left, h = r.bottom - r.top;
     GetWindowRect((HWND)G.h->window, &host); SystemParametersInfoW(0x30, 0, &wa, 0);
