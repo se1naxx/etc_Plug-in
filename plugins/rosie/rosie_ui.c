@@ -9,7 +9,7 @@
 #include "rosie_logic.h"
 #include "rosie_art.h"
 
-#define VERSION "0.3.0"
+#define VERSION "0.4.0"
 
 void *memset(void *d, int c, size_t n);
 void *memcpy(void *d, const void *s, size_t n);
@@ -19,6 +19,7 @@ void *memcpy(void *d, const void *s, size_t n) { uint8_t *p = d; const uint8_t *
 static HINSTANCE g_inst;
 static int g_en;
 static HWND volatile g_hw;                 /* tool_request_close は別のスレッドから読む */
+static int volatile g_quit;                /* ムサシが終わるので閉じる（使う人が × で閉じたのではない） */
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r);
 BOOL WINAPI _DllMainCRTStartup(HINSTANCE h, DWORD reason, void *r) { (void)r; if (reason == 1) g_inst = h; return 1; }
 #define TR(ja, en) (g_en ? (en) : (ja))
@@ -66,6 +67,9 @@ static void ini_save(void) {
     WritePrivateProfileStringW(L"rosie", L"on", G.on ? L"1" : L"0", g_ini);
     WritePrivateProfileStringW(L"rosie", L"hide", G.hide ? L"1" : L"0", g_ini);
 }
+
+/* 窓が開いたままムサシを閉じたか。開いた時に 1、× で閉じた時だけ 0 にする */
+static void ini_open(int v) { if (g_ini[0]) WritePrivateProfileStringW(L"rosie", L"open", v ? L"1" : L"0", g_ini); }
 
 static void apply(void) { G.owned = G.h->set_ear_guard(G.on, G.line * 10) == TOOL_EAR_E_OWNED; }
 
@@ -207,7 +211,7 @@ static LRESULT WINAPI proc(HWND hw, UINT msg, WPARAM w, LPARAM l) {
         draw(m); BitBlt(dc, 0, 0, px(CW), px(CH), m, 0, 0, 0x00CC0020);
         SelectObject(m, o); DeleteObject(b); DeleteDC(m); EndPaint(hw, &ps); return 0;
     }
-    case 0x0010: DestroyWindow(hw); return 0;                  /* WM_CLOSE */
+    case 0x0010: if (!g_quit) ini_open(0); DestroyWindow(hw); return 0;       /* WM_CLOSE */
     case 0x0002: KillTimer(hw, 1); PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(hw, msg, w, l);
@@ -248,7 +252,7 @@ static int32_t run(void) {
     if (hw) {
         ret = TOOL_OK;
         ShowWindow(hw, 4);                                     /* SHOWNOACTIVATE */
-        g_hw = hw;
+        g_hw = hw; ini_open(1);
         if (G.on) apply();                                     /* 前に見はり中だった */
         SetTimer(hw, 1, 50, 0);
         MSG m;
@@ -280,6 +284,7 @@ __declspec(dllexport) int32_t tool_open(const ToolHost *h) {
         return TOOL_OK;
     }
     memset(&G, 0, sizeof G);
+    g_quit = 0;
     G.h = h; G.line = LINE_FIRST; G.level = -960;              /* 初めての時は切。使う人が入れる */
     ini_load();
     for (int i = 0; i < RECENT; i++) G.recent[i] = -960;
@@ -288,5 +293,13 @@ __declspec(dllexport) int32_t tool_open(const ToolHost *h) {
 __declspec(dllexport) void tool_request_close(void);
 __declspec(dllexport) void tool_request_close(void) {
     HWND w = g_hw;
+    g_quit = 1;
     if (w) PostMessageW(w, 0x0010, 0, 0);
+}
+/* 見はり中のまま、ムサシを閉じていたら 1（リコの決定、2026-12-27） */
+__declspec(dllexport) int32_t tool_wants_open(void);
+__declspec(dllexport) int32_t tool_wants_open(void) {
+    if (g_hw) return 0;
+    ini_load();
+    return g_ini[0] && G.on && GetPrivateProfileIntW(L"rosie", L"open", 0, g_ini) == 1;
 }
