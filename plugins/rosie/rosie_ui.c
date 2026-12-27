@@ -9,7 +9,7 @@
 #include "rosie_logic.h"
 #include "rosie_art.h"
 
-#define VERSION "0.1.0"
+#define VERSION "0.2.0"
 
 void *memset(void *d, int c, size_t n);
 void *memcpy(void *d, const void *s, size_t n);
@@ -41,6 +41,26 @@ static BITMAPINFO64 g_bi;
 
 static int px(int v) { return v * G.dpi / 96; }
 static COLORREF rgb(uint32_t c) { return (c >> 16 & 255) | (c & 0xFF00) | (c & 255) << 16; }
+
+/* 覚え書き。DLL と同じフォルダの rosie.ini に、線の場所と、見はり中かを置く。
+ * 書けない場所なら、覚えないだけで、ほかは同じに動く */
+static WCHAR g_ini[300];
+static void ini_load(void) {
+    int n = (int)GetModuleFileNameW(g_inst, g_ini, 280), k = n > 0 && n < 280 ? n : 0;
+    while (k > 0 && g_ini[k - 1] != '\\') k--;
+    if (!k) { g_ini[0] = 0; return; }
+    const WCHAR *f = L"rosie.ini";
+    for (int i = 0; i < 10; i++) g_ini[k + i] = f[i];
+    G.line = line_kept((int)(0u - GetPrivateProfileIntW(L"rosie", L"line", -LINE_FIRST, g_ini)));   /* 0 か、下げた分 */
+    G.on = GetPrivateProfileIntW(L"rosie", L"on", 0, g_ini) == 1;
+}
+static void ini_save(void) {
+    WCHAR t[16];
+    if (!g_ini[0]) return;
+    wsprintfW(t, L"%d", -G.line);
+    WritePrivateProfileStringW(L"rosie", L"line", t, g_ini);
+    WritePrivateProfileStringW(L"rosie", L"on", G.on ? L"1" : L"0", g_ini);
+}
 
 static void apply(void) { G.owned = G.h->set_ear_guard(G.on, G.line * 10) == TOOL_EAR_E_OWNED; }
 
@@ -141,12 +161,12 @@ static LRESULT WINAPI proc(HWND hw, UINT msg, WPARAM w, LPARAM l) {
         if (hit(l, TX - 10, TY - 16, TW + 20, 32)) { G.drag = 1; SetCapture(hw); put_line(line_at((int16_t)(l & 0xFFFF) - px(TX), px(TW))); }
         else if (hit(l, 14, FIT_Y, CW - 28, FIT_H)) {
             int db = line_over(recent_peak());
-            if (db > 0) G.quiet = 60; else put_line(db);
-        } else if (hit(l, 14, ON_Y, CW - 28, ON_H)) { G.on = !G.on; G.down = 0; apply(); }
+            if (db > 0) G.quiet = 60; else { put_line(db); ini_save(); }
+        } else if (hit(l, 14, ON_Y, CW - 28, ON_H)) { G.on = !G.on; G.down = 0; apply(); ini_save(); }
         InvalidateRect(hw, 0, 0); return 0;
     case 0x0200: if (G.drag) { put_line(line_at((int16_t)(l & 0xFFFF) - px(TX), px(TW))); InvalidateRect(hw, 0, 0); } return 0;
-    case 0x0202: if (G.drag) { G.drag = 0; ReleaseCapture(); } return 0;
-    case 0x0215: G.drag = 0; return 0;                         /* WM_CAPTURECHANGED */
+    case 0x0202: if (G.drag) ReleaseCapture(); return 0;       /* 終わりは、次の WM_CAPTURECHANGED で */
+    case 0x0215: if (G.drag) { G.drag = 0; ini_save(); } return 0;                         /* WM_CAPTURECHANGED */
     case 0x000F: {                                             /* WM_PAINT */
         PAINTSTRUCT ps; HDC dc = BeginPaint(hw, &ps), m = CreateCompatibleDC(dc);
         HBITMAP b = CreateCompatibleBitmap(dc, px(CW), px(CH)); HGDIOBJ o = SelectObject(m, b);
@@ -195,6 +215,7 @@ static int32_t run(void) {
         ret = TOOL_OK;
         ShowWindow(hw, 4);                                     /* SHOWNOACTIVATE */
         g_hw = hw;
+        if (G.on) apply();                                     /* 前に見はり中だった */
         SetTimer(hw, 1, 50, 0);
         MSG m;
         while (GetMessageW(&m, 0, 0, 0) > 0) DispatchMessageW(&m);
@@ -225,7 +246,8 @@ __declspec(dllexport) int32_t tool_open(const ToolHost *h) {
         return TOOL_OK;
     }
     memset(&G, 0, sizeof G);
-    G.h = h; G.line = -12; G.level = -960;                     /* 最初は切。使う人が入れる */
+    G.h = h; G.line = LINE_FIRST; G.level = -960;              /* 初めての時は切。使う人が入れる */
+    ini_load();
     for (int i = 0; i < RECENT; i++) G.recent[i] = -960;
     return run();
 }

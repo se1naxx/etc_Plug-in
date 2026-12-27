@@ -25,6 +25,9 @@ static int line_over(int tenth) {
     if (-tenth % 10 == 0) db = tenth / 10 + 1;
     return db > 0 ? 0 : db;
 }
+/* 覚え書きから読んだ線。範囲の外なら（手で書きかえた時など）、最初の線 */
+#define LINE_FIRST (-12)
+static int line_kept(int db) { return db >= DB_MIN && db <= 0 ? db : LINE_FIRST; }
 static int round_db(int tenth) { return tenth < 0 ? -((-tenth + 5) / 10) : (tenth + 5) / 10; }
 
 /* art/draw.py の（長さ, 色）の並びをほどく。書いた数を返す。はみ出す分は書かない */
