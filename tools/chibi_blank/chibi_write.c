@@ -1,0 +1,244 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 KuroiLoliko (MusashiGBProject)
+ * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
+/* chibi_write.c — W29GL032CB の付いたカートを、消して書く道具（Windows の黒い窓で動く）
+ *
+ * 名前（ID）が合う → 今の中身が控えと同じ → 書く物を見せて聞く（Enter だけなら、やめる）→ 消す → 書く → 4MB 全部を読んでくらべる。
+ * どれか 1 つでも合わなければ、カートの中身を変える前に止まる。 */
+#include "flash_write.h"
+#include <stddef.h>
+#include "cdj_port.h"
+#include "cdj_proto.h"
+
+void *memset(void *d, int c, size_t n);
+typedef void *HANDLE;
+typedef uint32_t DWORD;
+typedef int BOOL;
+#define WINAPI __stdcall
+#define IMPORT __declspec(dllimport)
+IMPORT HANDLE WINAPI CreateFileW(const uint16_t *, DWORD, DWORD, void *, DWORD, DWORD, HANDLE);
+IMPORT BOOL WINAPI CloseHandle(HANDLE);
+IMPORT BOOL WINAPI ReadFile(HANDLE, void *, DWORD, DWORD *, void *);
+IMPORT BOOL WINAPI QueryPerformanceCounter(int64_t *);
+IMPORT BOOL WINAPI QueryPerformanceFrequency(int64_t *);
+IMPORT BOOL WINAPI WriteFile(HANDLE, const void *, DWORD, DWORD *, void *);
+IMPORT HANDLE WINAPI GetStdHandle(DWORD);
+IMPORT BOOL WINAPI WriteConsoleW(HANDLE, const void *, DWORD, DWORD *, void *);
+IMPORT BOOL WINAPI ReadConsoleW(HANDLE, void *, DWORD, DWORD *, void *);
+IMPORT DWORD WINAPI GetModuleFileNameW(void *, uint16_t *, DWORD);
+IMPORT int WINAPI MultiByteToWideChar(uint32_t, DWORD, const char *, int, uint16_t *, int);
+typedef struct { uint16_t y, mo, dow, d, h, mi, s, ms; } SYSTEMTIME;
+IMPORT void WINAPI GetLocalTime(SYSTEMTIME *);
+typedef struct {
+    DWORD size; HANDLE owner, inst; const uint16_t *filter; uint16_t *cust; DWORD ncust, ifilter;
+    uint16_t *file; DWORD nfile; uint16_t *ftitle; DWORD nftitle; const uint16_t *dir, *title; DWORD flags;
+    uint16_t foff, fext; const uint16_t *defext; intptr_t data; void *hook; const uint16_t *tmpl; void *res; DWORD dres, flagsEx;
+} OFN;
+_Static_assert(sizeof(OFN) == 152, "OFN");
+IMPORT BOOL WINAPI GetOpenFileNameW(OFN *);
+IMPORT __declspec(noreturn) void WINAPI ExitProcess(uint32_t);
+
+static char note[4096];                     /* 窓に出した文を、そのままファイルにも残す */
+static CdjStr N;
+static HANDLE hOut, hIn;
+
+static void show(const char *s) {
+    uint16_t w[600]; DWORD d;
+    int n = MultiByteToWideChar(65001, 0, s, -1, w, 600);
+    if (n > 1) WriteConsoleW(hOut, w, (DWORD)n - 1, &d, 0);
+}
+static void say(const char *s) { show(s); show("\n"); cdj_str_s(&N, s); cdj_str_s(&N, "\r\n"); }
+static uint32_t ask(uint16_t *w, uint32_t cap) {
+    DWORD n = 0;
+    if (!ReadConsoleW(hIn, w, cap - 1, &n, 0) || !n) { w[0] = 0; return 0xFFFFFFFFu; }   /* 読めない時は「Enter だけ」と区別する */
+    while (n && (w[n - 1] == '\r' || w[n - 1] == '\n' || w[n - 1] == ' ')) n--;
+    w[n] = 0;
+    return n;
+}
+static __declspec(noreturn) void leave(uint32_t code) {
+    uint16_t w[64];
+    show("\nEnter を押すと、窓を閉じます。\n");
+    ask(w, 64);
+    ExitProcess(code);
+}
+
+/* L1 は受け取りの箱が小さいので、命令が続く時は 2ms 空ける。
+ * Sleep(1) は機械によって 15ms も待つので、時計を見て待つ（書く命令は 6 万回ほどある） */
+static int lastWasWrite;
+static int64_t lastAt, qpf;
+static int io_write(void *c, const uint8_t *b, uint32_t n) {
+    int64_t t;
+    if (lastWasWrite) do QueryPerformanceCounter(&t); while (t - lastAt < qpf / 500);
+    lastWasWrite = 1;
+    int r = cdj_port_write(c, b, n);
+    QueryPerformanceCounter(&lastAt);
+    return r;
+}
+static int io_read(void *c, uint8_t *b, uint32_t cap, uint32_t w) { lastWasWrite = 0; return cdj_port_read(c, b, cap, w); }
+
+static void hex(CdjStr *s, uint32_t v, int digits) {
+    char t[2] = { 0, 0 };
+    while (digits--) { t[0] = "0123456789ABCDEF"[(v >> (digits * 4)) & 15]; cdj_str_s(s, t); }
+}
+static void two(uint16_t *w, uint32_t *n, uint32_t v) { w[(*n)++] = (uint16_t)('0' + v / 10 % 10); w[(*n)++] = (uint16_t)('0' + v % 10); }
+
+/* この道具と同じ場所に、日付と時刻の名前で残す。同じ名前があれば、上書きせずにやめる */
+static int save(const SYSTEMTIME *t, const char *tail, const void *data, uint32_t len) {
+    uint16_t w[600];
+    uint32_t n = GetModuleFileNameW(0, w, 520);
+    if (!n || n >= 520) return 0;
+    while (n && w[n - 1] != '\\') n--;
+    for (const char *q = "blank_"; *q; q++) w[n++] = (uint8_t)*q;
+    two(w, &n, t->y / 100u); two(w, &n, t->y % 100u); two(w, &n, t->mo); two(w, &n, t->d); w[n++] = '_';
+    two(w, &n, t->h); two(w, &n, t->mi); two(w, &n, t->s);
+    for (const char *q = tail; *q; q++) w[n++] = (uint8_t)*q;
+    w[n] = 0;
+    HANDLE f = CreateFileW(w, 0x40000000u, 0, 0, 1 /* CREATE_NEW */, 0x80, 0);
+    if (f == (HANDLE)(intptr_t)-1) return 0;
+    DWORD done = 0;
+    BOOL ok = WriteFile(f, data, len, &done, 0) && done == len;
+    return CloseHandle(f) && ok;
+}
+
+static uint8_t backup[BLANK_SIZE], game[BLANK_SIZE], now[BLANK_SIZE], want[BLANK_SIZE];
+static uint8_t er[FW_SECTORS], wt[FW_SECTORS];
+static const char *what;
+static void percent(uint32_t done, uint32_t total) {
+    char b[96]; CdjStr s;
+    static uint32_t last = 999;
+    uint32_t p = total ? done * 100 / total : 100;
+    if (p == last) return;
+    last = p;
+    cdj_str_init(&s, b, sizeof b);
+    cdj_str_s(&s, "\r"); cdj_str_s(&s, what); cdj_str_s(&s, "："); cdj_str_u(&s, p); cdj_str_s(&s, "%   ");
+    show(b);
+}
+static void rtick(uint32_t d) { percent(d, BLANK_BANKS); }
+static void wtick(int st, uint32_t d, uint32_t t) {
+    static int was = -1;
+    if (st != was) { was = st; show("\n"); }
+    what = st ? "書いています" : "消しています"; percent(d, t);
+}
+
+/* 戻り値：読んだ大きさ。0 = 選ばなかった、読めない、4MB より大きい */
+static uint32_t load(const uint16_t *title, uint8_t *to) {
+    static uint16_t file[600]; OFN o; uint32_t n = 0; DWORD d; uint8_t more;
+    memset(&o, 0, sizeof o); file[0] = 0;
+    o.size = sizeof o; o.file = file; o.nfile = 600; o.title = title;
+    o.flags = 0x1000 | 0x800 | 0x4;                 /* ある物だけ、読み取り専用の印は出さない */
+    if (!GetOpenFileNameW(&o)) return 0;
+    HANDLE f = CreateFileW(file, 0x80000000u, 1, 0, 3, 0x80, 0);
+    if (f == (HANDLE)(intptr_t)-1) return 0;
+    while (n < BLANK_SIZE && ReadFile(f, to + n, BLANK_SIZE - n, &d, 0) && d) n += d;
+    if (n == BLANK_SIZE && ReadFile(f, &more, 1, &d, 0) && d) n = 0;
+    CloseHandle(f);
+    return n;
+}
+
+static CdjPort *P; static SYSTEMTIME T;
+/* カートに触ったあとの終わり方。結果のファイルを残す */
+static __declspec(noreturn) void finish(uint32_t code) {
+    if (P) cdj_port_close(P);
+    show(save(&T, "_write.txt", note, N.len) ? "\nこの道具と同じ場所に、blank_（日付）_write.txt を残しました。\n"
+                                            : "\n結果のファイルを残せませんでした。この窓の写真を撮ってください。\n");
+    leave(code);
+}
+static void io_bad(int r) { say(r == GBX_E_TIMEOUT ? "チビが答えなくなりました。" : "チビとの通信に失敗しました。"); }
+static void untouched(void) { say("ここで止めます。カートの中身は、何も変えていません。"); }
+
+void start(void);
+void start(void) {
+    char name[16], b[300], err[160]; CdjStr s; uint16_t w[64]; uint32_t n, len, first, i; int r;
+    GbxIo io; GbxInfo inf; static FlashId f; FwGame g;
+    hOut = GetStdHandle((DWORD)-11); hIn = GetStdHandle((DWORD)-10);
+    QueryPerformanceFrequency(&qpf);
+    cdj_str_init(&N, note, sizeof note);
+    say("カートを消して書く道具（チビ用） 0.1.0");
+    say("W29GL032CB の付いた、書いてよいカート（透明の殻）だけに使ってください。");
+    show("\nMusashiGB を閉じて、チビに透明のカートを差してから、チビの COM の番号を入れてください（例：3）\nCOM");
+    n = ask(w, 64);
+    uint32_t c = 0;
+    if (!n || n > 3) c = 0; else for (i = 0; i < n; i++) { if (w[i] < '0' || w[i] > '9') { c = 0; break; } c = c * 10 + (w[i] - '0'); }
+    if (!c) { say("番号だけを入れてください。何もしていません。"); leave(1); }
+
+    show("\n1 つ目：このカートの控え（blank_…_1.bin）を選んでください。\n");
+    if (load(L"このカートの控え（blank_…_1.bin）を選ぶ", backup) != BLANK_SIZE) { say("4MB の控えを選べませんでした。カートには何もしていません。"); leave(1); }
+    show("2 つ目：書くゲーム（.gb）を選んでください。\n");
+    len = load(L"書くゲーム（.gb）を選ぶ", game);
+    if (!len) { say("書くゲームを選べませんでした。カートには何もしていません。"); leave(1); }
+    fw_game_look(game, len, backup, &g);
+    if (g.why) {
+        say(g.why == FW_GAME_SIZE ? "ゲームの大きさが、ヘッダーの表示と合いません。" : g.why == FW_GAME_HEADER ? "ゲームのヘッダーのチェックサムが合いません。"
+            : g.why == FW_GAME_MAPPER ? "このゲームのマッパーは、このカート（MBC5）と合いません。" : "このゲームのセーブは、このカート（32KB）と合いません。");
+        say("カートには何もしていません。"); leave(1);
+    }
+
+    cdj_str_init(&s, name, sizeof name); cdj_str_s(&s, "COM"); cdj_str_u(&s, c);
+    P = cdj_port_open(name, GBX_BAUD, err, sizeof err);
+    if (!P) { cdj_str_init(&s, b, sizeof b); cdj_str_s(&s, name); cdj_str_s(&s, "："); cdj_str_s(&s, err); say(b); leave(1); }
+    io.ctx = P; io.write = io_write; io.read = io_read; io.now = cdj_port_now_ms;
+    if (gbx_query(&io, &inf) || !gbx_info_supported(&inf)) {
+        say("この番号の機械は、チビ（GBxCart RW v1.3、L1）として答えませんでした。カートには何もしていません。");
+        cdj_port_close(P); leave(1);
+    }
+    GetLocalTime(&T);
+    if ((r = flash_id_read(&io, &f))) { io_bad(r); untouched(); finish(1); }
+    if (f.kind != FLASH_ID_W29GL032CB || f.swapped || !f.restored) { say("フラッシュの名前が、W29GL032CB とぴったり合いません。"); untouched(); finish(1); }
+    say("フラッシュ：W29GL032CB。ぴったり合いました。");
+
+    what = "今の中身を読んでいます";
+    gbx_stat_reset();
+    if ((r = blank_read(&io, now, 0, rtick))) { show("\n"); io_bad(r); untouched(); finish(1); }
+    show("\n");
+    if (g.logoBlank) for (i = 0x104; i < 0x134; i++) game[i] = backup[i];
+    fw_make_want(want, game, len);
+    r = fw_compare_now(now, backup, want);
+    if (r == FW_NOW_OTHER) {
+        n = blank_diff(now, backup, BLANK_SIZE, &first);
+        cdj_str_init(&s, b, sizeof b);
+        cdj_str_s(&s, "今の中身と控えが、"); cdj_str_u(&s, n); cdj_str_s(&s, " バイト違います。最初に違う所は 0x"); hex(&s, first, 6); cdj_str_s(&s, " です。"); say(b);
+        say("控えのない中身は消せません。もう一度、chibi_blank で控えを取ってください。");
+        untouched(); finish(1);
+    }
+    say(r == FW_NOW_SAME ? "控え：今の中身と、全部同じです。" : "控え：前の回が途中で止まった跡があります。続きから仕上げられます。");
+
+    uint32_t ne = fw_plan(now, want, er, wt);
+    say("");
+    cdj_str_init(&s, b, sizeof b);
+    cdj_str_s(&s, "書くゲーム："); cdj_str_s(&s, g.title); cdj_str_s(&s, "（"); cdj_str_u(&s, len / 1024); cdj_str_s(&s, "KB、マッパー "); hex(&s, g.type, 2);
+    cdj_str_s(&s, "、セーブ "); cdj_str_s(&s, g.ramCode == 0 ? "なし" : g.ramCode == 3 ? "32KB" : "8KB 以下"); cdj_str_s(&s, "）"); say(b);
+    if (g.logoBlank) say("ロゴ：このゲームには入っていないので、このカートに元から入っている分を写します。");
+    else if (!g.logoSame) say("ロゴ：カートの物と違います。本物のゲームボーイでは、起動しないかもしれません。");
+    cdj_str_init(&s, b, sizeof b);
+    cdj_str_s(&s, "消す区画："); cdj_str_u(&s, ne); cdj_str_s(&s, " / 71。前の中身は、全部消えます。"); say(b);
+    say("RAM（セーブの場所）には、何もしません。");
+    show("\n消して書きますか？\n　やめる時：何も入れずに Enter\n　書く時　：kaku と入れて Enter\n> ");
+    n = ask(w, 64);
+    if (n != 4 || (w[0] | 32) != 'k' || (w[1] | 32) != 'a' || (w[2] | 32) != 'k' || (w[3] | 32) != 'u') { say("やめました。"); untouched(); finish(1); }
+    say("書くと決めました。終わるまで、カートと USB を抜かないでください。");
+
+    uint64_t t0 = cdj_port_now_ms(P);
+    r = fw_run(&io, want, er, wt, wtick);
+    show("\n");
+    if (r) {
+        cdj_str_init(&s, b, sizeof b);
+        if (r == FW_E_ERASE || r == FW_E_VERIFY) {
+            cdj_str_s(&s, r == FW_E_ERASE ? "消せない所がありました。" : "書いた値と違う所がありました。"); cdj_str_s(&s, "番地 0x"); hex(&s, fw_where, 6); say(b);
+        } else io_bad(r);
+        say("途中で止まりました。控えは残っているので、大丈夫です。この結果をレコに見せてください。");
+        finish(1);
+    }
+    uint64_t sec = (cdj_port_now_ms(P) - t0) / 1000;
+    what = "全部を読んで、くらべています";
+    if ((r = blank_read(&io, now, 0, rtick))) { show("\n"); io_bad(r); say("書きおわりましたが、読みくらべができませんでした。"); finish(1); }
+    show("\n");
+    n = blank_diff(now, want, BLANK_SIZE, &first);
+    cdj_str_init(&s, b, sizeof b);
+    if (n) {
+        cdj_str_s(&s, "結果：できあがりの形と、"); cdj_str_u(&s, n); cdj_str_s(&s, " バイト違います。最初に違う所は 0x"); hex(&s, first, 6); cdj_str_s(&s, " です。"); say(b);
+        say("この結果をレコに見せてください。");
+    } else say("結果：4MB 全部を読んで、できあがりの形とぴったり同じでした。書けました。");
+    cdj_str_init(&s, b, sizeof b);
+    cdj_str_s(&s, "消して書いた時間 "); cdj_str_u(&s, sec); cdj_str_s(&s, " 秒、書きなおし "); cdj_str_u(&s, fw_again); cdj_str_s(&s, " バイト、CRC32 "); hex(&s, blank_crc32(now, BLANK_SIZE), 8); say(b);
+    finish(n ? 1 : 0);
+}

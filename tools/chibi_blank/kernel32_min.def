@@ -18,3 +18,5 @@ GetModuleFileNameW
 MultiByteToWideChar
 GetLocalTime
 ExitProcess
+QueryPerformanceCounter
+QueryPerformanceFrequency
