@@ -5,7 +5,7 @@
 A plugin that turns the volume down when the sound of the game goes over a line you set.
 Rosie is an original cocker spaniel drawn for this plugin. When it gets loud, she covers her ears with her paws.
 
-> In development (0.4.0). Guarding, hiding, remembering and waking up with MusashiGB were checked on Windows.
+> In development (0.4.1). Guarding, hiding, remembering and waking up with MusashiGB were checked on Windows.
 
 ## How to use
 

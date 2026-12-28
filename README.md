@@ -1,6 +1,6 @@
 *[English below](#english)*
 
-**最新版は v1.4.0（MusashiGB 0.9.1 用、バディ 0.2.1・ロージー 0.4.0・ホタル 0.8.2・チビ 0.8.3・ムッピー 0.5.4）です。**
+**最新版は v1.4.0（MusashiGB 0.9.1 用、バディ 0.2.2・ロージー 0.4.1・ホタル 0.8.2・チビ 0.8.3・ムッピー 0.5.4）です。**
 
 **新しい子を、二匹お迎えしました。**
 
@@ -45,7 +45,7 @@ etc_Plug-in の配布は、前の v1.1 の続きの **v1.2.0** として、Musas
 **v1.2.0a** は、チビで時計も吸い出せるようにした版です（MusashiGB 0.9.0a 用）。MBC3（ポケモン金・銀・クリスタルなど）は 0.9.0 でも写ります。HuC-3（ロボポン）と TAMA5（たまごっち 3）は 0.9.0a が要ります。
 **v1.3.0** は、ホタル（`tool_hotaru.dll`）を入れた版です。ほかのプラグインの動きは、v1.2.0a と同じです。
 **v1.4.0** は、バディとロージーをお迎えした版です。ホタルは 0.5.4 から 0.8.2 になりました。
-zip の中の DLL の版の番号は、それぞれの開発の版のままです（バディ 0.2.1、ロージー 0.4.0、ホタル 0.8.2、チビ 0.8.3、ムッピー 0.5.4 など）。配布の版と、中身の開発の版は別のものです。
+zip の中の DLL の版の番号は、それぞれの開発の版のままです（バディ 0.2.2、ロージー 0.4.1、ホタル 0.8.2、チビ 0.8.3、ムッピー 0.5.4 など）。配布の版と、中身の開発の版は別のものです。
 
 ### チビで吸い出したときの時計（v1.2.0a）
 
@@ -126,7 +126,7 @@ The copyright holder does not consent to, and does not authorize, using the cont
 
 # etc_Plug-in: official plugins for MusashiGB
 
-**Latest is v1.4.0 (for MusashiGB 0.9.1; Buddy 0.2.1, Rosie 0.4.0, Hotaru 0.8.2, Chibi 0.8.3, Muppi 0.5.4).**
+**Latest is v1.4.0 (for MusashiGB 0.9.1; Buddy 0.2.2, Rosie 0.4.1, Hotaru 0.8.2, Chibi 0.8.3, Muppi 0.5.4).**
 
 **Two new dogs have joined the family.**
 
@@ -153,8 +153,8 @@ This repository holds the official plugins for [MusashiGB](https://github.com/se
 | `muppi.dll` | Muppi | **For writing only.** Writes games to a GB Memory cartridge: add games, put them in the menu, delete or replace them, or restore the cartridge from a backup. Open it from MusashiGB's Plugins menu. | |
 | `filter_lcd.dll` | LCD filter | Makes the screen look like a real LCD. | |
 | `tool_hotaru.dll` | [Hotaru](plugins/hotaru/README_EN.md) | Exchanges KISS MAIL letters with infrared cartridges (tested with Robot Ponkottsu), exchanges Pokemon Pinball scores, and passes on the light of a real remote control. To talk to real hardware you need [Hachi (MusashiIR)](https://github.com/se1naxx/MusashiIR), which you build with an Arduino. | 0.8.2 |
-| `tool_buddy.dll` | [Buddy](plugins/buddy/README_EN.md) | Rapid fire while you hold A or B. Not available during link play. Needs MusashiGB 0.9.1. | 0.2.1 |
-| `tool_rosie.dll` | [Rosie](plugins/rosie/README_EN.md) | Turns the volume down when the sound would go over a line you set. Off until you turn it on. Needs MusashiGB 0.9.1. | 0.4.0 |
+| `tool_buddy.dll` | [Buddy](plugins/buddy/README_EN.md) | Rapid fire while you hold A or B. Not available during link play. Needs MusashiGB 0.9.1. | 0.2.2 |
+| `tool_rosie.dll` | [Rosie](plugins/rosie/README_EN.md) | Turns the volume down when the sound would go over a line you set. Off until you turn it on. Needs MusashiGB 0.9.1. | 0.4.1 |
 
 More details on MusashiDumper: with supporting firmware, writing saves back to MBC7 and regular battery-save carts has been tested on real hardware. Since version 1.3 it also works with MusashiRipper. With MusashiRipper 1.0.0, dumping ROM-only, MBC1M, MBC5, MBC30 (including the clock), MBC7, TAMA5, HuC1, HuC3, and MMM01 carts was tested on real hardware from December 7 to 11, 2026. Writing saves back with MusashiRipper has not been tested on real hardware yet.
 
@@ -166,7 +166,7 @@ etc_Plug-in v1.2.0 came out together with MusashiGB v0.9.0. It follows the earli
 **v1.2.0a** adds clock dumping to Chibi and is meant for MusashiGB 0.9.0a. MBC3 clocks (Pokemon Gold, Silver, Crystal, and others) also work with MusashiGB 0.9.0. HuC-3 (Robopon) and TAMA5 (Tamagotchi 3) clocks need 0.9.0a.
 **v1.3.0** adds Hotaru (`tool_hotaru.dll`). The other plugins behave the same as in v1.2.0a.
 **v1.4.0** welcomes Buddy and Rosie. Hotaru goes from 0.5.4 to 0.8.2.
-Each plugin inside the zip keeps its own version number (for example Buddy 0.2.1, Rosie 0.4.0, Hotaru 0.8.2, Chibi 0.8.3, Muppi 0.5.4). These are separate from the release number.
+Each plugin inside the zip keeps its own version number (for example Buddy 0.2.2, Rosie 0.4.1, Hotaru 0.8.2, Chibi 0.8.3, Muppi 0.5.4). These are separate from the release number.
 
 ### Cartridge clocks when dumping with Chibi (v1.2.0a)
 
