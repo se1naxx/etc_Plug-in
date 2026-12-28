@@ -95,8 +95,9 @@ void start(void) {
     GbxIo io; GbxInfo inf; SYSTEMTIME t; static FlashId f;
     hOut = GetStdHandle((DWORD)-11); hIn = GetStdHandle((DWORD)-10);
     cdj_str_init(&N, note, sizeof note);
-    say("フラッシュの名前を聞く道具（チビ用） 0.1.0");
+    say("フラッシュの名前を聞く道具（チビ用） 0.1.1");
     say("名前を聞くだけです。消す命令と書く命令は、入っていません。");
+    say("カートは 5V で動かします。チップの写真と導通で、5V でよいと確かめたカートだけにしてください。");
     show("\nMusashiGB を閉じて、チビに透明のカートを差してから、チビの COM の番号を入れてください（例：3）\nCOM");
     n = ask(w, 64);
     uint32_t c = 0;
@@ -111,7 +112,7 @@ void start(void) {
         cdj_port_close(p); leave(1);
     }
     say("チビを見つけました。");
-    show("控えを取った透明のカートなら、Enter で聞きます。やめる時は、何か文字を入れて Enter を押してください。\n");
+    show("控えを取った透明のカートで、5V でよければ、Enter で聞きます。やめる時は、何か文字を入れて Enter を押してください。\n");
     if (ask(w, 64)) { say("やめました。カートには何もしていません。"); cdj_port_close(p); leave(1); }
     GetLocalTime(&t);
     r = flash_id_read(&io, &f);

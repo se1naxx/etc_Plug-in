@@ -148,11 +148,11 @@ static int body(const GbxIo *io, const uint8_t *want, const uint8_t erase[FW_SEC
 }
 
 int fw_run(const GbxIo *io, const uint8_t *want, const uint8_t erase[FW_SECTORS], const uint8_t write[FW_SECTORS], void (*tick)(int, uint32_t, uint32_t)) {
-    int r, r2;
+    int r, r2, r3, r4;
     fw_where = fw_again = 0;
     r = body(io, want, erase, write, tick);
     r2 = gbx_cart_write(io, 0x0000, 0xF0);
-    if (!r2) r2 = gbx_cart_write(io, 0x0000, 0x00);
-    if (!r2) r2 = gbx_mbc_reset(io);
-    return r ? r : r2;
+    r3 = gbx_cart_write(io, 0x0000, 0x00);                  /* 前が失敗しても、閉じる所まで全部ためす */
+    r4 = gbx_mbc_reset(io);
+    return r ? r : r2 ? r2 : r3 ? r3 : r4;
 }

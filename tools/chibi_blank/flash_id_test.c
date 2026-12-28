@@ -12,7 +12,7 @@ static int npass, nfail;
 static uint8_t rom[0x4000], q[0x1000];
 static uint32_t qn, addr, size, clk, reads, nw, unknown;
 static uint32_t wr[64][2];
-static int flash, swap, idmode, step, ram, deadAt, stay;
+static int flash, swap, idmode, step, ram, deadAt, liveAt, resets, stay;
 static uint8_t ID[4];
 
 static uint32_t be(const uint8_t *b) { return (uint32_t)b[0] << 24 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 8 | b[3]; }
@@ -39,9 +39,10 @@ static int f_write(void *c, const uint8_t *b, uint32_t n) {
         if (b[1] == 4) addr = be(b + 6); else if (b[1] == 2) size = be(b + 6);
     } else if (b[0] == GBX_CMD_DMG_CART_WRITE && n == 6) cart_write(be(b + 1), b[5]);
     else if (n == 1 && b[0] == GBX_CMD_DMG_CART_READ) {
-        if (deadAt && (int)++reads >= deadAt) return 0;
+        reads++;
+        if (deadAt && (int)reads >= deadAt && !(liveAt && (int)reads >= liveAt)) return 0;
         for (uint32_t i = 0; i < size; i++) q[qn++] = cart_read(addr++);
-    } else if (n == 1 && b[0] == GBX_CMD_DMG_MBC_RESET) q[qn++] = 1;
+    } else if (n == 1 && b[0] == GBX_CMD_DMG_MBC_RESET) { q[qn++] = 1; resets++; }
     else if (n != 1 || (b[0] != GBX_CMD_SET_MODE_DMG && b[0] != GBX_CMD_SET_VOLTAGE_5V)) unknown++;
     return 0;
 }
@@ -58,7 +59,7 @@ static const GbxIo io = { 0, f_write, f_read, f_now };
 static void cart(int fl, int sw, uint8_t dev) {
     for (uint32_t i = 0; i < sizeof rom; i++) rom[i] = (uint8_t)(i * 7 + 3);
     flash = fl; swap = sw; ID[0] = 1; ID[1] = 0x7E; ID[2] = dev; ID[3] = 0;
-    qn = nw = unknown = reads = 0; idmode = step = ram = deadAt = stay = 0;
+    qn = nw = unknown = reads = 0; idmode = step = ram = deadAt = liveAt = resets = stay = 0;
 }
 /* 消す（80・30・10）、書く（A0・25・29）命令と、決めた番地のほかへの書きこみが、1 つも無いこと */
 static int harmless(void) {
@@ -87,6 +88,9 @@ int main(void) {
     OK(!flash_id_read(&io, &f) && !f.restored);
     cart(1, 0, 0x1A); deadAt = 2;                           /* 名前を読む所で黙る → 必ず終わり、F0 も送ってある */
     OK(flash_id_read(&io, &f) != 0 && !idmode && f.kind == FLASH_ID_NONE && harmless());
+    OK(!ram && resets == 2);                                /* 失敗した時も、鍵を閉じて、MBC をもどしてある */
+    cart(1, 0, 0x1A); deadAt = 2; liveAt = 0; reads = 0;    /* 途中だけ黙って、そのあと答える → 失敗は失敗、でも元にもどったことは分かる */
+    { int hit = 0; for (int l = 3; l < 60 && !hit; l++) { cart(1, 0, 0x1A); deadAt = 2; liveAt = l; if (flash_id_read(&io, &f) && f.restored) hit = 1; if (idmode || ram || resets != 2) break; } OK(hit && f.kind == FLASH_ID_NONE && harmless()); }
     for (int v = 0; v < 256; v++) if (flash_swap01(flash_swap01((uint8_t)v)) != v) nfail++;
     OK(flash_swap01(0xAA) == 0xA9 && flash_swap01(0x55) == 0x56 && flash_swap01(0xF0) == 0xF0);
     printf("フラッシュの名前：%d 通り、%d だめ\n", npass, nfail);

@@ -24,9 +24,8 @@ static int ask_id(const GbxIo *io, int sw, uint8_t *raw) {
     return r ? r : r2;
 }
 
-int flash_id_read(const GbxIo *io, FlashId *o) {
+static int body(const GbxIo *io, FlashId *o) {
     int r;
-    uint8_t after[FLASH_ID_LEN];
     for (uint32_t i = 0; i < sizeof *o; i++) ((volatile uint8_t *)o)[i] = 0;
     gbx_stat_reset();                       /* 一度に読む大きさを決める。忘れると、読み終わらない */
     if ((r = gbx_mode_dmg(io))) return r;
@@ -41,9 +40,20 @@ int flash_id_read(const GbxIo *io, FlashId *o) {
                 ? FLASH_ID_W29GL032CB : FLASH_ID_OTHER;
         break;
     }
-    /* 0xAAA への書きこみは MBC5 の RAM の鍵にも届くので、閉じて終わる */
-    if ((r = gbx_cart_write(io, 0x0000, 0x00))) return r;
-    if ((r = gbx_rom_read(io, 0, after, FLASH_ID_LEN))) return r;
-    o->restored = same(after, o->before);
-    return gbx_mbc_reset(io);
+    return GBX_OK;
+}
+
+int flash_id_read(const GbxIo *io, FlashId *o) {
+    uint8_t after[FLASH_ID_LEN];
+    int r = body(io, o), a, b, c, d;
+    /* うまくいかなかった時も、もどす・RAM の鍵を閉じる・確かめる・MBC を初めにもどす、を全部ためす。
+     * 0xAAA への AA は、ゆるい作りの MBC5 だと RAM の鍵を一瞬開けることがあるので、必ず閉じる */
+    a = gbx_cart_write(io, 0x0000, 0xF0);
+    b = gbx_cart_write(io, 0x0000, 0x00);
+    c = gbx_rom_read(io, 0, after, FLASH_ID_LEN);
+    d = gbx_mbc_reset(io);
+    o->restored = !c && same(after, o->before);
+    if (!r) r = a ? a : b ? b : c ? c : d;
+    if (r) o->kind = FLASH_ID_NONE;
+    return r;
 }

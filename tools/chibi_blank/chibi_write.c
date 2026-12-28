@@ -155,6 +155,7 @@ void start(void) {
     cdj_str_init(&N, note, sizeof note);
     say("カートを消して書く道具（チビ用） 0.1.0");
     say("W29GL032CB の付いた、書いてよいカート（透明の殻）だけに使ってください。");
+    say("カートは 5V で動かします。チップの写真と導通で、5V でよいと確かめたカートだけにしてください。");
     show("\nMusashiGB を閉じて、チビに透明のカートを差してから、チビの COM の番号を入れてください（例：3）\nCOM");
     n = ask(w, 64);
     uint32_t c = 0;
@@ -181,6 +182,9 @@ void start(void) {
         say("この番号の機械は、チビ（GBxCart RW v1.3、L1）として答えませんでした。カートには何もしていません。");
         cdj_port_close(P); leave(1);
     }
+    say("チビを見つけました。カートは、まだ読んでいません。");
+    show("書いてよい透明のカートで、5V でよければ、Enter で始めます（まだ消しません）。やめる時は、何か文字を入れて Enter を押してください。\n");
+    if (ask(w, 64)) { say("やめました。カートには何もしていません。"); cdj_port_close(P); leave(1); }
     GetLocalTime(&T);
     if ((r = flash_id_read(&io, &f))) { io_bad(r); untouched(); finish(1); }
     if (f.kind != FLASH_ID_W29GL032CB || f.swapped || !f.restored) { say("フラッシュの名前が、W29GL032CB とぴったり合いません。"); untouched(); finish(1); }
