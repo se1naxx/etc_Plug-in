@@ -9,7 +9,7 @@
 #include "buddy_logic.h"
 #include "buddy_art.h"
 
-#define VERSION "0.2.1"
+#define VERSION "0.2.2"
 
 void *memset(void *d, int c, size_t n);
 void *memcpy(void *d, const void *s, size_t n);
@@ -119,7 +119,7 @@ static void button(HDC dc, int x, const WCHAR *name, int on) {
 static void draw_bar(HDC dc) {
     WCHAR s[64]; const WCHAR *m = s, *b = G.buttons == 3 ? L"A B" : G.buttons == TOOL_TURBO_A ? L"A" : L"B";
     if (G.link) m = TR(L"通信中はお休み", L"Resting: link play");
-    else if (G.owned) m = TR(L"ほかの道具が連射中", L"Used by another tool");
+    else if (G.owned) m = TR(L"ほかの仲間が連射中", L"Used by another pal");
     else if (!G.buttons) m = TR(L"お休み中", L"Resting");
     else wsprintfW(s, G.held ? TR(L"%s 連射中：%d 回", L"%s firing: %d/s") : TR(L"%s の連射：%d 回", L"%s rapid: %d/s"), b, G.rate);
     text(dc, m, 12, 0, HIDE_X - 14, BAR_H, G.mid, 0x222222, 0x24);
@@ -154,7 +154,7 @@ static void draw(HDC dc) {
 
     const WCHAR *m = s;
     if (G.link) m = TR(L"通信プレイ中は使えません。\n終わったら、また遊べます。", L"Not during link play.\nBuddy is back when it ends.");
-    else if (G.owned) m = TR(L"ほかの道具が連射を使っています。", L"Another tool has rapid fire.");
+    else if (G.owned) m = TR(L"ほかの仲間が連射を使っています。", L"Another pal has rapid fire.");
     else if (!G.buttons) m = TR(L"バディはお休み中です。\n連射にするボタンを選んでください。", L"Buddy is resting.\nChoose a button for rapid fire.");
     else if (G.held) wsprintfW(s, TR(L"連射中：1秒に %d 回", L"Rapid fire: %d a second"), G.rate);
     else {

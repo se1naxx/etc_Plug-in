@@ -9,7 +9,7 @@
 #include "rosie_logic.h"
 #include "rosie_art.h"
 
-#define VERSION "0.4.0"
+#define VERSION "0.4.1"
 
 void *memset(void *d, int c, size_t n);
 void *memcpy(void *d, const void *s, size_t n);
@@ -85,7 +85,7 @@ static void see(HWND hw) {                  /* 50 ミリ秒ごとに、本体の
     int32_t r = G.h->ear_guard_state(&e);
     int was = G.owned;
     if (r == TOOL_EAR_E_OWNED) { G.owned = 1; e.before = -960; e.down = 0; }
-    else if (was) apply();                  /* ほかの道具が放したので、もう一度頼む */
+    else if (was) apply();                  /* ほかの仲間が放したので、もう一度頼む */
     if (now - G.slot >= 100) { G.slot = now; G.at = (G.at + 1) % RECENT; G.recent[G.at] = -960; }
     if (r == TOOL_OK && e.before > G.recent[G.at]) G.recent[G.at] = e.before;
     int level = e.before > G.level - 20 ? e.before : G.level - 20;      /* 針は、上がる時は早く、下がる時はゆっくり */
@@ -117,7 +117,7 @@ static void hide_button(HDC dc) {
 }
 static void draw_bar(HDC dc) {
     WCHAR s[64]; const WCHAR *m = s;
-    if (G.owned) m = TR(L"ほかの道具が見はり中", L"Another tool guards");
+    if (G.owned) m = TR(L"ほかの仲間が見はり中", L"Another pal guards");
     else if (!G.on) m = TR(L"お休み中（音はそのまま）", L"Resting (sound as it is)");
     else if (G.down) wsprintfW(s, TR(L"%d dB 下げています", L"Turned down %d dB"), round_db(G.down) ? round_db(G.down) : 1);
     else wsprintfW(s, TR(L"見はり中：線 %d dB", L"On guard: %d dB"), G.line);
@@ -157,7 +157,7 @@ static void draw(HDC dc) {
          14, ON_Y, CW - 28, ON_H, G.mid, G.on ? 0xFFFFFF : 0x222222, 0x25);
 
     const WCHAR *m = s;
-    if (G.owned) m = TR(L"ほかの道具が、音を見はっています。", L"Another tool is watching the sound.");
+    if (G.owned) m = TR(L"ほかの仲間が、音を見はっています。", L"Another pal is watching the sound.");
     else if (G.quiet) m = TR(L"ゲームの音が鳴っている時に押してください。", L"Press it while the game makes sound.");
     else if (!G.on) m = TR(L"ロージーはお休み中です。\n音は、そのまま出ています。", L"Rosie is resting.\nThe sound is as it is.");
     else if (G.down) wsprintfW(s, TR(L"いま %d dB 下げています。", L"Turned down by %d dB."), round_db(G.down) ? round_db(G.down) : 1);
