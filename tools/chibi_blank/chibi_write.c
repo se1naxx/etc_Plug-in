@@ -3,7 +3,7 @@
  * etc_Plug-in: MusashiGB の公式プラグイン集 / official plugins for MusashiGB */
 /* chibi_write.c — W29GL032CB の付いたカートを、消して書く道具（Windows の黒い窓で動く）
  *
- * 名前（ID）が合う → 今の中身が控えと同じ → 書く物を見せて聞く（Enter だけなら、やめる）→ 消す → 書く → 4MB 全部を読んでくらべる。
+ * 名前（ID）が合う → 今の中身を 2 回読んで、控えをファイルに残す（書くと答えた時）→ 書く物を見せて聞く（Enter だけなら、やめる）→ 消す → 書く → 4MB 全部を読んでくらべる。
  * どれか 1 つでも合わなければ、カートの中身を変える前に止まる。 */
 #include "flash_write.h"
 #include <stddef.h>
@@ -157,12 +157,12 @@ static void untouched(void) { say("ここで止めます。カートの中身は
 
 void start(void);
 void start(void) {
-    char name[16], b[300], err[160]; CdjStr s; uint16_t w[64]; uint32_t n, len, first, i; int r;
-    GbxIo io; GbxInfo inf; static FlashId f; FwGame g;
+    char name[16], b[300], err[160]; CdjStr s; uint16_t w[64]; uint32_t n, len, i; int r;
+    GbxIo io; GbxInfo inf; static FlashId f; FwGame g; char old[17];
     hOut = GetStdHandle((DWORD)-11); hIn = GetStdHandle((DWORD)-10);
     QueryPerformanceFrequency(&qpf);
     cdj_str_init(&N, note, sizeof note);
-    say("カートを消して書く道具（チビ用） 0.1.2");
+    say("カートを消して書く道具（チビ用） 0.2.0");
     say("W29GL032CB の付いた、書いてよいカート（透明の殻）だけに使ってください。");
     say("カートは 5V で動かします。チップの写真と導通で、5V でよいと確かめたカートだけにしてください。");
     show("\nMusashiGB を閉じて、チビに透明のカートを差してから、チビの COM の番号を入れてください（例：3）\nCOM");
@@ -171,12 +171,10 @@ void start(void) {
     if (!n || n > 3) c = 0; else for (i = 0; i < n; i++) { if (w[i] < '0' || w[i] > '9') { c = 0; break; } c = c * 10 + (w[i] - '0'); }
     if (!c) { say("番号だけを入れてください。何もしていません。"); leave(1); }
 
-    show("\n1 つ目：このカートの控え（blank_…_1.bin）を選んでください。\n");
-    if (load(L"このカートの控え（blank_…_1.bin）を選ぶ", backup) != BLANK_SIZE) { say("4MB の控えを選べませんでした。カートには何もしていません。"); leave(1); }
-    show("2 つ目：書くゲーム（.gb）を選んでください。\n");
+    show("\n書くゲーム（.gb）を選んでください。\n");
     len = load(L"書くゲーム（.gb）を選ぶ", game);
     if (!len) { say("書くゲームを選べませんでした。カートには何もしていません。"); leave(1); }
-    fw_game_look(game, len, backup, &g);
+    fw_game_look(game, len, game, &g);
     if (g.why) {
         say(g.why == FW_GAME_SIZE ? "ゲームの大きさが、ヘッダーの表示と合いません。" : g.why == FW_GAME_HEADER ? "ゲームのヘッダーのチェックサムが合いません。"
             : g.why == FW_GAME_MAPPER ? "このゲームのマッパーは、このカート（MBC5）と合いません。" : "このゲームのセーブは、このカート（32KB）と合いません。");
@@ -207,28 +205,38 @@ void start(void) {
     }
     say("フラッシュ：W29GL032CB。ぴったり合いました。");
 
-    what = "今の中身を読んでいます";
+    /* 今の中身を 2 回読む。2 回が全部同じ時だけ、それを控えにする */
+    uint32_t first;
+    what = "今の中身を読んでいます（1 回目）";
     gbx_stat_reset();
     if ((r = blank_read(&io, now, 0, rtick))) { show("\n"); io_bad(r); untouched(); finish(1); }
     show("\n");
-    if (g.logoBlank) for (i = 0x104; i < 0x134; i++) game[i] = backup[i];
-    fw_make_want(want, game, len);
-    r = fw_compare_now(now, backup, want);
-    if (r == FW_NOW_OTHER) {
-        n = blank_diff(now, backup, BLANK_SIZE, &first);
+    what = "今の中身を読んでいます（2 回目）";
+    if ((r = blank_read(&io, backup, 1, rtick))) { show("\n"); io_bad(r); untouched(); finish(1); }
+    show("\n");
+    n = blank_diff(now, backup, BLANK_SIZE, &first);
+    if (n) {
         cdj_str_init(&s, b, sizeof b);
-        cdj_str_s(&s, "今の中身と控えが、"); cdj_str_u(&s, n); cdj_str_s(&s, " バイト違います。最初に違う所は 0x"); hex(&s, first, 6); cdj_str_s(&s, " です。"); say(b);
-        say("控えのない中身は消せません。もう一度、chibi_blank で控えを取ってください。");
+        cdj_str_s(&s, "1 回目と 2 回目が、"); cdj_str_u(&s, n); cdj_str_s(&s, " バイト違います。カートを抜いて、差しなおしてください。"); say(b);
         untouched(); finish(1);
     }
-    say(r == FW_NOW_SAME ? "控え：今の中身と、全部同じです。" : "控え：前の回が途中で止まった跡があります。続きから仕上げられます。");
-
+    say("今の中身：2 回読んで、全部同じでした。");
+    fw_game_look(game, len, now, &g);
+    int none = 1;                                   /* 今のカートに、写せるロゴがあるか */
+    for (i = 0x104; i < 0x134; i++) if (now[i] != 0x00 && now[i] != 0xFF) none = 0;
+    if (g.logoBlank && !none) for (i = 0x104; i < 0x134; i++) game[i] = now[i];
+    fw_make_want(want, game, len);
     uint32_t ne = fw_plan(now, want, er, wt);
     say("");
+    for (i = 0; i < 16 && now[0x134 + i] >= 0x20 && now[0x134 + i] < 0x7F; i++) old[i] = (char)now[0x134 + i];
+    old[i] = 0;
     cdj_str_init(&s, b, sizeof b);
-    cdj_str_s(&s, "書くゲーム："); cdj_str_s(&s, g.title); cdj_str_s(&s, "（"); cdj_str_u(&s, len / 1024); cdj_str_s(&s, "KB、マッパー "); hex(&s, g.type, 2);
+    cdj_str_s(&s, "今入っている物："); cdj_str_s(&s, old[0] ? old : "（題名なし）"); cdj_str_s(&s, "、CRC32 "); hex(&s, blank_crc32(now, BLANK_SIZE), 8); say(b);
+    cdj_str_init(&s, b, sizeof b);
+    cdj_str_s(&s, "書くゲーム："); cdj_str_s(&s, g.title[0] ? g.title : "（題名なし）"); cdj_str_s(&s, "（"); cdj_str_u(&s, len / 1024); cdj_str_s(&s, "KB、マッパー "); hex(&s, g.type, 2);
     cdj_str_s(&s, "、セーブ "); cdj_str_s(&s, g.ramCode == 0 ? "なし" : g.ramCode == 3 ? "32KB" : "8KB 以下"); cdj_str_s(&s, "）"); say(b);
-    if (g.logoBlank) say("ロゴ：このゲームには入っていないので、このカートに元から入っている分を写します。");
+    if (g.logoBlank && none) say("ロゴ：このゲームにも、今のカートにも入っていません。本物のゲームボーイでは起動しません。");
+    else if (g.logoBlank) say("ロゴ：このゲームには入っていないので、今のカートに入っている分を写します。");
     else if (!g.logoSame) say("ロゴ：カートの物と違います。本物のゲームボーイでは、起動しないかもしれません。");
     cdj_str_init(&s, b, sizeof b);
     cdj_str_s(&s, "消す区画："); cdj_str_u(&s, ne); cdj_str_s(&s, " / 71。前の中身は、全部消えます。"); say(b);
@@ -236,6 +244,8 @@ void start(void) {
     show("\n消して書きますか？\n　やめる時：何も入れずに Enter\n　書く時　：kaku と入れて Enter\n> ");
     n = ask(w, 64);
     if (n != 4 || (w[0] | 32) != 'k' || (w[1] | 32) != 'a' || (w[2] | 32) != 'k' || (w[3] | 32) != 'u') { say("やめました。"); untouched(); finish(1); }
+    if (!save(&T, "_1.bin", now, BLANK_SIZE)) { say("今の中身の控えを、ファイルに残せませんでした。書きこめる場所（デスクトップなど）に置いてください。"); untouched(); finish(1); }
+    say("控え：今の中身を blank_（日付）_1.bin に残しました。");
     say("書くと決めました。終わるまで、カートと USB を抜かないでください。");
 
     uint64_t t0 = cdj_port_now_ms(P);
@@ -258,12 +268,7 @@ void start(void) {
     if (n) {
         cdj_str_s(&s, "結果：できあがりの形と、"); cdj_str_u(&s, n); cdj_str_s(&s, " バイト違います。最初に違う所は 0x"); hex(&s, first, 6); cdj_str_s(&s, " です。"); say(b);
         say("この結果をレコに見せてください。");
-    } else {
-        say("結果：4MB 全部を読んで、できあがりの形とぴったり同じでした。書けました。");
-        /* 今読んだ 4MB が、そのまま次に書く時の控えになる */
-        say(save(&T, "_1.bin", now, BLANK_SIZE) ? "次の控え：blank_（日付）_1.bin を残しました。次に書く時は、これを 1 つ目に選んでください。"
-                                              : "次の控えを残せませんでした。次に書く前に、chibi_blank で控えを取ってください。");
-    }
+    } else say("結果：4MB 全部を読んで、できあがりの形とぴったり同じでした。書けました。");
     cdj_str_init(&s, b, sizeof b);
     cdj_str_s(&s, "消して書いた時間 "); cdj_str_u(&s, sec); cdj_str_s(&s, " 秒、書きなおし "); cdj_str_u(&s, fw_again); cdj_str_s(&s, " バイト、CRC32 "); hex(&s, blank_crc32(now, BLANK_SIZE), 8); say(b);
     finish(n ? 1 : 0);
