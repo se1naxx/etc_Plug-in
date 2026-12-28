@@ -5,7 +5,7 @@
 A plugin that turns the A and B buttons into rapid fire while you hold them.
 Buddy is an original beagle drawn for this plugin. **He wags his tail as many times as the button is pressed.**
 
-> In development (0.2.1). Rapid fire was checked on Windows with 0.1.0; hiding and remembering were not yet.
+> In development (0.2.1). Rapid fire, hiding and remembering were checked on Windows.
 
 ## How to use
 
