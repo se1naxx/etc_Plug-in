@@ -100,6 +100,15 @@ static int save(const SYSTEMTIME *t, const char *tail, const void *data, uint32_
     return CloseHandle(f) && ok;
 }
 
+static void row(const char *what, const uint8_t *v) {
+    char b[300]; CdjStr s;
+    static const uint8_t at[4] = { 0x00, 0x02, 0x1C, 0x1E };
+    cdj_str_init(&s, b, sizeof b);
+    cdj_str_s(&s, what);
+    for (int i = 0; i < 4; i++) { cdj_str_s(&s, " "); hex(&s, v[at[i]], 2); }
+    say(b);
+}
+
 static uint8_t backup[BLANK_SIZE], game[BLANK_SIZE], now[BLANK_SIZE], want[BLANK_SIZE];
 static uint8_t er[FW_SECTORS], wt[FW_SECTORS];
 static const char *what;
@@ -153,7 +162,7 @@ void start(void) {
     hOut = GetStdHandle((DWORD)-11); hIn = GetStdHandle((DWORD)-10);
     QueryPerformanceFrequency(&qpf);
     cdj_str_init(&N, note, sizeof note);
-    say("カートを消して書く道具（チビ用） 0.1.1");
+    say("カートを消して書く道具（チビ用） 0.1.2");
     say("W29GL032CB の付いた、書いてよいカート（透明の殻）だけに使ってください。");
     say("カートは 5V で動かします。チップの写真と導通で、5V でよいと確かめたカートだけにしてください。");
     show("\nMusashiGB を閉じて、チビに透明のカートを差してから、チビの COM の番号を入れてください（例：3）\nCOM");
@@ -187,7 +196,15 @@ void start(void) {
     if (ask(w, 64)) { say("やめました。カートには何もしていません。"); cdj_port_close(P); leave(1); }
     GetLocalTime(&T);
     if ((r = flash_id_read(&io, &f))) { io_bad(r); untouched(); finish(1); }
-    if (f.kind != FLASH_ID_W29GL032CB || f.swapped || !f.restored) { say("フラッシュの名前が、W29GL032CB とぴったり合いません。"); untouched(); finish(1); }
+    if (f.kind != FLASH_ID_W29GL032CB || f.swapped || !f.restored) {
+        say("フラッシュの名前が、W29GL032CB とぴったり合いません（合う形は 01 7E 1A 00）。");
+        row("聞く前　　　　：", f.before);
+        row("聞いた時　　　：", f.raw[0]);
+        if (f.kind == FLASH_ID_NONE || f.swapped) row("入れ替えて聞いた時：", f.raw[1]);
+        say(f.restored ? "もどり：聞く前と同じ中身が見えています。" : "もどり：聞く前と違う中身が見えています。");
+        say("差しこみが浅いと、こうなることがあります。カートを抜いて、まっすぐ差しなおして、もう一度ためしてください。");
+        untouched(); finish(1);
+    }
     say("フラッシュ：W29GL032CB。ぴったり合いました。");
 
     what = "今の中身を読んでいます";
