@@ -153,7 +153,7 @@ void start(void) {
     hOut = GetStdHandle((DWORD)-11); hIn = GetStdHandle((DWORD)-10);
     QueryPerformanceFrequency(&qpf);
     cdj_str_init(&N, note, sizeof note);
-    say("カートを消して書く道具（チビ用） 0.1.0");
+    say("カートを消して書く道具（チビ用） 0.1.1");
     say("W29GL032CB の付いた、書いてよいカート（透明の殻）だけに使ってください。");
     say("カートは 5V で動かします。チップの写真と導通で、5V でよいと確かめたカートだけにしてください。");
     show("\nMusashiGB を閉じて、チビに透明のカートを差してから、チビの COM の番号を入れてください（例：3）\nCOM");
@@ -241,7 +241,12 @@ void start(void) {
     if (n) {
         cdj_str_s(&s, "結果：できあがりの形と、"); cdj_str_u(&s, n); cdj_str_s(&s, " バイト違います。最初に違う所は 0x"); hex(&s, first, 6); cdj_str_s(&s, " です。"); say(b);
         say("この結果をレコに見せてください。");
-    } else say("結果：4MB 全部を読んで、できあがりの形とぴったり同じでした。書けました。");
+    } else {
+        say("結果：4MB 全部を読んで、できあがりの形とぴったり同じでした。書けました。");
+        /* 今読んだ 4MB が、そのまま次に書く時の控えになる */
+        say(save(&T, "_1.bin", now, BLANK_SIZE) ? "次の控え：blank_（日付）_1.bin を残しました。次に書く時は、これを 1 つ目に選んでください。"
+                                              : "次の控えを残せませんでした。次に書く前に、chibi_blank で控えを取ってください。");
+    }
     cdj_str_init(&s, b, sizeof b);
     cdj_str_s(&s, "消して書いた時間 "); cdj_str_u(&s, sec); cdj_str_s(&s, " 秒、書きなおし "); cdj_str_u(&s, fw_again); cdj_str_s(&s, " バイト、CRC32 "); hex(&s, blank_crc32(now, BLANK_SIZE), 8); say(b);
     finish(n ? 1 : 0);
