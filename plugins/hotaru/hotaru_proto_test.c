@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include "hotaru_proto.h"
 #include "hotaru_pinball.h"
+#include "hotaru_gift.h"
 #include "hotaru_games.h"
 static int fails, checks;
 #define OK(c) do { checks++; if (!(c)) { fails++; printf("NG %d: %s\n", __LINE__, #c); } } while (0)
@@ -105,6 +106,7 @@ int main(void) {
     OK(say("H,HOTARU,MUSASHI-IR,0.4.0,1") == HT_HELLO && say("V,SEND,1") == HT_CAP && h.canSend == 1);
     OK(say("K,144") == HT_ACK && h.ack == 144 && say("E,3") == HT_SENT && h.sent == HS_BROKEN && say("V,SEND,2") == HT_NONE);
     /* ---- ピンボールの点 ---- */
+    OK(say("V,GIFT,1") == HT_CAP && h.canGift == 1 && say("V,GIFT,2") == HT_NONE);
     OK(say("V,PINBALL,1") == HT_CAP && h.canTrade == 1 && say("V,PINBALL,2") == HT_NONE);
     uint8_t pin[PIN_SIZE] = { 0x5A, 130 };
     static const uint8_t row[13] = { 0x15, 0x67, 0x71, 0x24, 0, 0, 0x1B, 0x0E, 0x0C, 1, 2, 3, 4 };
@@ -147,6 +149,14 @@ int main(void) {
     memcpy(hd + 0x34, "POKEPINBALLVPHJ", 15); OK(pin_is_game(hd) && hotaru_game(hd, 0, nm) == GK_PINBALL && same(nm, u"ポケモンピンボール"));
     memcpy(hd + 0x34, "POKEPINBALLVPHE", 15); OK(!pin_is_game(hd) && hotaru_game(hd, 0, nm) == GK_NONE);
     memset(hd + 0x34, 0, 16); memcpy(hd + 0x34, "SOME GAME ", 10); hd[0x47] = 0xFF; OK(hotaru_game(hd, 1, nm) == GK_MAIL && same(nm, u"SOME GAME"));
+    memcpy(hd + 0x34, "PM_CRYSTAL\0BXTJ", 15); OK(gift_is_game(hd) && hotaru_game(hd, 0, nm) == GK_GIFT);
+    memcpy(hd + 0x34, "PM_CRYSTAL\0BYTE", 15); OK(!gift_is_game(hd) && hotaru_game(hd, 0, nm) == GK_LATER);
+    { uint8_t g[GIFT_SIZE]; for (int k = 0; k < GIFT_SIZE; k++) g[k] = (uint8_t)(k < GIFT_A ? k : k - GIFT_A); g[0] = 9;
+      OK(gift_ok(g)); g[GIFT_A + 3] ^= 1; OK(!gift_ok(g));
+      HotaruPost o; char l[HOTARU_OUT]; hotaru_gift_begin(&o, g, GIFT_SIZE);
+      for (int k = 0; k < 160; k += 16) { OK(hotaru_post_next(&o, 1, l) > 0 && l[1] == 'T'); hotaru_post_ack(&o, k); }
+      OK(hotaru_post_next(&o, 1, l) > 0 && l[1] == 'O' && o.state == HP_START);
+      hotaru_post_ack(&o, 202); OK(o.state == HP_START); hotaru_post_ack(&o, 203); OK(o.state == HP_RUN); }
     memcpy(hd + 0x34, "POKEMON CARD GB", 15); OK(hotaru_game(hd, 1, nm) == GK_LATER && same(nm, u"Pokemon Card GB"));
     memset(hd + 0x34, 0, 16); memcpy(hd + 0x34, "C-ALIEN", 7); OK(hotaru_game(hd, 0, nm) == GK_REMOTE && same(nm, u"ちっちゃいエイリアン"));
     printf("hotaru_proto_test: %d checks, %d NG\n", checks, fails);

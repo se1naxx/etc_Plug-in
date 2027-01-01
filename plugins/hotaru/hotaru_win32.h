@@ -159,6 +159,7 @@ IMP BOOL WINAPI SetCommTimeouts(HANDLE, COMMTIMEOUTS *);
 #define SS_NOPREFIX 0x80u     /* 名前の「&」を、そのまま出す */
 #define MB_ICONERROR 0x10u
 #define MB_YESNO_ASK 0x24u     /* YESNO | ICONQUESTION */
+#define MB_DEFBUTTON2 0x100u   /* 「いいえ」が先に選ばれている */
 #define IDYES 6
 #define EM_SETSEL 0x00B1
 #define EN_CHANGE 0x0300

@@ -134,6 +134,7 @@ static int on_line(Hotaru *h) {
     case 'V':
         if (take(&p, ",REMOTE,1")) { if (*p) return HT_NONE; h->canBurst = 1; return HT_CAP; }
         if (take(&p, ",PINBALL,1")) { if (*p) return HT_NONE; h->canTrade = 1; return HT_CAP; }
+        if (take(&p, ",GIFT,1")) { if (*p) return HT_NONE; h->canGift = 1; return HT_CAP; }
         if (!take(&p, ",SEND,1") || *p) return HT_NONE;
         h->canSend = 1;
         return HT_CAP;
@@ -233,6 +234,7 @@ int hotaru_encode(const uint16_t *title, const uint16_t *body, uint8_t *mail, ui
 #define ACK_START 200
 #define ACK_STOP  201
 #define ACK_TRADE 202
+#define ACK_GIFT  203
 #define POST_WAIT_MS 500u      /* [仮] 返事を待つ長さ。Uno が光を見ている 0.2 秒は、返事ができない */
 #define POST_TRIES   12        /* [仮] */
 
@@ -246,6 +248,8 @@ void hotaru_trade_begin(HotaruPost *p, const uint8_t *data, int n) {
     for (int i = 0; i < HOTARU_MAIL; i++) p->mail[i] = i < n ? data[i] : 0;
 }
 
+void hotaru_gift_begin(HotaruPost *p, const uint8_t *data, int n) { hotaru_trade_begin(p, data, n); p->go = 'O'; }
+
 void hotaru_post_stop(HotaruPost *p) {
     if (p->state == HP_IDLE) return;
     p->state = HP_STOP; p->tries = 0; p->due = 0;
@@ -257,7 +261,7 @@ void hotaru_post_ack(HotaruPost *p, int v) {
     if (p->state == HP_LOAD && v == p->at) {
         p->at += 16;
         if (p->at >= HOTARU_MAIL) p->state = HP_START;
-    } else if (p->state == HP_START && v == (p->go == 'P' ? ACK_TRADE : ACK_START)) p->state = HP_RUN;
+    } else if (p->state == HP_START && v == (p->go == 'P' ? ACK_TRADE : p->go == 'O' ? ACK_GIFT : ACK_START)) p->state = HP_RUN;
     else if (p->state == HP_STOP && v == ACK_STOP) p->state = HP_IDLE;
     else return;
     p->tries = 0; p->due = 0;

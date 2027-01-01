@@ -15,7 +15,7 @@ Other emulators already link two emulated games by infrared. When we searched on
 **The schematic and the Arduino code are all public. Feel free to use them!**
 [MusashiIR](https://github.com/se1naxx/MusashiIR) has the parts list, the wiring diagram, `Hachi.ino` and notes on the infrared protocols. It is under the MIT License, so you are welcome to use it in your own programs and emulators.
 
-> This is a development version (0.8.2). To talk to a real Game Boy, you need to build a small circuit yourself.
+> This is a development version (0.9.0). To talk to a real Game Boy, you need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
 ![The Hotaru window](images/window_en.png)
@@ -134,6 +134,22 @@ If Hotaru says that our answer does not reach the game or that light was lost, m
 To stop, press Stop in Hotaru or Esc in MusashiGB. The scores in MusashiGB stay as they were.
 
 **Scores or names that the game cannot make are not passed on, either to MusashiGB or to the real console (since 0.8.2).** The game accepts and saves such scores as they are, and hands them to the next player.
+
+### Carry Mystery Gifts of Pokemon Crystal (since 0.9.0, not yet tested with a real console)
+
+A Mystery Gift between a real cartridge and the game in MusashiGB. **Hotaru only carries it.**
+The two games decide what arrives. Hotaru has no way to make, choose, change or keep a gift.
+Rules such as "once a day with the same person" are kept by the games themselves. Hachi only answers, so two Hachis never start a talk.
+
+1. First make ふしぎな おくりもの (Mystery Gift) appear in the title menu of both games (talk to the girl on the 5th floor of the Goldenrod department store, in color)
+2. **Back up the save of the real cartridge** (unplug the dumper from the PC when done)
+3. Open the ふしぎな おくりもの screen in MusashiGB and on the real console
+4. Press **Carry the gifts** in Hotaru, then press A in MusashiGB. The game pauses and waits (up to 3 minutes)
+5. Point the real console's infrared window at Hachi and press A on it
+6. When the real game says おくられた！, answer Yes in Hotaru. The gift is delivered to the game in MusashiGB too
+
+If the real game does not say おくられた！, answer No. The game in MusashiGB stays as it was.
+Japanese version of Crystal only.
 
 ### The Game list (since 0.6.0)
 

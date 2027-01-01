@@ -36,6 +36,7 @@ typedef struct {
     int      sent;             /* 送った結果（HS_*） */
     /* ピンボールの点のこうかん（ハチ 0.6.0 から） */
     int      canTrade;         /* 1 = このハチは、点をこうかんできる */
+    int      canGift;          /* 1 = このハチは、ふしぎなおくりものを運べる（0.8.0 から） */
     int      traded;           /* 結果（HQ_*） */
     int      way;              /* ハチが使う光の長さの番号（@U = 次に試す、@W = うまくいった）。-1 = まだない */
     /* リモコンの光（ハチ 0.7.0 から） */
@@ -71,11 +72,12 @@ typedef struct {
     int      state, at, tries;
     uint64_t due;              /* 次に送りなおす時刻(ms)。0 = いますぐ */
     uint8_t  mail[HOTARU_MAIL];
-    char     go;               /* 始める行。'S' = 手紙を送る、'P' = 点をこうかんする */
+    char     go;               /* 始める行。'S' = 手紙を送る、'P' = 点をこうかんする、'O' = おくりものを運ぶ */
 } HotaruPost;
 void hotaru_post_begin(HotaruPost *p, const uint8_t *mail);
 /* data の n 文字（153 まで）を預けて、点のこうかんを始めさせる */
 void hotaru_trade_begin(HotaruPost *p, const uint8_t *data, int n);
+void hotaru_gift_begin(HotaruPost *p, const uint8_t *data, int n);
 void hotaru_post_stop(HotaruPost *p);
 /* Uno がいま聞いている（@M のすぐ後）。「やめる」を、待たずに送る */
 void hotaru_post_listening(HotaruPost *p);
