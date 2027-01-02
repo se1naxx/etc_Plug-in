@@ -36,7 +36,8 @@ void hotaru_init(Hotaru *h) {
 
 void hotaru_clear(Hotaru *h) {
     for (int i = 0; i < HOTARU_MAIL; i++) h->mail[i] = h->have[i] = 0;
-    h->complete = 0; h->count = 0; h->way = -1;
+    for (int i = 0; i < HOTARU_FILE; i++) h->file[i] = h->fileHave[i] = 0;
+    h->complete = 0; h->count = 0; h->way = -1; h->fileComplete = 0;
 }
 
 int hotaru_have(const Hotaru *h, int n) {
@@ -121,19 +122,23 @@ static int on_line(Hotaru *h) {
         if (*p) return HT_NONE;
         hotaru_clear(h);
         return HT_GO;
-    case 'D': {
+    case 'D': case 'F': {
+        uint8_t *to = kind == 'F' ? h->file : h->mail, *have = kind == 'F' ? h->fileHave : h->have;
+        int top = kind == 'F' ? HOTARU_FILE : HOTARU_MAIL;
         int at = num(&p);
         if (at < 0 || *p++ != ',') return HT_NONE;
         for (int i = at; *p; i++, p += 2) {
             int hi = hexv(p[0]), lo = hi < 0 ? -1 : hexv(p[1]);
-            if (lo < 0 || i >= HOTARU_MAIL) return HT_NONE;
-            h->mail[i] = (uint8_t)(hi << 4 | lo); h->have[i] = 1;
+            if (lo < 0 || i >= top) return HT_NONE;
+            to[i] = (uint8_t)(hi << 4 | lo); have[i] = 1;
         }
         return HT_DATA;
     }
     case 'V':
         if (take(&p, ",REMOTE,1")) { if (*p) return HT_NONE; h->canBurst = 1; return HT_CAP; }
+        if (take(&p, ",FILE,1")) { if (*p) return HT_NONE; h->canFile = 1; return HT_CAP; }
         if (take(&p, ",PINBALL,1")) { if (*p) return HT_NONE; h->canTrade = 1; return HT_CAP; }
+        if (take(&p, ",GIFT,1")) { if (*p) return HT_NONE; h->canGift = 1; return HT_CAP; }
         if (!take(&p, ",SEND,1") || *p) return HT_NONE;
         h->canSend = 1;
         return HT_CAP;
@@ -145,6 +150,14 @@ static int on_line(Hotaru *h) {
         if (kind == 'Q') { h->traded = v; return HT_TRADED; }
         h->sent = v;
         return HT_SENT;
+    }
+    case 'N': {
+        int r = num(&p), s = num(&p), f = num(&p), all = 1;
+        if (r < 0 || s < 0 || f < 0 || *p) return HT_NONE;
+        for (int i = 0; i < HOTARU_FILE; i++) all &= h->fileHave[i];
+        h->fileResult = r; h->steps = s; h->fixed = f;
+        h->fileComplete = r == 0 && all;
+        return HT_FILE;
     }
     case 'R': {
         int r = num(&p), s = num(&p), f = num(&p), c = num(&p);
@@ -233,6 +246,7 @@ int hotaru_encode(const uint16_t *title, const uint16_t *body, uint8_t *mail, ui
 #define ACK_START 200
 #define ACK_STOP  201
 #define ACK_TRADE 202
+#define ACK_GIFT  203
 #define POST_WAIT_MS 500u      /* [仮] 返事を待つ長さ。Uno が光を見ている 0.2 秒は、返事ができない */
 #define POST_TRIES   12        /* [仮] */
 
@@ -246,6 +260,8 @@ void hotaru_trade_begin(HotaruPost *p, const uint8_t *data, int n) {
     for (int i = 0; i < HOTARU_MAIL; i++) p->mail[i] = i < n ? data[i] : 0;
 }
 
+void hotaru_gift_begin(HotaruPost *p, const uint8_t *data, int n) { hotaru_trade_begin(p, data, n); p->go = 'O'; }
+
 void hotaru_post_stop(HotaruPost *p) {
     if (p->state == HP_IDLE) return;
     p->state = HP_STOP; p->tries = 0; p->due = 0;
@@ -257,7 +273,7 @@ void hotaru_post_ack(HotaruPost *p, int v) {
     if (p->state == HP_LOAD && v == p->at) {
         p->at += 16;
         if (p->at >= HOTARU_MAIL) p->state = HP_START;
-    } else if (p->state == HP_START && v == (p->go == 'P' ? ACK_TRADE : ACK_START)) p->state = HP_RUN;
+    } else if (p->state == HP_START && v == (p->go == 'P' ? ACK_TRADE : p->go == 'O' ? ACK_GIFT : ACK_START)) p->state = HP_RUN;
     else if (p->state == HP_STOP && v == ACK_STOP) p->state = HP_IDLE;
     else return;
     p->tries = 0; p->due = 0;

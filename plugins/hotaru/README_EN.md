@@ -15,7 +15,7 @@ Other emulators already link two emulated games by infrared. When we searched on
 **The schematic and the Arduino code are all public. Feel free to use them!**
 [MusashiIR](https://github.com/se1naxx/MusashiIR) has the parts list, the wiring diagram, `Hachi.ino` and notes on the infrared protocols. It is under the MIT License, so you are welcome to use it in your own programs and emulators.
 
-> This is a development version (0.8.2). To talk to a real Game Boy, you need to build a small circuit yourself.
+> This is a development version (0.9.0). To talk to a real Game Boy, you need to build a small circuit yourself.
 > No ROMs are included. All rights to the games belong to their respective owners.
 
 ![The Hotaru window](images/window_en.png)
@@ -135,6 +135,22 @@ To stop, press Stop in Hotaru or Esc in MusashiGB. The scores in MusashiGB stay 
 
 **Scores or names that the game cannot make are not passed on, either to MusashiGB or to the real console (since 0.8.2).** The game accepts and saves such scores as they are, and hands them to the next player.
 
+### Carry Mystery Gifts of Pokemon Crystal (since 0.9.0, not yet tested with a real console)
+
+A Mystery Gift between a real cartridge and the game in MusashiGB. **Hotaru only carries it.**
+The two games decide what arrives. Hotaru has no way to make, choose, change or keep a gift.
+Rules such as "once a day with the same person" are kept by the games themselves. Hachi only answers, so two Hachis never start a talk.
+
+1. First make ふしぎな おくりもの (Mystery Gift) appear in the title menu of both games (talk to the girl on the 5th floor of the Goldenrod department store, in color)
+2. **Back up the save of the real cartridge** (unplug the dumper from the PC when done)
+3. Open the ふしぎな おくりもの screen in MusashiGB and on the real console
+4. Press **Carry the gifts** in Hotaru, then press A in MusashiGB. The game pauses and waits (up to 3 minutes)
+5. Point the real console's infrared window at Hachi and press A on it
+6. When the real game says おくられた！, answer Yes in Hotaru. The gift is delivered to the game in MusashiGB too
+
+If the real game does not say おくられた！, answer No. The game in MusashiGB stays as it was.
+Japanese version of Crystal only.
+
 ### The Game list (since 0.6.0)
 
 Only the infrared games from your MusashiGB list are shown, and the running game is selected first.
@@ -201,6 +217,39 @@ Differences from a real Game Boy Color
 - A remote whose first light is very short (some old audio and video remotes) may not work. Remotes that use radio instead of infrared cannot work
 
 **If a remote does not work, please tell us its model name.** Without a remote, hold the R key in MusashiGB.
+
+
+## Letter files from the KISS menu (0.9.0 or later)
+
+A letter saved in KISS MAIL (the envelope) can be carried from the KISS menu of a real cartridge to the KISS menu inside MusashiGB. It needs **Hachi 0.8.0 or later**. It works only from the real console to MusashiGB.
+
+1. On the real console, choose the letter in the KISS menu, then 送信 (Send) and A. Bring the infrared window close to Hachi
+2. When the letter appears in the window, Hotaru has it
+3. In MusashiGB, choose an empty slot in the KISS menu, then 受信 (Receive) and A
+4. Press Give to MusashiGB in Hotaru
+
+- **Back up the save of the real cartridge first.** By the game's own rules, sending a file changes the points and the count of transfers on the real cartridge, the same as sending it to a friend
+- If it is cut off right at the end, the points may change although the file did not arrive
+- **Only letters are carried.** Hachi refuses other files on the way
+- The game does not take a file whose title it already has
+- If you edit the letter in the window, it becomes an ordinary letter (give it with じゅしんする in KISS MAIL)
+- The save of the game in MusashiGB changes at once. MusashiGB keeps a backup of the save from before
+
+## Remote shower (0.9.0 or later)
+
+**Robot Ponkottsu** (Japanese Robopon) has scenes where you shine a real remote control on the cartridge. Hotaru can pass that light to the game inside MusashiGB.
+
+It needs **Hachi 0.7.0 or later** and **a MusashiGB that also passes a remote's light to the cartridge's infrared port**. With an older MusashiGB the window says it is passing the light, but the game does not react.
+
+1. In Hotaru, choose the running Robot Ponkottsu
+2. Bring the game to the screen that asks you to press a button of a remote
+3. Point the remote at the **black part** of Hachi and **hold** a button for a while
+
+- The light is passed on with the lengths and gaps as they were seen. That the result depends on the remote and the button is how the game works
+- Hotaru does not look at which remote or which button it is. It does not store light or make it up
+- A short press may not be enough. With a remote that lights up once per press (many air conditioners), press again and again
+- The measured lengths change a little with the brightness. If the result differs from the real cartridge, change the angle or distance
+- The R key does not work for the remote shower
 
 ## 5. What has been tested (2026-12-23)
 
