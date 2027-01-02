@@ -202,12 +202,11 @@ Differences from a real Game Boy Color
 
 **If a remote does not work, please tell us its model name.** Without a remote, hold the R key in MusashiGB.
 
-
 ## Remote shower (0.9.0 or later)
 
 **Robot Ponkottsu** (Japanese Robopon) has scenes where you shine a real remote control on the cartridge. Hotaru can pass that light to the game inside MusashiGB.
 
-It needs **Hachi 0.7.0 or later** and **a MusashiGB that also passes a remote's light to the cartridge's infrared port**. With an older MusashiGB the window says it is passing the light, but the game does not react.
+It needs **Hachi 0.7.0 or later** and **MusashiGB 0.9.1 or later**. With an older MusashiGB the window says it is passing the light, but the game does not react.
 
 1. In Hotaru, choose the running Robot Ponkottsu
 2. Bring the game to the screen that asks you to press a button of a remote
