@@ -152,6 +152,11 @@ static __declspec(noreturn) void finish(uint32_t code) {
                                             : "\n結果のファイルを残せませんでした。この窓の写真を撮ってください。\n");
     leave(code);
 }
+static int word(const uint16_t *w, int n, const char *k) {
+    int i = 0;
+    while (i < n && k[i] && (w[i] | 32) == k[i]) i++;
+    return i == n && !k[i];
+}
 static void io_bad(int r) { say(r == GBX_E_TIMEOUT ? "チビが答えなくなりました。" : "チビとの通信に失敗しました。"); }
 static void untouched(void) { say("ここで止めます。カートの中身は、何も変えていません。"); }
 
@@ -162,7 +167,7 @@ void start(void) {
     hOut = GetStdHandle((DWORD)-11); hIn = GetStdHandle((DWORD)-10);
     QueryPerformanceFrequency(&qpf);
     cdj_str_init(&N, note, sizeof note);
-    say("カートを消して書く道具（チビ用） 0.2.0");
+    say("カートを消して書く道具（チビ用） 0.3.0");
     say("W29GL032CB の付いた、書いてよいカート（透明の殻）だけに使ってください。");
     say("カートは 5V で動かします。チップの写真と導通で、5V でよいと確かめたカートだけにしてください。");
     show("\nMusashiGB を閉じて、チビに透明のカートを差してから、チビの COM の番号を入れてください（例：3）\nCOM");
@@ -241,9 +246,17 @@ void start(void) {
     cdj_str_init(&s, b, sizeof b);
     cdj_str_s(&s, "消す区画："); cdj_str_u(&s, ne); cdj_str_s(&s, " / 71。前の中身は、全部消えます。"); say(b);
     say("RAM（セーブの場所）には、何もしません。");
-    show("\n消して書きますか？\n　やめる時：何も入れずに Enter\n　書く時　：kaku と入れて Enter\n> ");
+    if (g.type >= 0x1C && g.type <= 0x1E) say("振動：振動つきのゲームです。カートに振動の部品がなければ、ふるえません。");
+    if (g.type == 0x1B || g.type == 0x1E) say("セーブ：カートに電池がないと、電源を切った時に消えます。");
+    uint32_t nb = 0;
+    for (i = 0; i < BLANK_SIZE; i++) if (wt[i < 0x10000 ? i >> 13 : (i >> 16) + 7] && want[i] != 0xFF) nb++;
+    cdj_str_init(&s, b, sizeof b);
+    cdj_str_s(&s, "書く量："); cdj_str_u(&s, nb / 1024); cdj_str_s(&s, "KB。はやい書き方でおよそ "); cdj_str_u(&s, nb / 200000 + 1);
+    cdj_str_s(&s, " 分、ゆっくりでおよそ "); cdj_str_u(&s, nb / 6500 + 1); cdj_str_s(&s, " 分（計算。読みくらべは別）。"); say(b);
+    show("\n消して書きますか？\n　やめる時：何も入れずに Enter\n　書く時　：kaku と入れて Enter（はやい書き方）\n　ゆっくり：yukkuri と入れて Enter（はやい書き方で止まった時）\n> ");
     n = ask(w, 64);
-    if (n != 4 || (w[0] | 32) != 'k' || (w[1] | 32) != 'a' || (w[2] | 32) != 'k' || (w[3] | 32) != 'u') { say("やめました。"); untouched(); finish(1); }
+    fw_fast = word(w, n, "kaku");
+    if (!fw_fast && !word(w, n, "yukkuri")) { say("やめました。"); untouched(); finish(1); }
     if (!save(&T, "_1.bin", now, BLANK_SIZE)) { say("今の中身の控えを、ファイルに残せませんでした。書きこめる場所（デスクトップなど）に置いてください。"); untouched(); finish(1); }
     say("控え：今の中身を blank_（日付）_1.bin に残しました。");
     say("書くと決めました。終わるまで、カートと USB を抜かないでください。");
@@ -256,7 +269,7 @@ void start(void) {
         if (r == FW_E_ERASE || r == FW_E_VERIFY) {
             cdj_str_s(&s, r == FW_E_ERASE ? "消せない所がありました。" : "書いた値と違う所がありました。"); cdj_str_s(&s, "番地 0x"); hex(&s, fw_where, 6); say(b);
         } else io_bad(r);
-        say("途中で止まりました。控えは残っているので、大丈夫です。この結果をレコに見せてください。");
+        say("途中で止まりました。控えは残っているので、大丈夫です。\r\nカートと USB を差しなおして、もう一度動かすと続きから書けます（次は yukkuri で）。この結果をレコに見せてください。");
         finish(1);
     }
     uint64_t sec = (cdj_port_now_ms(P) - t0) / 1000;
@@ -270,6 +283,6 @@ void start(void) {
         say("この結果をレコに見せてください。");
     } else say("結果：4MB 全部を読んで、できあがりの形とぴったり同じでした。書けました。");
     cdj_str_init(&s, b, sizeof b);
-    cdj_str_s(&s, "消して書いた時間 "); cdj_str_u(&s, sec); cdj_str_s(&s, " 秒、書きなおし "); cdj_str_u(&s, fw_again); cdj_str_s(&s, " バイト、CRC32 "); hex(&s, blank_crc32(now, BLANK_SIZE), 8); say(b);
+    cdj_str_s(&s, "消して書いた時間 "); cdj_str_u(&s, sec); cdj_str_s(&s, " 秒、書きなおし "); cdj_str_u(&s, fw_again); cdj_str_s(&s, fw_fast ? " バイト（はやい）、CRC32 " : " バイト（ゆっくり）、CRC32 "); hex(&s, blank_crc32(now, BLANK_SIZE), 8); say(b);
     finish(n ? 1 : 0);
 }

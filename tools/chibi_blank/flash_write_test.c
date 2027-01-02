@@ -15,6 +15,7 @@ static uint8_t er[FW_SECTORS], wt[FW_SECTORS];
 static uint8_t q[0x1000]; static uint32_t qn, addr, size, clk;
 static uint32_t rb, ram, step, toggle, writes, erases, programs, bad;
 static uint32_t eraseEnd, eraseSec; static int erasing;
+static uint32_t slowAt, slowEvery, busyLeft, batches;    /* 書きおわりが遅いバイト：次の命令をいくつか聞きのがす */
 static uint32_t dropWrite, deadWrite, stuckAddr, weakAddr, weakLeft, neverErase;
 
 static uint32_t be(const uint8_t *b) { return (uint32_t)b[0] << 24 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 8 | b[3]; }
@@ -31,12 +32,15 @@ static void cart_write(uint32_t a, uint8_t v) {
     else if (a < 0x4000) rb = (rb & 0xFF) | (uint32_t)(v & 1) << 8;
     else if (a >= 0x8000) bad++;
     settle();
+    if (busyLeft) { busyLeft--; return; }                   /* まだ書いている間は、フラッシュは聞いていない（MBC は聞いている） */
     if (erasing) { bad++; return; }                         /* 消している間に書いてはいけない */
     if (step == 3) {                                        /* A0 の次は、何が来ても値 */
         step = 0; programs++;
         if (x == stuckAddr) return;
         if (x == weakAddr && weakLeft) { weakLeft--; return; }
-        fl[x] &= v; return;
+        fl[x] &= v;
+        if (slowEvery && programs % slowEvery == 0) busyLeft = slowAt;
+        return;
     }
     if (v == 0xF0) { step = 0; return; }
     if (step == 0 && low == 0xAAA && v == 0xAA) step = 1;
@@ -56,6 +60,12 @@ static uint8_t cart_read(uint32_t a) {
 }
 static int f_write(void *c, const uint8_t *b, uint32_t n) {
     (void)c;
+    if (b[0] == GBX_CMD_DMG_CART_WRITE && n > 6 && n % 6 == 0) {          /* まとめて送られた命令 */
+        batches++;
+        for (uint32_t i = 0; i < n; i += 6) if (b[i] != GBX_CMD_DMG_CART_WRITE) bad++; else if (f_write(c, b + i, 6)) return -1;
+        return 0;
+    }
+    if (!(b[0] == GBX_CMD_DMG_CART_WRITE && n == 6)) busyLeft = 0;      /* ほかの命令の間に、書きおわる */
     if (b[0] == GBX_CMD_SET_VARIABLE && n == 10) {
         if (b[1] == 4) addr = be(b + 6); else if (b[1] == 2) size = be(b + 6);
     } else if (b[0] == GBX_CMD_DMG_CART_WRITE && n == 6) {
@@ -89,7 +99,7 @@ static void cart(void) {
     memset(old, 0xFF, sizeof old); fill(old, 49 * BLANK_BANK, 7, 0x13, 5, 3);
     memcpy(fl, old, sizeof fl);
     qn = writes = erases = programs = bad = ram = step = 0; rb = 1; erasing = 0; clk = 0;
-    dropWrite = deadWrite = weakLeft = neverErase = 0; stuckAddr = weakAddr = 0xFFFFFFFFu;
+    dropWrite = deadWrite = weakLeft = neverErase = 0; slowAt = slowEvery = busyLeft = batches = 0; fw_fast = 0; stuckAddr = weakAddr = 0xFFFFFFFFu;
 }
 static uint32_t t0, t1; static void tick(int s, uint32_t d, uint32_t t) { if (d > t) bad++; if (s) t1 = d; else t0 = d; }
 static int go(uint32_t len) {
@@ -152,6 +162,31 @@ int main(void) {
         OK(!erasing);
     }
     printf("（命令が 1 つこぼれた %d 回のうち、最後の読みくらべで見つかる形は %d 回）\n", tries, slip);
+
+    /* はやい書き方 */
+    for (uint32_t ty = 0x19; ty <= 0x1E; ty++) { fill(game, 0x8000, 99, (uint8_t)ty, 0, 3); fw_game_look(game, 0x8000, old, &g); OK(g.why == FW_GAME_OK); }
+    cart(); fw_fast = 1; fill(game, BLANK_SIZE, 5, 0x1E, 7, 3); fw_game_look(game, BLANK_SIZE, old, &g); OK(g.why == FW_GAME_OK);
+    OK(go(BLANK_SIZE) == GBX_OK && !memcmp(fl, want, sizeof fl) && closed() && batches > 1000 && fw_again == 0 && fw_fast);
+    cart(); fw_fast = 1; fill(game, 0x8000, 3, 0, 0, 0);    /* 0 番のバンクに、鍵・番号・命令に見える値 */
+    for (i = 0x200; i < 0x4000; i++) game[i] = (i & 1) ? 0x0A : 0x30;
+    for (i = 0x4000; i < 0x8000; i++) game[i] = (i & 1) ? 0xAA : 0x55;
+    OK(go(0x8000) == GBX_OK && !memcmp(fl, want, sizeof fl) && closed());
+    for (uint32_t k = 1; k <= 12; k++) for (uint32_t ev = 97; ev < 9000; ev = ev * 5 + 1) {   /* 書きおわりが遅く、次の命令を聞きのがす */
+        cart(); fw_fast = 1; fill(game, 0x8000, 99, 0, 0, 0); slowAt = k; slowEvery = ev;
+        int r = go(0x8000); slowEvery = 0;
+        OK(r == GBX_OK && !memcmp(fl, want, sizeof fl) && closed());
+        if (k >= 2 && ev == 97) OK(!fw_fast);               /* 多い時は、残りをゆっくりにする */
+    }
+    slip = tries = 0; uint32_t stop = 0;
+    for (uint32_t d = 257; d < 60000; d += 1709, tries++) { /* はやい時に、命令が 1 つこぼれる。書けたと言うなら、全部の読みくらべで分かる */
+        cart(); fw_fast = 1; fill(game, 0x8000, 99, 0, 0, 0); dropWrite = d;
+        int r = go(0x8000); dropWrite = 0; OK(!erasing);
+        blank_read(&io, back, 0, 0);
+        if (r == GBX_OK && blank_diff(back, want, sizeof back, &a)) slip++;
+        if (r != GBX_OK) stop++;
+        bad = 0; fw_fast = 1; OK(go(0x8000) == GBX_OK && !memcmp(fl, want, sizeof fl));      /* もう一度やれば、仕上がる */
+    }
+    printf("（はやい時：こぼれた %d 回のうち、止まる %u 回、最後の読みくらべで見つかる %d 回）\n", tries, stop, slip);
 
     cart(); fw_make_want(want, game, 0x8000);               /* 控えとくらべる所 */
     OK(fw_compare_now(old, old, want) == FW_NOW_SAME);

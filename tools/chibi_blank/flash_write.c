@@ -6,6 +6,8 @@
 
 #define PAGE 0x100u
 uint32_t fw_where, fw_again;
+int fw_fast;
+static uint32_t fastBad;
 
 uint32_t fw_sector_addr(uint32_t n) { return n < 8 ? n * 0x2000u : (n - 7) * 0x10000u; }
 uint32_t fw_sector_size(uint32_t n) { return n < 8 ? 0x2000u : 0x10000u; }
@@ -26,7 +28,7 @@ void fw_game_look(const uint8_t *g, uint32_t len, const uint8_t *cart, FwGame *o
     for (i = 0x134; i < 0x14D; i++) x = (uint8_t)(x - g[i] - 1);
     if (x != g[0x14D]) o->why = FW_GAME_HEADER;
     else if (o->romHeader != len) o->why = FW_GAME_SIZE;
-    else if (o->type != 0x00 && !(o->type >= 0x19 && o->type <= 0x1B)) o->why = FW_GAME_MAPPER;
+    else if (o->type != 0x00 && !(o->type >= 0x19 && o->type <= 0x1E)) o->why = FW_GAME_MAPPER;
     else if (o->ramCode > 3 || (o->type == 0 && o->ramCode)) o->why = FW_GAME_RAM;      /* このカートの RAM は 32KB まで */
 }
 
@@ -101,6 +103,26 @@ static int erase_sector(const GbxIo *io, uint32_t s) {
     return GBX_OK;
 }
 
+/* はやい書き方。1 バイト分は AAA←AA、555←55、AAA←A0、番地←値、0000←F0（書きおわりを待つ間。書いている間は聞かれない） */
+#define FAST_N 8u
+static uint32_t put(uint8_t *b, uint32_t n, uint32_t a, uint8_t v) {
+    b[n] = GBX_CMD_DMG_CART_WRITE; b[n + 1] = (uint8_t)(a >> 24); b[n + 2] = (uint8_t)(a >> 16); b[n + 3] = (uint8_t)(a >> 8); b[n + 4] = (uint8_t)a; b[n + 5] = v;
+    return n + 6;
+}
+static int fast_page(const GbxIo *io, uint32_t a, const uint8_t *want) {
+    uint8_t b[FAST_N * 30];
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < PAGE; i++) {
+        if (want[i] != 0xFF) {
+            fw_where = a + i;
+            n = put(b, n, 0xAAA, 0xAA); n = put(b, n, 0x555, 0x55); n = put(b, n, 0xAAA, 0xA0);
+            n = put(b, n, cpu(a + i), want[i]); n = put(b, n, 0x0000, 0xF0);
+        }
+        if (n && (n == sizeof b || i == PAGE - 1)) { if (io->write(io->ctx, b, n)) return GBX_E_IO; n = 0; }
+    }
+    return GBX_OK;
+}
+
 /* 0x100 バイトを書いて、読んでくらべる。違うバイトだけ、3 回まで書きなおす */
 static int write_page(const GbxIo *io, uint32_t a, const uint8_t *want) {
     uint8_t got[PAGE];
@@ -111,7 +133,8 @@ static int write_page(const GbxIo *io, uint32_t a, const uint8_t *want) {
         uint32_t left = 0;
         if (turn && (r = gbx_cart_write(io, 0x0000, 0xF0))) return r;
         if ((r = bank(io, a))) return r;                             /* 1 番から後ろのページなら、書いている間に番号は変わらない */
-        for (i = 0; i < PAGE; i++) {
+        if (!turn && fw_fast) { if ((r = fast_page(io, a, want))) return r; }
+        else for (i = 0; i < PAGE; i++) {
             if (got[i] == want[i]) continue;
             fw_where = a + i;
             if (want[i] & (uint8_t)~got[i]) return FW_E_VERIFY;      /* 0 から 1 へは、消さないと戻せない */
@@ -122,6 +145,7 @@ static int write_page(const GbxIo *io, uint32_t a, const uint8_t *want) {
         if ((r = gbx_rom_read(io, cpu(a), got, PAGE))) return r;
         for (i = PAGE; i-- > 0; ) if (got[i] != want[i]) { left++; fw_where = a + i; }
         if (!left) return GBX_OK;
+        if (!turn && fw_fast && ++fastBad > FW_FAST_BAD) fw_fast = 0;
     }
     return FW_E_VERIFY;
 }
@@ -149,7 +173,7 @@ static int body(const GbxIo *io, const uint8_t *want, const uint8_t erase[FW_SEC
 
 int fw_run(const GbxIo *io, const uint8_t *want, const uint8_t erase[FW_SECTORS], const uint8_t write[FW_SECTORS], void (*tick)(int, uint32_t, uint32_t)) {
     int r, r2, r3, r4;
-    fw_where = fw_again = 0;
+    fw_where = fw_again = fastBad = 0;
     r = body(io, want, erase, write, tick);
     r2 = gbx_cart_write(io, 0x0000, 0xF0);
     r3 = gbx_cart_write(io, 0x0000, 0x00);                  /* 前が失敗しても、閉じる所まで全部ためす */
