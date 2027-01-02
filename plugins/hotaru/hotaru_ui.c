@@ -12,8 +12,8 @@
 #include "hotaru_games.h"
 #include "../../include/tool_plugin.h"
 
-#define VERSION_A "0.8.2"
-#define VERSION_W L"0.8.2"
+#define VERSION_A "0.9.0"
+#define VERSION_W L"0.9.0"
 
 static int g_en;
 #define TR(ja, en) (g_en ? (en) : (ja))
@@ -648,6 +648,26 @@ static void remote_seen(int burst) {
     }
 }
 
+/* 手紙のゲーム（カートに赤外線がある）が動いている時は、リモコンの光も、見えたとおりに渡す（リモコンシャワー）。
+ * 「光っている」だけを渡すと、ゲームはどのリモコンにも同じ答えを出す。だから、光を写せない古いハチの時は渡さない。
+ * 手紙の光は 1 つ 0.1ms より短く、ハチがリモコンと見分ける */
+static int shower(void) { return kind() == GK_MAIL && G.items[G.sel].running && G.bursts && G.h.canBurst; }
+
+static void shower_seen(void) {
+    ToolBurst b[8];
+    if (!shower() || G.busy || G.po.state != HP_IDLE) return;
+    for (int i = 0; i < G.h.bursts; i++) { b[i].at = G.h.at[i]; b[i].len = G.h.len[i]; }
+    int32_t code = G.bursts(b, (uint32_t)G.h.bursts);
+    G.litAt = GetTickCount64();
+    if (code == TOOL_OK)
+        set_status(TR(L"リモコンの光を、見えたとおりにゲームへ渡しています。\r\nゲームに「リモコンのボタンをおしてね」と出ている間、押し続けてください。",
+                      L"Passing the remote's light to the game just as it is seen.\r\nHold the button while the game asks you to press one."));
+    else if (code == TOOL_LIGHT_E_BUSY)
+        set_status(TR(L"リモコンの光は見えましたが、いまは渡せません。\r\n一時停止や 2P の通信をやめてください。", L"The remote's light was seen, but it cannot be passed now.\r\nEnd the pause or 2P link play."));
+    else
+        set_status(TR(L"リモコンの光は見えましたが、ゲームに渡せませんでした。\r\n新しい MusashiGB で、ゲームが動いているか見てください。", L"The remote's light was seen, but it could not be passed.\r\nCheck that the game is running in a new MusashiGB."));
+}
+
 static void show(HWND w, int on) { if (w) ShowWindow(w, on ? SW_SHOW : SW_HIDE); }
 
 static void show_panel(void) {
@@ -745,12 +765,14 @@ static void tick(void) {
                 G.blindAt = 0;
                 if (G.xs != XS_IDLE) break;
                 if (kind() == GK_REMOTE) { remote_seen(0); break; }
+                if (shower() && G.litAt) break;                             /* 写した光のほうを渡している */
                 if (kind() == GK_PINBALL) { set_status(TR(L"光が見えました。\r\n点をこうかんするには、先に「点をこうかんする」を押してください。", L"Light seen.\r\nTo exchange scores, press Exchange scores first.")); break; }
                 set_status(TR(L"光は見えましたが、手紙ではありません（リモコンなど）。\r\nゲームのときは、向きと距離を変えてみてください。", L"Light seen, but not a letter (a TV remote, for example).\r\nIf it is the game, change the angle or distance."));
                 break;
             case HT_BURST:
                 G.blindAt = 0;
                 if (G.xs == XS_IDLE && kind() == GK_REMOTE) remote_seen(1);
+                else if (G.xs == XS_IDLE) shower_seen();
                 break;
             case HT_ACK:
                 hotaru_post_ack(&G.po, G.h.ack);
@@ -804,7 +826,7 @@ static void tick(void) {
     if (G.litAt && now - G.litAt > LIT_MS) {         /* リモコンが離れた */
         G.litAt = 0;
         InvalidateRect(G.hw, &METER, 0);
-        if (G.state == ST_READY) waiting();
+        if (G.state == ST_READY && !G.busy && G.po.state == HP_IDLE && G.xs == XS_IDLE) waiting();
     }
     if (G.meterAt && !G.busy && G.xs != XS_REAL && now - G.meterAt > 3000) {      /* 光が離れた */
         G.meterAt = 0; G.h.heard = G.h.reached = G.h.light = 0;
