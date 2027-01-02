@@ -1,0 +1,22 @@
+LIBRARY kernel32.dll
+EXPORTS
+CreateFileW
+CloseHandle
+ReadFile
+WriteFile
+GetCommState
+SetCommState
+SetCommTimeouts
+GetLastError
+GetTickCount64
+Sleep
+EscapeCommFunction
+GetStdHandle
+WriteConsoleW
+ReadConsoleW
+GetModuleFileNameW
+MultiByteToWideChar
+GetLocalTime
+ExitProcess
+QueryPerformanceCounter
+QueryPerformanceFrequency
