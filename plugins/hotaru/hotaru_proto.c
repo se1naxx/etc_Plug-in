@@ -36,7 +36,8 @@ void hotaru_init(Hotaru *h) {
 
 void hotaru_clear(Hotaru *h) {
     for (int i = 0; i < HOTARU_MAIL; i++) h->mail[i] = h->have[i] = 0;
-    h->complete = 0; h->count = 0; h->way = -1;
+    for (int i = 0; i < HOTARU_FILE; i++) h->file[i] = h->fileHave[i] = 0;
+    h->complete = 0; h->count = 0; h->way = -1; h->fileComplete = 0;
 }
 
 int hotaru_have(const Hotaru *h, int n) {
@@ -121,18 +122,21 @@ static int on_line(Hotaru *h) {
         if (*p) return HT_NONE;
         hotaru_clear(h);
         return HT_GO;
-    case 'D': {
+    case 'D': case 'F': {
+        uint8_t *to = kind == 'F' ? h->file : h->mail, *have = kind == 'F' ? h->fileHave : h->have;
+        int top = kind == 'F' ? HOTARU_FILE : HOTARU_MAIL;
         int at = num(&p);
         if (at < 0 || *p++ != ',') return HT_NONE;
         for (int i = at; *p; i++, p += 2) {
             int hi = hexv(p[0]), lo = hi < 0 ? -1 : hexv(p[1]);
-            if (lo < 0 || i >= HOTARU_MAIL) return HT_NONE;
-            h->mail[i] = (uint8_t)(hi << 4 | lo); h->have[i] = 1;
+            if (lo < 0 || i >= top) return HT_NONE;
+            to[i] = (uint8_t)(hi << 4 | lo); have[i] = 1;
         }
         return HT_DATA;
     }
     case 'V':
         if (take(&p, ",REMOTE,1")) { if (*p) return HT_NONE; h->canBurst = 1; return HT_CAP; }
+        if (take(&p, ",FILE,1")) { if (*p) return HT_NONE; h->canFile = 1; return HT_CAP; }
         if (take(&p, ",PINBALL,1")) { if (*p) return HT_NONE; h->canTrade = 1; return HT_CAP; }
         if (take(&p, ",GIFT,1")) { if (*p) return HT_NONE; h->canGift = 1; return HT_CAP; }
         if (!take(&p, ",SEND,1") || *p) return HT_NONE;
@@ -146,6 +150,14 @@ static int on_line(Hotaru *h) {
         if (kind == 'Q') { h->traded = v; return HT_TRADED; }
         h->sent = v;
         return HT_SENT;
+    }
+    case 'N': {
+        int r = num(&p), s = num(&p), f = num(&p), all = 1;
+        if (r < 0 || s < 0 || f < 0 || *p) return HT_NONE;
+        for (int i = 0; i < HOTARU_FILE; i++) all &= h->fileHave[i];
+        h->fileResult = r; h->steps = s; h->fixed = f;
+        h->fileComplete = r == 0 && all;
+        return HT_FILE;
     }
     case 'R': {
         int r = num(&p), s = num(&p), f = num(&p), c = num(&p);
